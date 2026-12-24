@@ -210,6 +210,33 @@ export type DeploymentData = {
   finishedAt: number | null;
 };
 
+export type TestData = {
+  /** クラスか、ファイル。道具によって違う */
+  suite: string;
+  name: string;
+  /** flaky は、同じ回の中で、落ちてからやり直して通ったもの */
+  status: 'passed' | 'failed' | 'skipped' | 'flaky';
+  seconds: number | null;
+};
+export type Ratio = { covered: number; total: number };
+export type CoverageData = { lines: Ratio; branches: Ratio | null };
+/** CI が残したファイルから読んだ、1 回分のテスト結果とカバレッジ */
+export type ResultData = {
+  /** 成果物の名前。フォルダから読んだものは空 */
+  source: string;
+  /** GitHub の成果物なら、CI の実行の id */
+  run: number | null;
+  sha: string | null;
+  branch: string | null;
+  /** フォークから走ったか。フォークのブランチは、既定ブランチと同じ名前のことがある */
+  fork: boolean;
+  /** 成果物ができた時刻。フォルダから読んだものは、名前の時刻か、コミットの時刻 */
+  createdAt: number;
+  /** テスト結果のファイルが無ければ null */
+  tests: TestData[] | null;
+  coverage: CoverageData | null;
+};
+
 /** データの種類。書き出すファイルの名前にもなる */
 export const DATASETS = {
   pulls: 'PR',
@@ -226,6 +253,7 @@ export const DATASETS = {
   reviews: 'レビュー',
   releases: 'リリース',
   deployments: 'デプロイ',
+  results: 'テスト結果とカバレッジ',
 } as const;
 export type Dataset = keyof typeof DATASETS;
 

@@ -26,6 +26,7 @@ import { rework } from './rework.ts';
 import { ship } from './shipped.ts';
 import { size } from './size.ts';
 import { stalls } from './stalls.ts';
+import { tests } from './tests.ts';
 import { velocity } from './velocity.ts';
 
 export type StandardOptions = {
@@ -52,6 +53,7 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: rework },
   { plugin: ciFalls },
   { plugin: ciTime },
+  { plugin: tests },
   { plugin: agentPulls },
   { plugin: openPulls },
   { plugin: stalls },
@@ -119,5 +121,6 @@ export {
   rework,
   size,
   stalls,
+  tests,
   velocity,
 };
