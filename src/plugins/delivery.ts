@@ -1,5 +1,5 @@
 import type { Red, Run } from '../github/repo.ts';
-import { changes } from '../findings.ts';
+import { changes, ENOUGH } from '../findings.ts';
 import { median, numbers, percent, quantile, round1 } from '../math.ts';
 import { inside, type Period, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
@@ -36,13 +36,18 @@ function measure(all: readonly Data[], span: Span) {
     failPct: percent(runs.filter((run) => run.conclusion === 'failure').length, runs.length),
     runs: runs.length,
     recoverMin: round1(median(red)),
+    reds: red.length,
     waitMin: round1(median(rows.map((row) => row.wait))),
   };
 }
 
-/** DORA の 2024 年の群の境目。越えなかった最初の段の名前 */
-function level(value: number | null, steps: readonly (readonly [number, string])[]): string {
-  if (value === null) return '';
+/** DORA の 2024 年の群の境目。越えなかった最初の段の名前。数回分の数字では、群を言わない */
+function level(
+  value: number | null,
+  count: number,
+  steps: readonly (readonly [number, string])[],
+): string {
+  if (value === null || count < ENOUGH) return '';
   const name = steps.find(([limit]) => value <= limit)?.[1] ?? '低相当';
   return `。全期間の数字は、DORA の群の目安で${name}`;
 }
@@ -52,21 +57,21 @@ function levels(data: Data, { now }: Period) {
   const all = measure([data], [0, now]);
   const { releases, days } = data;
   return {
-    deploys: level(releases.length === 0 || days === 0 ? null : days / releases.length, [
+    deploys: level(days === 0 ? null : days / releases.length, releases.length, [
       [1, 'エリート相当'],
       [7, '高相当'],
       [30, '中相当'],
     ]),
-    lead: level(all.leadHours, [
+    lead: level(all.leadHours, all.leads, [
       [24, 'エリート相当'],
       [168, '高相当'],
       [720, '中相当'],
     ]),
-    fail: level(all.failPct, [
+    fail: level(all.failPct, all.runs, [
       [5, 'エリート相当'],
       [20, '中〜高相当'],
     ]),
-    recover: level(all.recoverMin, [
+    recover: level(all.recoverMin, all.reds, [
       [60, 'エリート相当'],
       [1440, '中〜高相当'],
       [10_080, '中相当'],
@@ -170,12 +175,19 @@ export const delivery = definePlugin<Data>({
   },
   overview: (all, { period }) => [
     perRepo(
-      `デリバリー（直近${period.label}）`,
+      `直近${period.label}`,
       ['マージ', 'デプロイ', 'リードタイム（時間）', '失敗率（%）', '復旧（分）', 'マージ待ち（分）'],
       all,
       (data) => {
         const m = measure(data, period.last);
-        return [m.merged, m.deploys, m.leadHours, m.failPct, m.recoverMin, m.waitMin];
+        return [
+          m.merged,
+          m.deploys,
+          [m.leadHours, m.leads],
+          [m.failPct, m.runs],
+          [m.recoverMin, m.reds],
+          [m.waitMin, m.merged],
+        ];
       },
     ),
   ],

@@ -50,7 +50,7 @@ export const outcome = definePlugin<Data>({
     return panels;
   },
   overview: (all) => [
-    perRepo('アウトカム', ['スター', 'フォーク', '外からの Issue'], all, (data) => [
+    perRepo('今の数', ['スター', 'フォーク', '外からの Issue'], all, (data) => [
       sum(data.map((d) => d.stars)),
       sum(data.map((d) => d.forks)),
       sum(data.map((d) => d.issues)),
