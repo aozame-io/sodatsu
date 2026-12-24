@@ -19,6 +19,7 @@ const FIXES = {
   tests: 'テストを直した（製品コードはそのまま）',
   code: '製品コードを直した',
   other: 'ほかを直した（設定やドキュメント）',
+  rewritten: 'コミットを作り直した（force-push なので、直した所は分からない）',
   never: 'その PR では、まだ通っていない',
 } as const;
 type Fix = keyof typeof FIXES;
@@ -41,20 +42,25 @@ export function stepOf({ jobs }: FirstTry): string {
   return job?.failedStep ?? job?.name ?? '手順が分からない';
 }
 
-/** 落ちた回の後、同じワークフローが最初に通った回と、その間に PR へ足したコミット */
+/**
+ * 落ちた回の後、同じワークフローが最初に通った回と、その間に PR へ足したコミット。
+ * どちらかのコミットが PR に残っていなければ、間は分からないので null
+ */
 export function recovery(
   pr: Pick<Pull, 'commits'>,
   run: Run,
   runs: readonly Run[],
-): { end: number | null; between: Pull['commits'] } {
+): { end: number | null; between: Pull['commits'] | null } {
   // やり直して通った回は、同じ回の end だけが新しくなっている
   if (run.attempt > 1 && run.conclusion === 'success') return { end: run.end, between: [] };
   const next = runs.find(
     (r) => r.workflow === run.workflow && r.start > run.start && r.conclusion === 'success',
   );
   if (next === undefined) return { end: null, between: [] };
-  const at = (sha: string): number => pr.commits.findIndex((commit) => commit.sha === sha);
-  return { end: next.end, between: pr.commits.slice(at(run.sha) + 1, at(next.sha) + 1) };
+  if (next.sha === run.sha) return { end: next.end, between: [] };
+  const [from, to] = [run, next].map(({ sha }) => pr.commits.findIndex((commit) => commit.sha === sha));
+  if (from === undefined || to === undefined || from < 0 || to < 0) return { end: next.end, between: null };
+  return { end: next.end, between: pr.commits.slice(from + 1, to + 1) };
 }
 
 const unchanged = (falls: readonly Fall[]): number =>
@@ -84,14 +90,15 @@ export const ciFalls = definePlugin<Data>({
       return [{ pr, run, first, ...recovery(pr, run, byPull.get(pr.number) ?? []) }];
     });
 
-    const own = failed.map(({ between }) => between.filter(({ merge }) => !merge).map(({ sha }) => sha));
+    const own = failed.map(({ between }) => (between ?? []).filter(({ merge }) => !merge).map(({ sha }) => sha));
     const shas = [...new Set(own.flat())];
     const files = await repo.commitFiles(shas);
     const touched = new Map(
       shas.map((sha, i) => [sha, (files[i] ?? []).map((name) => categoryOf(name, repo.categories))]),
     );
-    const fixOf = (end: number | null, between: number, mine: readonly string[]): Fix => {
+    const fixOf = (end: number | null, between: number | null, mine: readonly string[]): Fix => {
       if (end === null) return 'never';
+      if (between === null) return 'rewritten';
       if (between === 0) return 'rerun';
       if (mine.length === 0) return 'main';
       const changed = mine.flatMap((sha) => touched.get(sha) ?? []);
@@ -103,7 +110,7 @@ export const ciFalls = definePlugin<Data>({
       return {
         start: run.start,
         step: repo.options.ci === undefined ? `${run.workflow} / ${step}` : step,
-        fix: fixOf(end, between.length, own[i] ?? []),
+        fix: fixOf(end, between?.length ?? null, own[i] ?? []),
         minutes: end === null ? null : minutes(first.end, end),
       };
     });
@@ -139,7 +146,7 @@ export const ciFalls = definePlugin<Data>({
         label: 'コードを直さずに通った',
         value: percent(unchanged(falls), falls.length),
         unit: '%',
-        hint: `やり直しただけ ${count('rerun')} 回、ほかのブランチを取りこんだだけ ${count('main')} 回`,
+        hint: `やり直しただけ ${count('rerun')} 回、ほかのブランチを取りこんだだけ ${count('main')} 回${count('rewritten') === 0 ? '' : `。コミットを作り直した ${count('rewritten')} 回は、分からないので入っていない`}`,
       },
       {
         type: 'stat',

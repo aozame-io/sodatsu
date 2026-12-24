@@ -252,6 +252,7 @@ describe('書き出し', () => {
       ['pull_request', 2],
       ['push', null],
     ]);
+    expect(runs.map(({ pullBy }) => pullBy)).toEqual(['sha', null, 'sha', null]);
     expect(manifest).toMatchObject({ complete: true, skipped: ['jobs', 'commitFiles'] });
     // 読んだうえで無かったものは、空のファイルになる
     expect(await read(out, 'issues.jsonl')).toBe('');

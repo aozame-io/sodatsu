@@ -77,6 +77,35 @@ describe('何をして通ったか', () => {
   });
 });
 
+describe('force-push で消えたコミット', () => {
+  // 9 個目のコミットは、PR に残っていない
+  const gone: FakeTry = { ...fell, commit: 9 };
+
+  test('落ちた回には数え、何を直したかは分からないと書く', async () => {
+    const { page } = await read({ pulls: [pull([['src/a.ts'], ['src/b.ts']], [gone, passed])] });
+    expect(stat(page, 'PR の CI が落ちた回')).toBe(1);
+    expect(stat(page, 'コードを直さずに通った')).toBe(0);
+    expect(table(page, '何をして通ったか').map(([what]) => what)).toEqual([
+      'コミットを作り直した（force-push なので、直した所は分からない）',
+    ]);
+    expect(page.notes).toEqual([
+      'PR の CI 2 回のうち 1 回（50%）は、コミットが PR に残っていない（force-push など）ので、走ったときに開いていた同じブランチの PR のものとした。',
+    ]);
+  });
+
+  test('同じコミットのまま通ったなら、やり直しただけ', async () => {
+    const { page } = await read({ pulls: [pull([['src/a.ts']], [gone, { ...passed, commit: 9 }])] });
+    expect(stat(page, 'コードを直さずに通った')).toBe(100);
+  });
+
+  test('どの PR のものか決まらなければ、割合を注意に書く', async () => {
+    const { page } = await read({ pulls: [pull([['src/a.ts']], [gone, { ...passed, commit: 0 }]), pull([['src/b.ts']], [])] });
+    expect(page.notes).toEqual([
+      'PR の CI 2 回のうち 1 回（50%）は、どの PR のものか分からないので、PR ごとの数字（一発で通った PR など）に入れていない。',
+    ]);
+  });
+});
+
 describe('やり直した回', () => {
   const rerun: FakeTry = { commit: 0, conclusion: 'success', first: 'failure', step: 'テスト' };
 

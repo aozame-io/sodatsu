@@ -22,6 +22,8 @@ export type Run = {
   attempt: number;
   sha: string;
   branch: string;
+  /** そのブランチがあるリポジトリ。消えたフォークなら null */
+  headRepo: string | null;
   start: number;
   end: number;
   conclusion: string;
@@ -62,7 +64,7 @@ export type Repo = {
   data: Data;
   categories: readonly Category[];
   pulls(): Promise<Pull[]>;
-  /** PR の番号ごとの、CI の結果。CI の回の結び方は pullOf */
+  /** PR の番号ごとの、CI の結果。CI の回の結び方は linksOf */
   checks(): Promise<Map<number, Checks>>;
   /** 既定ブランチの CI。古い順 */
   mainRuns(): Promise<Run[]>;
@@ -73,6 +75,8 @@ export type Repo = {
   jobs(runs: readonly Run[]): Promise<Job[][]>;
   /** PR の番号ごとの CI。古い順。どの PR の回か決まらないものは入らない */
   runsByPull(): Promise<Map<number, Run[]>>;
+  /** PR の CI を、何で PR に結んだか。none は、どの PR のものか決まらず、runsByPull と checks に入らない回 */
+  linked(): Promise<{ total: number; sha: number; branch: number; none: number }>;
   /** 回ごとの、やり直す前の結果。1 回につき 1〜2 度 API を呼ぶ。順番は入力と同じ */
   firstTries(runs: readonly Run[]): Promise<FirstTry[]>;
   /** コミットごとの、変えたファイルの名前。1 つにつき 1 度 API を呼ぶ。順番は入力と同じ */
@@ -96,8 +100,8 @@ export type ReadOptions = { since: number | null; maxPulls: number; maxRows?: nu
 
 type Result = Pick<Run, 'sha' | 'conclusion'>;
 /** CI の回を結ぶのに見るもの */
-export type Linkable = Pick<Pull, 'number' | 'branch' | 'created' | 'closed' | 'shas'>;
-type PullRun = Pick<Run, 'sha' | 'branch' | 'start' | 'conclusion'>;
+export type Linkable = Pick<Pull, 'number' | 'branch' | 'headRepo' | 'created' | 'closed' | 'shas'>;
+type PullRun = Pick<Run, 'sha' | 'branch' | 'headRepo' | 'start' | 'conclusion'>;
 const decided = (run: Result): boolean => run.conclusion === 'failure' || run.conclusion === 'success';
 
 export function redSpans(mainRuns: readonly Pick<Run, 'start' | 'end' | 'conclusion'>[]): Red[] {
@@ -114,32 +118,56 @@ export function redSpans(mainRuns: readonly Pick<Run, 'start' | 'end' | 'conclus
   return out;
 }
 
+const wasOpen = (pr: Linkable, run: PullRun): boolean =>
+  pr.created <= run.start && run.start <= (pr.closed ?? Infinity);
+
 /**
- * CI の回を PR に結ぶ。まずコミットの sha で探す。積んだ PR や、ほかの PR を取りこんだ PR には同じコミットが
- * 入っているので、走ったときに開いていたもの、それでも決まらなければブランチが同じものに絞る。
+ * PR に結んだ手がかり。sha は、コミットが今もその PR にある。branch は、コミットは無い（force-push で作り直した）が、
+ * 走ったときに同じブランチから開いていた
  */
-export function pullOf<P extends Linkable>(run: PullRun, candidates: readonly P[]): P | undefined {
-  const sameBranch = (pr: P): boolean => pr.branch === run.branch;
-  const open = candidates.filter(
-    (pr) => pr.created <= run.start && run.start <= (pr.closed ?? Infinity),
-  );
-  // 閉じた直後に始まった回など。ブランチも違えば、読んでいない別の PR の回とみなす
-  if (open.length === 0) return candidates.find(sameBranch);
-  return open.find(sameBranch) ?? open[0];
+export type LinkedBy = 'sha' | 'branch';
+type Link<R> = { run: R; pull: number; by: LinkedBy };
+
+/**
+ * CI の回を PR に結ぶ。having は、同じコミットがある PR。同じコミットは、積んだ PR や、ほかの PR を取りこんだ PR、
+ * 同じブランチから出し直した PR にも入る。named は、同じ名前のブランチの PR。名前は使い回され、フォークとも重なる。
+ * PR の CI は、その PR が開いている間に、その PR のブランチで走る。だから、両方に合うものを上から選ぶ
+ */
+function linkOf(
+  run: PullRun,
+  having: readonly Linkable[],
+  named: readonly Linkable[],
+): { pr: Linkable; by: LinkedBy } | null {
+  const own = (pr: Linkable): boolean => pr.branch === run.branch && pr.headRepo === run.headRepo;
+  const open = having.filter((pr) => wasOpen(pr, run));
+  const exact = open.find(own);
+  if (exact !== undefined) return { pr: exact, by: 'sha' };
+  // 1 本に決まらなければ、選ばない
+  const [branch, ...others] = named.filter((pr) => own(pr) && wasOpen(pr, run));
+  if (branch !== undefined && others.length === 0) return { pr: branch, by: 'branch' };
+  // ブランチの名前を変えた PR と、閉じた直後に始まった回。それも無ければ、読んでいない PR の回とみなす
+  const pr = open[0] ?? having.findLast((one) => own(one) && one.created <= run.start);
+  return pr === undefined ? null : { pr, by: 'sha' };
+}
+
+/** PR に結べた回だけを、入力の順で返す */
+export function linksOf<R extends PullRun>(pulls: readonly Linkable[], pullRuns: readonly R[]): Link<R>[] {
+  const having = new Map<string, Linkable[]>();
+  for (const pr of pulls)
+    for (const sha of pr.shas) having.set(sha, [...(having.get(sha) ?? []), pr]);
+  const named = Map.groupBy(pulls, ({ branch }) => branch);
+  return pullRuns.flatMap((run): Link<R>[] => {
+    const link = linkOf(run, having.get(run.sha) ?? [], named.get(run.branch) ?? []);
+    return link === null ? [] : [{ run, pull: link.pr.number, by: link.by }];
+  });
 }
 
 export function runsByPullOf<R extends PullRun>(
   pulls: readonly Linkable[],
   pullRuns: readonly R[],
 ): Map<number, R[]> {
-  const having = new Map<string, Linkable[]>();
-  for (const pr of pulls)
-    for (const sha of pr.shas) having.set(sha, [...(having.get(sha) ?? []), pr]);
   const out = new Map<number, R[]>();
-  for (const run of pullRuns) {
-    const pr = pullOf(run, having.get(run.sha) ?? []);
-    if (pr !== undefined) out.set(pr.number, [...(out.get(pr.number) ?? []), run]);
-  }
+  for (const { run, pull } of linksOf(pulls, pullRuns)) out.set(pull, [...(out.get(pull) ?? []), run]);
   return out;
 }
 
@@ -195,6 +223,7 @@ export const toRun = (run: RunData): Run => ({
   attempt: run.attempt,
   sha: run.sha,
   branch: run.branch,
+  headRepo: run.headRepo,
   start: run.createdAt,
   end: run.endedAt ?? run.startedAt,
   conclusion: outcomeOf(run.conclusion),
@@ -218,6 +247,7 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
     (await data.runs(options.ci)).filter(wanted).map(toRun);
   const mainRuns = once(() => runs((run) => run.event === 'push' && run.branch === branch));
   const pullRuns = once(() => runs((run) => run.event === 'pull_request'));
+  const runsByPull = once(async () => runsByPullOf(await pulls(), await pullRuns()));
 
   return {
     name: options.repo,
@@ -236,7 +266,13 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
     checks: once(async () => checksOf(await pulls(), await mainRuns(), await pullRuns())),
     red: once(async () => redSpans(await mainRuns())),
     jobs: (list) => data.jobs(list),
-    runsByPull: once(async () => runsByPullOf(await pulls(), await pullRuns())),
+    runsByPull,
+    linked: once(async () => {
+      const total = (await pullRuns()).length;
+      const links = linksOf(await pulls(), await pullRuns());
+      const sha = links.filter(({ by }) => by === 'sha').length;
+      return { total, sha, branch: links.length - sha, none: total - links.length };
+    }),
     firstTries: async (list) => {
       const again = list.filter(({ attempt }) => attempt > 1).map(({ id }) => ({ id, attempt: 1 }));
       const before = new Map((await data.attempts(again)).map((row) => [row.run, row]));

@@ -6,7 +6,7 @@ import { appendFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { RateLimitError } from '../github/client.ts';
-import { runsByPullOf, toRun } from '../github/repo.ts';
+import { linksOf, toRun } from '../github/repo.ts';
 import type { Data } from './read.ts';
 import { type Coverage, type Dataset, DATASETS, type RunData } from './types.ts';
 
@@ -50,6 +50,7 @@ function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
       const linkable = pulls.map((pr) => ({
         number: pr.number,
         branch: pr.headBranch,
+        headRepo: pr.headRepo,
         created: pr.createdAt,
         closed: pr.closedAt,
         shas: pr.commits.map(({ sha }) => sha),
@@ -57,12 +58,11 @@ function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
       const ofPulls = runs
         .filter(({ event }) => event.startsWith('pull_request'))
         .map((run) => ({ ...toRun(run) }));
-      const pullOfRun = new Map(
-        [...runsByPullOf(linkable, ofPulls)].flatMap(([number, own]) =>
-          own.map(({ id }) => [id, number] as const),
-        ),
-      );
-      return runs.map((run) => ({ ...run, pull: pullOfRun.get(run.id) ?? null }));
+      const links = new Map(linksOf(linkable, ofPulls).map((link) => [link.run.id, link]));
+      return runs.map((run) => {
+        const link = links.get(run.id);
+        return { ...run, pull: link?.pull ?? null, pullBy: link?.by ?? null };
+      });
     },
     attempts: async () =>
       data.attempts(

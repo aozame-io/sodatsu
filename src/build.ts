@@ -2,6 +2,7 @@
 import { type Coverage, DATASETS } from './data/types.ts';
 import { type Api, connect, RateLimitError } from './github/client.ts';
 import { openRepo, type Repo, type RepoOptions } from './github/repo.ts';
+import { percent } from './math.ts';
 import { type Period, periodOf } from './period.ts';
 import type { Finding, Panel, Plugin, ViewContext } from './plugin.ts';
 import { isStandard, standard } from './plugins/index.ts';
@@ -105,6 +106,21 @@ export const missing = (coverage: readonly Coverage[]): string[] =>
     gaps.filter(({ kind }) => kind !== 'setting').map(({ text }) => `${DATASETS[data]}: ${text}。`),
   );
 
+/** コミットで PR に結べなかった CI があれば、その割合を注意に書く */
+async function loose(repo: Repo): Promise<string[]> {
+  // CI を読めなかったことは、missing が書く
+  const { total, branch, none } = await repo.linked().catch(() => ({ total: 0, branch: 0, none: 0 }));
+  const share = (count: number): string => `PR の CI ${total} 回のうち ${count} 回（${percent(count, total)}%）は、`;
+  return [
+    ...(branch === 0
+      ? []
+      : [`${share(branch)}コミットが PR に残っていない（force-push など）ので、走ったときに開いていた同じブランチの PR のものとした。`]),
+    ...(none === 0
+      ? []
+      : [`${share(none)}どの PR のものか分からないので、PR ごとの数字（一発で通った PR など）に入れていない。`]),
+  ];
+}
+
 type Opened = { repos: Repo[]; now: number; audience: 'public' | 'internal'; at: (error: RateLimitError) => string };
 
 /** 設定を確かめて、リポジトリを開く。レポートを作るときも、データを書き出すときも、ここを通る */
@@ -206,7 +222,8 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     }
   }
 
-  repos.forEach((repo, i) => pages[i]?.notes.push(...repo.notes, ...missing(repo.data.coverage())));
+  for (const [i, repo] of repos.entries())
+    pages[i]?.notes.push(...repo.notes, ...(await loose(repo)), ...missing(repo.data.coverage()));
   if (overview !== null)
     for (const { repo, findings } of pages)
       overview.findings.push(
