@@ -43,7 +43,11 @@ export type Pull = {
   state: 'merged' | 'open' | 'closed';
   /** 人がマージした（ラベルを決めてあれば、人がマージすると決めている）PR か */
   byHuman: boolean;
+  /** 出したブランチの名前。使い回されるので、これだけでは PR を決められない */
+  branch: string;
   created: number;
+  /** 閉じた（マージも含む）時刻 */
+  closed: number | null;
   merged: number | null;
   mergeSha: string;
   firstCommit: number | null;
@@ -148,7 +152,9 @@ function toPull(pull: Json, detail: Detail, { categories, humanMergeLabel }: Pul
     state: merged === null ? open : 'merged',
     byHuman:
       humanMergeLabel === undefined ? detail.mergedByBot === false : labels.includes(humanMergeLabel),
+    branch: str(rec(pull['head']), 'ref'),
     created,
+    closed: time(pull, 'closed_at'),
     merged,
     mergeSha: str(pull, 'merge_commit_sha'),
     // コミットの日付が PR より後のこと（書き直し）があるので、PR を開いた時刻で止める
