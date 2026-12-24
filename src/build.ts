@@ -7,6 +7,7 @@ import { percent } from './math.ts';
 import { type Period, periodOf } from './period.ts';
 import type { Finding, Panel, Plugin, ViewContext } from './plugin.ts';
 import { isStandard, standard } from './plugins/index.ts';
+import type { Digest } from './render/digest.ts';
 import { type Bucket, pickBucket, stamp } from './time.ts';
 import { rowsOf } from './view/rows.ts';
 import { choicesOf, type Screen, screenOf } from './view/screen.ts';
@@ -36,6 +37,8 @@ export type Config = {
   bucket?: Bucket;
   /** リポジトリのページの見せ方。`{ pages: ['report'] }` なら、全部の指標を並べただけの 1 枚になる */
   view?: ViewConfig;
+  /** digest.txt（変わった所だけの、短い知らせの文面）の中身 */
+  digest?: Digest;
 };
 
 export const defineConfig = (config: Config): Config => config;
@@ -68,6 +71,7 @@ export type Report = {
   dropped: string[];
   /** 落ちたプラグインの、名前と訳。レポートには訳を書かない */
   failures: { plugin: string; error: string }[];
+  digest: Digest;
 };
 
 export type BuildOptions = {
@@ -101,6 +105,11 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   if (config.tz !== undefined && !Number.isFinite(config.tz)) throw new UsageError('tz は数字で');
   if (config.since !== undefined && Number.isNaN(Date.parse(config.since)))
     throw new UsageError('since は YYYY-MM-DD で');
+  const { url, most } = config.digest ?? {};
+  if (url !== undefined && !/^https?:$/.test(URL.parse(url)?.protocol ?? ''))
+    throw new UsageError('digest の url は、http か https で始まる URL で');
+  if (most !== undefined && !(Number.isInteger(most) && most > 0))
+    throw new UsageError('digest の most は、1 以上の整数で');
   return repos;
 }
 
@@ -268,5 +277,5 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
           .filter(({ tone }) => tone !== 'thin')
           .map((finding) => (repo === null ? finding : { ...finding, repo })),
       );
-  return { audience, period, overview, pages, dropped, failures };
+  return { audience, period, overview, pages, dropped, failures, digest: config.digest ?? {} };
 }
