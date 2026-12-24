@@ -33,6 +33,7 @@ function panel(p: Panel): string[] {
     // 並びの長いグラフは文章に向かない。値は summary.json にある
     case 'line':
     case 'bars':
+    case 'stacked':
     case 'html':
       return [];
   }

@@ -11,7 +11,7 @@ import { ENOUGH } from '../findings.ts';
 import type { Period } from '../period.ts';
 import type { Cell, Finding, Panel } from '../plugin.ts';
 import { stamp } from '../time.ts';
-import { bars, escape, line, rows } from './charts.ts';
+import { bars, escape, legend, line, rows, stacked } from './charts.ts';
 import { client } from './client.ts';
 
 // Soroe と同じ Geist と Noto Sans JP。ネットが無いときは端末の書体になる
@@ -25,6 +25,10 @@ body{margin:0;font:var(--soroe-text-m)/1.6 var(--soroe-font);color:var(--soroe-t
 .chart svg{width:100%;height:auto;display:block}.chart text{font-family:var(--soroe-font);font-size:11px;fill:var(--soroe-text-muted)}
 .grid{stroke:var(--soroe-border)}.bar,.dot{fill:var(--soroe-accent)}.dot{stroke:var(--soroe-surface);stroke-width:2;opacity:0}g:hover>.dot{opacity:1}
 .hit{fill:transparent}g:hover>.hit{fill:var(--soroe-surface-hover)}.line{fill:none;stroke:var(--soroe-accent);stroke-width:2;stroke-linejoin:round}
+:root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--rest:#9a9a9a}
+@media(prefers-color-scheme:dark){:root{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--rest:#7d7d7d}}
+.legend{display:flex;flex-wrap:wrap;gap:var(--soroe-space-xs) var(--soroe-space-m);font-size:var(--soroe-text-s);margin-block-end:var(--soroe-space-s)}
+.legend i{display:inline-block;inline-size:10px;block-size:10px;border-radius:2px;margin-inline-end:var(--soroe-space-xs)}
 .hbars{display:grid;grid-template-columns:max-content 1fr max-content;gap:var(--soroe-space-xs) var(--soroe-space-m);align-items:center;font-size:var(--soroe-text-s)}
 .hbars i{display:block;block-size:var(--soroe-space-m);border-radius:0 var(--soroe-radius-s) var(--soroe-radius-s) 0;background:var(--soroe-accent);min-inline-size:2px}
 .hbars div:nth-child(3n),.num{font-variant-numeric:tabular-nums;text-align:end}
@@ -73,6 +77,17 @@ function chart(panel: Extract<Panel, { type: 'line' | 'bars' }>): ComponentChild
   );
 }
 
+function stack({ title, unit, series, points }: Extract<Panel, { type: 'stacked' }>): ComponentChild {
+  const svg = stacked(series, points, unit ?? '');
+  const html = `${legend(series)}${svg}`;
+  return card(
+    title,
+    svg === ''
+      ? h(Muted, null, 'まだ数字が無い')
+      : h('div', { class: 'chart', dangerouslySetInnerHTML: { __html: html } }),
+  );
+}
+
 function table({ title, head, rows: body }: Extract<Panel, { type: 'table' }>): ComponentChild {
   const headRow = head.map((text, i) => h('th', { scope: 'col', class: i > 0 ? 'num' : '' }, text));
   const bodyRows = body.map((row) =>
@@ -103,6 +118,8 @@ function one(panel: Panel, period: Period): ComponentChild {
     case 'line':
     case 'bars':
       return chart(panel);
+    case 'stacked':
+      return stack(panel);
     case 'table':
       return table(panel);
     case 'text':

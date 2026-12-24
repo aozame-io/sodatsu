@@ -34,18 +34,22 @@ export const inside = (at: number | null, [from, to]: Span): boolean =>
   at !== null && at > from && at <= to;
 
 export type Point = { label: string; value: number };
-/** 時刻を、グラフの区切りごとに数える。何も無かった区切りも 0 で並べる */
-export function perBucket(times: readonly number[], { bucket, tz }: Period): Point[] {
-  const counts = new Map<number, number>();
-  for (const at of times) {
-    const start = floor(at, bucket, tz);
-    counts.set(start, (counts.get(start) ?? 0) + 1);
-  }
-  const starts = [...counts.keys()].toSorted((a, b) => a - b);
+/** 時刻のあるものを、グラフの区切りごとに分ける。何も無かった区切りも、空のまま並べる */
+export function byBucket<T>(
+  items: readonly T[],
+  at: (item: T) => number,
+  { bucket, tz }: Period,
+): { label: string; items: T[] }[] {
+  const groups = Map.groupBy(items, (item) => floor(at(item), bucket, tz));
+  const starts = [...groups.keys()].toSorted((a, b) => a - b);
   const [first, last] = [starts[0], starts.at(-1)];
   if (first === undefined || last === undefined) return [];
-  const out: Point[] = [];
-  for (let at = first; at <= last; at += BUCKET_MS[bucket])
-    out.push({ label: short(at, bucket, tz), value: counts.get(at) ?? 0 });
+  const out: { label: string; items: T[] }[] = [];
+  for (let start = first; start <= last; start += BUCKET_MS[bucket])
+    out.push({ label: short(start, bucket, tz), items: groups.get(start) ?? [] });
   return out;
 }
+
+/** 時刻を、グラフの区切りごとに数える。何も無かった区切りも 0 で並べる */
+export const perBucket = (times: readonly number[], period: Period): Point[] =>
+  byBucket(times, (at) => at, period).map(({ label, items }) => ({ label, value: items.length }));

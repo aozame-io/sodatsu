@@ -6,7 +6,7 @@ export type { Data } from './data/read.ts';
 export type * from './data/types.ts';
 export type { Checks, FirstTry, Issue, Job, Red, Repo, RepoOptions, Run, Size } from './github/repo.ts';
 export { median, percent, quantile, round1, sum } from './math.ts';
-export { inside, type Period, perBucket, type Point, type Span } from './period.ts';
+export { byBucket, inside, type Period, perBucket, type Point, type Span } from './period.ts';
 export {
   type CollectContext,
   definePlugin,
@@ -20,14 +20,17 @@ export {
   agentPulls,
   ciFalls,
   ciTime,
+  cycleTime,
   delivery,
   outcome,
   output,
   people,
   requests,
+  review,
   rework,
   size,
   standard,
+  velocity,
 } from './plugins/index.ts';
 export { type Category, defaultCategories } from './rules.ts';
 export type { PageId, PanelId, PanelPlace, ViewConfig } from './view/view.ts';
