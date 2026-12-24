@@ -4,7 +4,17 @@ import { definePlugin, type Panel } from '../plugin.ts';
 import { DAY } from '../time.ts';
 import { dayOf, mergedOf, passes, perRepo, ratio } from './shared.ts';
 
-export type Milestone = { title: string; due: number | null; total: number; done: number; late: number; closedAt: number[]; since: number };
+export type Milestone = {
+  title: string;
+  due: number | null;
+  total: number;
+  done: number;
+  /** 日付を読めた数。PR を途中までしか読んでいないと、total より少ない */
+  read: number;
+  late: number;
+  closedAt: number[];
+  since: number;
+};
 type Data = {
   issues: number;
   /** 立ってから、閉じる PR のうち最後のものが入るまで（日） */
@@ -16,15 +26,21 @@ type Data = {
   milestones: Milestone[];
 };
 
-/** 本文の「Closes #12, fixes #13」。コードの中に書いた例は読まない */
-export function closesOf(body: string): number[] {
+/** 本文の「Closes #12, fixes #13」。repo（owner/name）の Issue の URL と「owner/name#12」も読む。コードの中に書いた例は読まない */
+export function closesOf(body: string, repo: string): number[] {
   const text = body.replaceAll(/```[\s\S]*?```|`[^`\n]*`|<!--[\s\S]*?-->/g, '');
-  return [...new Set([...text.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/gi)].map(([, n]) => Number(n)))];
+  const found = text.matchAll(
+    /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)(\d+)/gi,
+  );
+  const own = [...found].filter(([, url, short]) => (url ?? short ?? repo).toLowerCase() === repo.toLowerCase());
+  return [...new Set(own.map((match) => Number(match[3])))];
 }
 
 const WEEKS = 6;
 /** 直近の週ごとに閉じた数の、多い方と少ない方で割る。遅い方が 0 なら、遅い側は見通せない */
-export function forecast({ total, done, closedAt, since }: Milestone, now: number): { early: number; late: number | null } | null {
+export function forecast({ total, done, read, closedAt, since }: Milestone, now: number): { early: number; late: number | null } | null {
+  // 閉じた日を一部しか知らないと、実際より遅く見える
+  if (read < total) return null;
   const weeks = Math.min(WEEKS, Math.floor((now - since) / (7 * DAY)));
   if (total === done || weeks < 3 || closedAt.length < 5) return null;
   const counts = Array.from({ length: weeks }, (_, i) =>
@@ -39,7 +55,7 @@ export function forecast({ total, done, closedAt, since }: Milestone, now: numbe
 export const issues = definePlugin<Data>({
   name: 'issues',
   title: 'Issue とマイルストーン',
-  lead: 'Issue と PR のつながりは、PR の本文の「Closes #12」などで見る。画面の横の欄だけでつないだものは分からない。',
+  lead: 'Issue と PR のつながりは、PR の本文の「Closes #12」などで見る。画面の横の欄や、コミットの文だけでつないだものは分からない。',
   async collect({ repo }) {
     const own = new Map((await repo.data.issues()).map((issue) => [issue.number, issue]));
     const milestones = (await repo.data.milestones()).filter(({ state }) => state === 'open');
@@ -53,7 +69,7 @@ export const issues = definePlugin<Data>({
     const linked: Data['linked'] = { yes: [], no: [] };
     const solvedAt = new Map<number, number>();
     for (const pr of mergedOf(await repo.pulls())) {
-      const closes = closesOf(pr.body).filter((number) => own.has(number));
+      const closes = closesOf(pr.body, repo.name).filter((number) => own.has(number));
       linked[closes.length > 0 ? 'yes' : 'no'].push(pass.get(pr.number) ?? null);
       for (const number of closes) solvedAt.set(number, Math.max(solvedAt.get(number) ?? 0, pr.merged));
     }
@@ -83,8 +99,10 @@ export const issues = definePlugin<Data>({
         return {
           title: m.title,
           due: m.dueAt,
-          total: mine.length,
-          done: mine.filter(({ closedAt }) => closedAt !== null).length,
+          // PR を途中までしか読んでいなくても、GitHub の数なら合う
+          total: m.openIssues + m.closedIssues,
+          done: m.closedIssues,
+          read: mine.length,
           late: new Set(late.map(({ number }) => number)).size,
           closedAt: mine.flatMap(({ closedAt }) => closedAt ?? []),
           since,
@@ -137,7 +155,7 @@ export const issues = definePlugin<Data>({
               percent(m.done, m.total),
               m.due === null ? '期限なし' : Math.ceil((m.due - period.now) / DAY),
               m.late,
-              m.done === m.total ? '全部終わっている（閉じ忘れ？）' : (range ?? 'まだ言えない'),
+              m.done === m.total ? '全部終わっている（閉じ忘れ？）' : (range ?? (m.read < m.total ? '読んでいない PR があるので言えない' : 'まだ言えない')),
             ];
           }),
         },

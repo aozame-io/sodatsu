@@ -13,6 +13,7 @@ import { fates, totals } from '../src/plugins/codeChanges.ts';
 import { EXTRA, isStandard } from '../src/plugins/index.ts';
 import { closesOf, forecast } from '../src/plugins/issues.ts';
 import { stackOf } from '../src/plugins/openPulls.ts';
+import { isPre } from '../src/plugins/releaseContents.ts';
 import { gaps, pieces } from '../src/plugins/stalls.ts';
 import { defaultCategories } from '../src/rules.ts';
 import { ago, fakeGitHub, type FakeRepo, NOW } from './fakeGitHub.ts';
@@ -188,11 +189,28 @@ describe('リリース', () => {
     expect(panelsOf(got)[0]).toMatchObject({ value: 1, hint: expect.stringContaining('タグ') });
     expect(rows(got, 'リリースごと')[0]?.[0]).toBe('v1.0.0-rc.1（プレ）');
   });
+
+  test('タグが多くても黙って切らず、時刻を読まなかった数を書く', async () => {
+    const tags = Array.from({ length: 60 }, (_, i) => ({ name: `v${i}`, commit: { sha: `t${i}` } }));
+    const dates = tags.map(({ commit }) => [`commits/${commit.sha}`, { commit: { committer: { date: ago(20) } } }]);
+    const got = await page({ pulls }, releaseContents, { releases: [], tags, ...Object.fromEntries(dates) });
+    expect(panelsOf(got)[0]).toMatchObject({ value: 50, hint: expect.stringContaining('時刻を読んでいないもの 10 個は入れずに') });
+  });
+
+  test('プレリリースの形の名前', () => {
+    for (const tag of ['v1.0.0-rc.1', '1.0.0b1', '1.0.0rc2', '2.0.dev0', 'pkg@1.0.0-next.3', '1.0-beta']) expect([tag, isPre(tag)]).toEqual([tag, true]);
+    for (const tag of ['v1.0.0', '1.0', 'pkg-a@1.0.0', 'release-2024', 'v2', '1.0.0.post1']) expect([tag, isPre(tag)]).toEqual([tag, false]);
+  });
 });
 
 describe('Issue とマイルストーン', () => {
   test('閉じる番号を全部読み、例やテンプレートの中は読まない', () => {
-    expect(closesOf('Closes #1, fixes #2\nresolved: #3\ndiscloses #9\n`fix #4` <!-- closes #5 -->\n```\nfix #6\n```')).toEqual([1, 2, 3]);
+    expect(closesOf('Closes #1, fixes #2\nresolved: #3\ndiscloses #9\n`fix #4` <!-- closes #5 -->\n```\nfix #6\n```', 'acme/web')).toEqual([1, 2, 3]);
+  });
+
+  test('URL と owner/name# の形も読み、ほかのリポジトリの Issue は読まない', () => {
+    const body = 'Fixes https://github.com/acme/web/issues/1, closes Acme/Web#2\nfixes acme/api#3, fixes https://github.com/acme/api/issues/4\nfixes https://github.com/acme/web/pull/5';
+    expect(closesOf(body, 'acme/web')).toEqual([1, 2]);
   });
 
   test('入れた後に開き直されたものだけを数える', async () => {
@@ -218,7 +236,7 @@ describe('Issue とマイルストーン', () => {
       number, created_at: ago(500), closed_at: closed === null ? null : ago(closed), milestone: { number: 1 },
     });
     const milestone = (number: number, state: string) => ({
-      number, title: `v${number}`, state, created_at: ago(400), due_on: ago(-48),
+      number, title: `v${number}`, state, created_at: ago(400), due_on: ago(-48), open_issues: 1, closed_issues: number,
     });
     const added = (id: number, number: number, hours: number) => ({
       id, event: 'milestoned', created_at: ago(hours), issue: { number }, milestone: { title: 'v1' },
@@ -232,9 +250,18 @@ describe('Issue とマイルストーン', () => {
     expect(rows(got, '開いているマイルストーン').map((row) => row.slice(0, 5))).toEqual([['v1', '1 / 2', 50, 2, 1]]);
   });
 
+  test('読んでいない PR があっても、マイルストーンの数は GitHub の数で出し、見込みは出さない', async () => {
+    const got = await page({}, issues, {
+      issues: [{ number: 11, created_at: ago(500), closed_at: ago(24), milestone: { number: 1 } }],
+      milestones: [{ number: 1, title: 'v1', state: 'open', created_at: ago(2000), due_on: null, open_issues: 7, closed_issues: 4 }],
+    });
+    const row = rows(got, '開いているマイルストーン')[0];
+    expect([row?.[1], row?.[5]]).toEqual(['4 / 11', '読んでいない PR があるので言えない']);
+  });
+
   test('見込みは幅で出し、記録が足りなければ出さない', () => {
     const week = 7 * 24 * 3_600_000;
-    const base = { title: '', due: null, late: 0, total: 20, done: 10, since: 0 };
+    const base = { title: '', due: null, late: 0, total: 20, done: 10, read: 20, since: 0 };
     const now = 10 * week;
     // 直近 6 週に 1、1、1、2、2、2 本ずつ
     const closedAt = [1, 1, 1, 2, 2, 2].flatMap((count, i) => Array.from({ length: count }, () => now - (i + 0.5) * week));

@@ -111,7 +111,8 @@ export const ciFalls = definePlugin<Data>({
         start: run.start,
         step: repo.options.ci === undefined ? `${run.workflow} / ${step}` : step,
         fix: fixOf(end, between?.length ?? null, own[i] ?? []),
-        minutes: end === null ? null : minutes(first.end, end),
+        // 続けて push すると、後の回が先に通り終わることがある
+        minutes: end === null ? null : Math.max(0, minutes(first.end, end)),
       };
     });
 

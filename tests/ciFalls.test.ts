@@ -59,6 +59,15 @@ describe('何をして通ったか', () => {
     expect(await how([src], [fell])).toEqual([['その PR では、まだ通っていない', 1]]);
   });
 
+  test('後から push した回が先に通り終わっても、かかった時間は負にならない', async () => {
+    const { page } = await read(
+      { pulls: [pull([['src/a.ts'], ['src/b.ts']], [{ ...fell, minutes: 90 }, passed])] },
+      undefined,
+      'ci.yml',
+    );
+    expect(table(page, '何をして通ったか')[0]?.at(-1)).toBe(0);
+  });
+
   test('続けて落ちたら、それぞれ、次に通るまでに足したもので決める', async () => {
     const got = await how(
       [['src/a.ts'], ['src/b.ts'], ['tests/b.test.ts']],
