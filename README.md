@@ -114,6 +114,7 @@ export const urgentFixes = definePlugin({
 - **パネル**: `stat`（数字）、`line`（折れ線）、`bars`（棒）、`table`（表）、`text`（文）、`html`（Preact の部品）。`html` は作るときに HTML になり、ブラウザーでは動かない。`summary.json` には題名だけ、`report.md` には何も出ない。
 - **変わった所**: `findings` で文を足せる。`changes()` を使うと、標準と同じ規則で比べる。
 - **落ちたとき**: その節に「取れなかった」と出し、残りは作る。訳はログに書き、終了コードを 1 にする。
+- **試作**: 標準に入れるか決めていない分析は、[`examples/lab/`](examples/lab) にある。`bun src/cli.ts build --config examples/lab.config.ts` で動く。
 
 ## 公開するとき
 

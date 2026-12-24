@@ -131,7 +131,14 @@ describe('CI', () => {
 });
 
 describe('CI の時間', () => {
-  const job = (start: number, end: number) => ({ name: '', queued: 0, start, end, conclusion: '' });
+  const job = (start: number, end: number) => ({
+    name: '',
+    queued: 0,
+    start,
+    end,
+    conclusion: '',
+    failedStep: null,
+  });
 
   test('何も動いていない時間は、重なったジョブを 2 回数えない', () => {
     expect(idleOf(0, 100, [job(10, 50), job(20, 30), job(60, 90)])).toBe(30);
