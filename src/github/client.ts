@@ -8,6 +8,9 @@ import { rec } from '../json.ts';
 /** `repos/acme/web/pulls` のような道を渡すと、答えの JSON が返る */
 export type Api = (path: string) => Promise<unknown>;
 
+/** 成果物のような、JSON でないものを読む */
+export type Download = (path: string) => Promise<Uint8Array>;
+
 /** GitHub が断った。message には道（リポジトリの名前）が入るので、そのまま公開の場所に書かない */
 export class ApiError extends Error {
   readonly status: number;
@@ -51,15 +54,17 @@ async function viaGh(path: string): Promise<Answer> {
   };
 }
 
-async function viaFetch(path: string): Promise<Answer> {
+function headers(): Record<string, string> {
   const token = process.env['GH_TOKEN'] ?? process.env['GITHUB_TOKEN'];
-  const res = await fetch(`https://api.github.com/${path}`, {
-    headers: {
-      accept: 'application/vnd.github+json',
-      'user-agent': 'sodatsu',
-      ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
-    },
-  });
+  return {
+    accept: 'application/vnd.github+json',
+    'user-agent': 'sodatsu',
+    ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+  };
+}
+
+async function viaFetch(path: string): Promise<Answer> {
+  const res = await fetch(`https://api.github.com/${path}`, { headers: headers() });
   return { status: res.status, header: (name) => res.headers.get(name), body: await res.text() };
 }
 
@@ -125,12 +130,39 @@ export function retrying(
   };
 }
 
-export async function connect(options: { wait?: boolean } = {}): Promise<Api> {
-  const gh = await run('gh', ['--version']).then(
+/** gh は、見出しを付けると中身と混ざるので、付けずに読む */
+async function bytesViaGh(path: string): Promise<Uint8Array> {
+  try {
+    return (await run('gh', ['api', path], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024 })).stdout;
+  } catch (error) {
+    const said = String(rec(error)['stderr'] ?? error);
+    const status = Number(/\(HTTP (\d+)\)/.exec(said)?.[1]);
+    if (!Number.isFinite(status)) throw error;
+    return readAnswer(path, { status, header: () => null, body: said }) as never;
+  }
+}
+
+async function bytesViaFetch(path: string): Promise<Uint8Array> {
+  const res = await fetch(`https://api.github.com/${path}`, { headers: headers() });
+  if (!res.ok)
+    return readAnswer(path, { status: res.status, header: (name) => res.headers.get(name), body: await res.text() }) as never;
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+const hasGh = (): Promise<boolean> =>
+  run('gh', ['--version']).then(
     () => true,
     () => false,
   );
-  const ask = gh ? viaGh : viaFetch;
+
+/** 成果物を読む口。断られ方と待ち方は、connect と同じ */
+export async function connectDownload(options: { wait?: boolean } = {}): Promise<Download> {
+  const read = retrying((await hasGh()) ? bytesViaGh : bytesViaFetch, options);
+  return async (path) => (await read(path)) as Uint8Array;
+}
+
+export async function connect(options: { wait?: boolean } = {}): Promise<Api> {
+  const ask = (await hasGh()) ? viaGh : viaFetch;
   return retrying(async (path) => readAnswer(path, await ask(path)), options);
 }
 

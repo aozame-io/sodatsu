@@ -1,7 +1,7 @@
 /** 設定からレポートの中身を組む。ファイルには書かない。 */
 import { type Coverage, DATASETS } from './data/types.ts';
 import { UsageError } from './errors.ts';
-import { type Api, connect, RateLimitError } from './github/client.ts';
+import { type Api, connect, connectDownload, type Download, RateLimitError } from './github/client.ts';
 import { openRepo, type Repo, type RepoOptions } from './github/repo.ts';
 import { percent } from './math.ts';
 import { type Period, periodOf } from './period.ts';
@@ -78,6 +78,7 @@ export type BuildOptions = {
   cache: string;
   /** 試験で差し替える */
   api?: Api;
+  download?: Download;
   now?: number;
   /** API の回数が尽きたら、戻るまで待つ */
   wait?: boolean;
@@ -158,12 +159,14 @@ export async function open(config: Config, options: BuildOptions): Promise<Opene
   const audience = config.audience === 'internal' ? 'internal' : 'public';
   const wanted = check(config, config.plugins ?? standard());
   const api = options.api ?? (await connect({ wait: options.wait ?? false }));
+  const download = options.download ?? (await connectDownload({ wait: options.wait ?? false }));
   const at = (error: RateLimitError): string => stamp(error.at, config.tz ?? 0);
   const read = {
     since: config.since === undefined ? null : Date.parse(config.since),
     maxPulls: config.maxPulls ?? 5000,
     ...(config.maxRows === undefined ? {} : { maxRows: config.maxRows }),
     cache: options.cache,
+    download,
   };
 
   // 公開リポジトリでは CI のログも公開される。読めないときも非公開のときも、名前ではなく順番で伝える
