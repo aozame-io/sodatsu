@@ -2,7 +2,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { str, time } from '../json.ts';
+import { list, str, time } from '../json.ts';
 import { type Api, pages } from './client.ts';
 
 export type Job = {
@@ -12,9 +12,11 @@ export type Job = {
   start: number;
   end: number;
   conclusion: string;
+  /** 落ちた手順の名前。落ちていなければ null */
+  failedStep: string | null;
 };
 
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
 export async function readJobs(
   api: Api,
@@ -36,7 +38,17 @@ export async function readJobs(
       time(row, 'completed_at'),
     ];
     if (queued === null || start === null || end === null) return [];
-    return [{ name: str(row, 'name'), queued, start, end, conclusion: str(row, 'conclusion') }];
+    const failed = list(row['steps']).find((step) => str(step, 'conclusion') === 'failure');
+    return [
+      {
+        name: str(row, 'name'),
+        queued,
+        start,
+        end,
+        conclusion: str(row, 'conclusion'),
+        failedStep: failed === undefined ? null : str(failed, 'name'),
+      },
+    ];
   });
   if (run.conclusion !== 'in_progress') {
     await mkdir(cache, { recursive: true });

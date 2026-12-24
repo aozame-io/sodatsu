@@ -20,10 +20,19 @@ import { type Api, pages, pool } from './client.ts';
 
 export type ChangedFile = { name: string; additions: number; deletions: number };
 
+export type PullCommit = {
+  sha: string;
+  at: number | null;
+  /** 親が 2 つ以上ある。既定ブランチを取りこんだものなど */
+  merge: boolean;
+  message: string;
+};
+
 /** PR ごとに API を呼んで分かること */
 type Detail = {
   firstCommit: number | null;
   shas: string[];
+  commits: PullCommit[];
   ai: boolean;
   /** マージしたのがボットか。ラベルで分けるときは読まないので null */
   mergedByBot: boolean | null;
@@ -34,6 +43,8 @@ export type Pull = {
   number: number;
   title: string;
   body: string;
+  /** PR を出したアカウント。AI が人のアカウントで出したものは、人になる */
+  author: { login: string; bot: boolean };
   labels: string[];
   kind: Kind;
   /** 機能、不具合の直し、ドキュメントなど */
@@ -45,6 +56,8 @@ export type Pull = {
   byHuman: boolean;
   /** 出したブランチの名前。使い回されるので、これだけでは PR を決められない */
   branch: string;
+  /** 入れる先のブランチ。ほかの PR の上に積んでいれば、その PR のブランチ */
+  base: string;
   created: number;
   /** 閉じた（マージも含む）時刻 */
   closed: number | null;
@@ -52,6 +65,8 @@ export type Pull = {
   mergeSha: string;
   firstCommit: number | null;
   shas: string[];
+  /** 古い順 */
+  commits: PullCommit[];
   /** ボットが出したか、コミットの Co-authored-by に AI の名前がある */
   ai: boolean;
   files: ChangedFile[];
@@ -73,7 +88,7 @@ export type PullOptions = {
   cache: string;
 };
 
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 type Cached = Detail & { version: number; closed: string };
 
 async function fromCache(file: string, pull: Json, needMerger: boolean): Promise<Detail | null> {
@@ -100,14 +115,18 @@ async function readDetail(api: Api, base: string, pull: Json, o: PullOptions): P
     pages(api, `${base}/pulls/${number}/files`, 30),
     needMerger ? api(`${base}/pulls/${number}`) : null,
   ]);
-  const dates = commits.flatMap((commit) => {
-    const at = time(rec(rec(commit['commit'])['author']), 'date');
-    return at === null ? [] : [at];
-  });
+  const own = commits.map((commit) => ({
+    sha: str(commit, 'sha'),
+    at: time(rec(rec(commit['commit'])['author']), 'date'),
+    merge: list(commit['parents']).length > 1,
+    message: str(rec(commit['commit']), 'message'),
+  }));
+  const dates = own.flatMap(({ at }) => (at === null ? [] : [at]));
   const isBot = (user: unknown): boolean => str(rec(user), 'type') === 'Bot';
   const detail: Detail = {
     firstCommit: dates.length > 0 ? Math.min(...dates) : null,
-    shas: commits.map((commit) => str(commit, 'sha')),
+    shas: own.map(({ sha }) => sha),
+    commits: own,
     ai:
       isBot(pull['user']) ||
       commits.some(
@@ -145,6 +164,10 @@ function toPull(pull: Json, detail: Detail, { categories, humanMergeLabel }: Pul
     number: num(pull, 'number'),
     title,
     body,
+    author: {
+      login: str(rec(pull['user']), 'login'),
+      bot: str(rec(pull['user']), 'type') === 'Bot',
+    },
     labels,
     kind: kindOf(title, labels),
     viewpoint: viewpointOf(title),
@@ -153,6 +176,7 @@ function toPull(pull: Json, detail: Detail, { categories, humanMergeLabel }: Pul
     byHuman:
       humanMergeLabel === undefined ? detail.mergedByBot === false : labels.includes(humanMergeLabel),
     branch: str(rec(pull['head']), 'ref'),
+    base: str(rec(pull['base']), 'ref'),
     created,
     closed: time(pull, 'closed_at'),
     merged,
@@ -160,6 +184,7 @@ function toPull(pull: Json, detail: Detail, { categories, humanMergeLabel }: Pul
     // コミットの日付が PR より後のこと（書き直し）があるので、PR を開いた時刻で止める
     firstCommit: detail.firstCommit === null ? null : Math.min(detail.firstCommit, created),
     shas: detail.shas,
+    commits: detail.commits,
     ai: detail.ai,
     files: detail.files,
     netFiles: net.length,
