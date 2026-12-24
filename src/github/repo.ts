@@ -48,6 +48,10 @@ export type RepoOptions = {
   /** ダウンロード数を足す npm のパッケージ */
   npm?: string;
   categories?: readonly Category[];
+  /** 何のための PR か。上から順に当て、当たらなければ「その他」。7 つまで。省くと、題名の観点で分ける */
+  investments?: readonly { name: string; labels?: readonly string[]; title?: RegExp }[];
+  /** 見積もりのラベル。1 つ目の括弧が数。省くと `points: 3`、`SP 3`、`estimate/3` など */
+  points?: RegExp;
   /** Issue でないものが頼みごとのとき。pattern の 1 つ目の括弧が id、startedAt が id ごとの始まり（ISO 8601） */
   requests?: { pattern: RegExp; startedAt: Readonly<Record<string, string>> };
 };

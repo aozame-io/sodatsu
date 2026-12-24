@@ -17,6 +17,14 @@ export type Panel =
       compare?: { prev: number | null; better?: 'up' | 'down' };
     }
   | { type: 'line' | 'bars'; title: string; unit?: string; points: readonly Point[]; horizontal?: boolean }
+  /** 積み上げの棒。values は series と同じ順。series は 8 つまで。「その他」という名前は灰色になる */
+  | {
+      type: 'stacked';
+      title: string;
+      unit?: string;
+      series: readonly string[];
+      points: readonly { label: string; values: readonly number[] }[];
+    }
   | { type: 'table'; title: string; head: readonly string[]; rows: readonly (readonly Cell[])[] }
   | { type: 'text'; text: string }
   /** Preact の部品。作るときに HTML にする。JSON と Markdown には題名だけが出る */
