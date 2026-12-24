@@ -1,0 +1,214 @@
+/** ページを 1 枚の HTML にする。Soroe UI の部品を作るときに HTML にして、スタイルごと入れる。 */
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+
+import { Card, Grid, Heading, Link, Muted, Notice, Stack, Stat, Table, UiProvider } from '@soroe/ui/preact';
+import { type ComponentChild, h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
+
+import type { Page, Report, Section } from '../build.ts';
+import type { Period } from '../period.ts';
+import type { Cell, Finding, Panel } from '../plugin.ts';
+import { stamp } from '../time.ts';
+import { bars, escape, line, rows } from './charts.ts';
+
+// Soroe と同じ Geist と Noto Sans JP。ネットが無いときは端末の書体になる
+const FONTS =
+  'https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;family=Noto+Sans+JP:wght@400..700&amp;display=swap';
+const PAGE_CSS = `
+:root{--soroe-font:"Geist","Noto Sans JP",system-ui,sans-serif}
+body{margin:0;font:var(--soroe-text-m)/1.6 var(--soroe-font);color:var(--soroe-text);background:var(--soroe-bg)}
+main{max-width:1000px;margin:0 auto;padding:var(--soroe-space-xl) var(--soroe-space-l) var(--soroe-space-3xl)}
+.chart svg{width:100%;height:auto;display:block}.chart text{font-family:var(--soroe-font);font-size:11px;fill:var(--soroe-text-muted)}
+.grid{stroke:var(--soroe-border)}.bar,.dot{fill:var(--soroe-accent)}.dot{stroke:var(--soroe-surface);stroke-width:2;opacity:0}g:hover>.dot{opacity:1}
+.hit{fill:transparent}g:hover>.hit{fill:var(--soroe-surface-hover)}.line{fill:none;stroke:var(--soroe-accent);stroke-width:2;stroke-linejoin:round}
+.hbars{display:grid;grid-template-columns:max-content 1fr max-content;gap:var(--soroe-space-xs) var(--soroe-space-m);align-items:center;font-size:var(--soroe-text-s)}
+.hbars i{display:block;block-size:var(--soroe-space-m);border-radius:0 var(--soroe-radius-s) var(--soroe-radius-s) 0;background:var(--soroe-accent);min-inline-size:2px}
+.hbars div:nth-child(3n),.num{font-variant-numeric:tabular-nums;text-align:end}
+.findings{margin:0;padding-inline-start:1.2em}
+#tip{position:fixed;pointer-events:none;background:var(--soroe-text);color:var(--soroe-bg);font-size:var(--soroe-text-s);padding:var(--soroe-space-2xs) var(--soroe-space-s);border-radius:var(--soroe-radius-s);display:none;z-index:9}
+@media print{.soroe-card,.soroe-stat{break-inside:avoid}}`;
+const TIP_JS = `const tip=document.getElementById('tip');document.addEventListener('pointermove',(e)=>{const g=e.target.closest&&e.target.closest('[data-tip]');if(!g){tip.style.display='none';return}tip.textContent=g.dataset.tip;tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY-32)+'px'});`;
+
+export const HOW = 'https://github.com/aozame-io/sodatsu#readme';
+const cell = (value: Cell, unit = ''): string => {
+  if (value === null) return '—';
+  return `${typeof value === 'number' ? value.toLocaleString('ja-JP') : value}${unit}`;
+};
+
+type StatPanel = Extract<Panel, { type: 'stat' }>;
+
+/** 直近とその前の差。上がるのが良いか悪いかは、数字ごとに違う */
+function versus({ value, unit, compare }: StatPanel, label: string): object {
+  if (compare === undefined) return {};
+  const { prev, better } = compare;
+  if (typeof value !== 'number' || prev === null) return { change: `その前の${label}は数字が無い` };
+  const change = `その前の${label}は ${cell(prev, unit)}`;
+  if (value === prev) return { change };
+  const up = value > prev;
+  const good = better === undefined ? undefined : (better === 'up') === up;
+  const tone = good === undefined ? {} : { tone: good ? 'success' : 'danger' };
+  return { change, trend: up ? 'up' : 'down', ...tone };
+}
+
+const card = (title: string, body: ComponentChild): ComponentChild =>
+  h(Card, { title, level: 3 }, body);
+
+function chart(panel: Extract<Panel, { type: 'line' | 'bars' }>): ComponentChild {
+  const draw = panel.type === 'line' ? line : panel.horizontal === true ? rows : bars;
+  const svg = draw(panel.points, panel.unit ?? '');
+  return card(
+    panel.title,
+    svg === ''
+      ? h(Muted, null, 'まだ数字が無い')
+      : h('div', { class: 'chart', dangerouslySetInnerHTML: { __html: svg } }),
+  );
+}
+
+function table({ title, head, rows: body }: Extract<Panel, { type: 'table' }>): ComponentChild {
+  const headRow = head.map((text, i) => h('th', { scope: 'col', class: i > 0 ? 'num' : '' }, text));
+  const bodyRows = body.map((row) =>
+    h(
+      'tr',
+      null,
+      row.map((value, i) =>
+        i > 0 ? h('td', { class: 'num' }, cell(value)) : h('th', { scope: 'row' }, cell(value)),
+      ),
+    ),
+  );
+  return card(
+    title,
+    h(Table, {
+      label: title,
+      children: [h('thead', null, h('tr', null, headRow)), h('tbody', null, bodyRows)],
+    }),
+  );
+}
+
+function one(panel: Panel, period: Period): ComponentChild {
+  switch (panel.type) {
+    case 'stat': {
+      const { label, value, unit, hint } = panel;
+      const more = { ...(hint === undefined ? {} : { hint }), ...versus(panel, period.label) };
+      return h(Stat, { label, value: cell(value, value === null ? '' : unit), ...more });
+    }
+    case 'line':
+    case 'bars':
+      return chart(panel);
+    case 'table':
+      return table(panel);
+    case 'text':
+      return h(Muted, null, panel.text);
+    case 'html':
+      return card(panel.title, panel.node);
+  }
+}
+
+/** 続いている数字は、横に並べる */
+function panelsOf(panels: readonly Panel[], period: Period): ComponentChild[] {
+  const out: ComponentChild[] = [];
+  let stats: ComponentChild[] = [];
+  const flush = (): void => {
+    if (stats.length > 0) out.push(h(Grid, { column: 's' }, stats));
+    stats = [];
+  };
+  for (const panel of panels) {
+    if (panel.type === 'stat') stats.push(one(panel, period));
+    else {
+      flush();
+      out.push(one(panel, period));
+    }
+  }
+  flush();
+  return out;
+}
+
+const sectionOf = (section: Section, period: Period): ComponentChild =>
+  h(
+    Stack,
+    { gap: 'm' },
+    h(Heading, { level: 2 }, section.title),
+    section.lead === '' ? null : h(Muted, null, section.lead),
+    section.failed
+      ? h(Notice, { tone: 'warning', title: '取れなかった', children: '集めている途中で落ちた。訳は、作ったときのログにある。' })
+      : panelsOf(section.panels, period),
+  );
+
+export const MARK: Record<Finding['tone'], string> = {
+  good: '良くなった',
+  bad: '悪くなった',
+  neutral: '目立つ',
+  thin: '数が足りない',
+};
+
+function findingsOf(findings: readonly Finding[]): ComponentChild {
+  const body =
+    findings.length === 0
+      ? h(Muted, null, '大きく変わった数字は無い。')
+      : h(
+          'ul',
+          { class: 'findings' },
+          findings.map(({ tone, text }) => h('li', null, h('strong', null, `${MARK[tone]}: `), text)),
+        );
+  return h(
+    Stack,
+    { gap: 'm' },
+    h(Heading, { level: 2 }, '変わった所'),
+    h(
+      Muted,
+      null,
+      '直近と、その前の同じ長さの期間を、決まった規則で比べたもの。原因までは言っていない。',
+    ),
+    body,
+  );
+}
+
+export type Links = { home: string | null; repos: readonly { name: string; href: string }[] };
+
+export async function html(report: Report, page: Page, links: Links): Promise<string> {
+  const { period } = report;
+  const title = `${page.repo ?? `${report.pages.length} つのリポジトリ`} の開発レポート`;
+  const lead = `${stamp(period.now, period.tz)} 時点。「直近」は ${period.label}。グラフの 1 本は${period.bucketLabel}。`;
+  const nav = [
+    ...(links.home === null ? [] : [h(Link, { href: links.home }, 'まとめに戻る')]),
+    ...links.repos.map(({ name, href }) => h(Link, { href }, name)),
+  ];
+  const body = h(
+    UiProvider,
+    { locale: 'ja-JP', theme: 'system' },
+    h('div', { id: 'tip' }),
+    h(
+      'main',
+      null,
+      h(
+        Stack,
+        { gap: 'xl' },
+        h(
+          Stack,
+          { gap: 's' },
+          h(Heading, { level: 1 }, title),
+          h(Muted, null, lead),
+          nav.length === 0 ? null : h('nav', { 'aria-label': 'リポジトリ' }, nav.flatMap((link) => [link, ' '])),
+        ),
+        findingsOf(page.findings),
+        page.sections.map((section) => sectionOf(section, period)),
+        page.notes.length === 0
+          ? null
+          : h(Notice, {
+              tone: 'info',
+              title: '読むときの注意',
+              children: h('ul', null, page.notes.map((note) => h('li', null, note))),
+            }),
+        h(Muted, null, h(Link, { href: HOW }, '数え方（sodatsu の README）')),
+      ),
+    ),
+  );
+  const css = await readFile(fileURLToPath(import.meta.resolve('@soroe/ui/styles.css')), 'utf8');
+  return `<!DOCTYPE html>
+<html lang="ja" data-soroe-theme="system"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escape(title)}</title>
+<link rel="stylesheet" href="${FONTS}">
+<style>${css}</style><style>${PAGE_CSS}</style></head>
+<body>${renderToString(body)}<script>${TIP_JS}</script></body></html>
+`;
+}

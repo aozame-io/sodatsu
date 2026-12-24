@@ -1,0 +1,30 @@
+import type { Plugin } from '../plugin.ts';
+import { agentPulls } from './agentPulls.ts';
+import { delivery } from './delivery.ts';
+import { outcome } from './outcome.ts';
+import { output } from './output.ts';
+import { people } from './people.ts';
+import { requests } from './requests.ts';
+import { rework } from './rework.ts';
+import { size } from './size.ts';
+
+const all: readonly Plugin[] = [
+  output,
+  delivery,
+  rework,
+  agentPulls,
+  size,
+  requests,
+  people,
+  outcome,
+];
+const known = new WeakSet<Plugin>(all);
+
+/** 標準のプラグイン。without に名前を書くと外せる */
+export const standard = ({ without = [] }: { without?: readonly string[] } = {}): Plugin[] =>
+  all.filter((plugin) => !without.includes(plugin.name));
+
+/** 名前ではなく中身で見る。標準と同じ名前を付けた自作のものは、標準として扱わない */
+export const isStandard = (plugin: Plugin): boolean => known.has(plugin);
+
+export { agentPulls, delivery, outcome, output, people, requests, rework, size };
