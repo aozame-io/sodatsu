@@ -12,6 +12,8 @@ export type FakePull = {
   merged?: number;
   body?: string;
   labels?: string[];
+  /** 出した人。省くと someone */
+  author?: string;
   files?: { filename: string; additions: number; deletions: number }[];
   message?: string;
   /** PR の CI の結果。古い順 */
@@ -71,7 +73,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
           head: { ref: 'work' },
           labels: (p.labels ?? []).map((label) => ({ name: label })),
           state: p.merged === undefined ? 'open' : 'closed',
-          user: { login: 'someone', type: 'User' },
+          user: { login: p.author ?? 'someone', type: 'User' },
           created_at: ago(p.opened),
           closed_at: p.merged === undefined ? null : ago(p.merged),
           merged_at: p.merged === undefined ? null : ago(p.merged),
