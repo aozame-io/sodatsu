@@ -4,7 +4,7 @@
  */
 import { join } from 'node:path';
 
-import { type Api, ApiError, pool, RateLimitError } from '../github/client.ts';
+import { type Api, ApiError, nextOf, pool, RateLimitError } from '../github/client.ts';
 import { type Json, list, num, rec, str, time } from '../json.ts';
 import { sum } from '../math.ts';
 import { parseWork } from './aiWork.ts';
@@ -76,6 +76,8 @@ export type Data = {
 };
 
 const PAGE = 100;
+/** コメントなどの一覧で、GitHub が返す最後のページ。続きがあっても、無いように答える */
+const DEEPEST = 300;
 const once = <T>(work: () => Promise<T>): (() => Promise<T>) => {
   let got: Promise<T> | undefined;
   return () => (got ??= work());
@@ -202,6 +204,8 @@ type Listing = {
   /** 新しい順に並んでいるもの。since より古くなったら、そこで止める */
   at?: string;
   max?: number;
+  /** 上限で切れたと書くときの、何が切れたか（`会話は、`） */
+  what?: string;
 };
 
 export async function openData(api: Api, options: DataOptions): Promise<Data> {
@@ -254,8 +258,19 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     const rows = new Map<unknown, Json>();
     let total = Infinity;
     let cut = false;
+    const [bare = '', query = ''] = path.split('?');
+    const asked = `${query === '' ? '' : `${query}&`}per_page=${PAGE}`;
+    let next = `${asked}&page=1`;
     for (let page = 1; ; page += 1) {
-      const got = await api(`${base}/${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`);
+      let got: unknown;
+      try {
+        got = await api(`${base}/${bare}?${next}`);
+      } catch (error) {
+        // 深いページを断られたら、読めた分は残す
+        if (page > 1 && error instanceof ApiError && error.status === 422)
+          return { rows: [...rows.values()], cut: true, total };
+        throw error;
+      }
       if (key !== undefined && page === 1) total = num(rec(got), 'total_count') || Infinity;
       const found = list(key === undefined ? got : rec(got)[key]);
       const kept = found.filter(
@@ -266,8 +281,12 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
         if (rows.size < max || rows.has(name)) rows.set(name, row);
         else cut = true;
       }
-      const more = found.length === PAGE;
+      const link = nextOf(got);
+      next = link ?? `${asked}&page=${page + 1}`;
+      const more = link === undefined ? found.length === PAGE : link !== null;
       if (kept.length < found.length) return { rows: [...rows.values()], cut, total: Infinity };
+      // 最後のページまで詰まっていたら、その先を隠されている
+      if (!more && page === DEEPEST && found.length === PAGE) cut = true;
       if (cut || !more) return { rows: [...rows.values()], cut, total };
       if (rows.size >= max) return { rows: [...rows.values()], cut: true, total };
     }
@@ -276,7 +295,7 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     const { rows, cut, total } = await pages(path, id, listing);
     if (since !== null && listing.at !== undefined)
       gap(data, 'setting', `${new Date(since).toISOString().slice(0, 10)} より後だけ`);
-    if (cut) gap(data, 'limit', `新しい方から ${(listing.max ?? maxRows).toLocaleString('ja-JP')} 件だけ`);
+    if (cut) gap(data, 'limit', `${listing.what ?? ''}新しい方から ${rows.length.toLocaleString('ja-JP')} 件だけ`);
     else if (total !== Infinity && rows.length < total)
       gap(data, 'limit', `GitHub は ${total} 件と言うが、${rows.length} 件しか返さなかった`);
     return rows;
@@ -437,7 +456,7 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
       'issues',
       'issues?state=all&sort=created&direction=desc',
       'number',
-      { at: 'created_at' },
+      { at: 'created_at', what: 'PR と合わせて、' },
       (row): IssueData[] =>
         row['pull_request'] !== undefined
           ? []
@@ -488,10 +507,10 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     ]),
     comments: once(() =>
       reading('comments', async () => [
-        ...(await all('comments', conversation, 'id', { at: 'created_at' })).map(
+        ...(await all('comments', conversation, 'id', { at: 'created_at', what: '会話は、' })).map(
           commentOf('conversation', 'issue_url'),
         ),
-        ...(await all('comments', inline, 'id', { at: 'created_at' })).map(
+        ...(await all('comments', inline, 'id', { at: 'created_at', what: '行へのコメントは、' })).map(
           commentOf('review', 'pull_request_url'),
         ),
       ]),

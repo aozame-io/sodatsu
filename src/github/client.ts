@@ -63,9 +63,22 @@ async function viaFetch(path: string): Promise<Answer> {
   return { status: res.status, header: (name) => res.headers.get(name), body: await res.text() };
 }
 
+const nexts = new WeakMap<object, string | null>();
+/**
+ * 一覧の答えの、次のページの問い合わせ（`after=…&per_page=100`）。最後のページなら null、分からなければ undefined。
+ * 大きなリポジトリの Issue は、ページの番号では読めず、GitHub が教えるこの続きでしか読めない
+ */
+export const nextOf = (answer: unknown): string | null | undefined =>
+  typeof answer === 'object' && answer !== null ? nexts.get(answer) : undefined;
+
 /** 答えを JSON にするか、断られた訳を投げる */
 export function readAnswer(path: string, { status, header, body }: Answer, now = Date.now()): unknown {
-  if (status >= 200 && status < 300) return body === '' ? null : (JSON.parse(body) as unknown);
+  if (status >= 200 && status < 300) {
+    const answer = body === '' ? null : (JSON.parse(body) as unknown);
+    const next = /<[^>?]*\?([^>]*)>;\s*rel="next"/.exec(header('link') ?? '')?.[1] ?? null;
+    if (typeof answer === 'object' && answer !== null) nexts.set(answer, next);
+    return answer;
+  }
   if (status === 429 || status === 403) {
     // 短い間に呼びすぎたときは retry-after（秒）、1 時間の回数が尽きたときは reset（1970 年からの秒）が付く
     const after = header('retry-after');
