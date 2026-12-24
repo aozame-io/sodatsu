@@ -2,7 +2,7 @@ import { changes, ENOUGH } from '../findings.ts';
 import { numbers, percent, sum } from '../math.ts';
 import { inside, type Span } from '../period.ts';
 import { definePlugin, type Finding } from '../plugin.ts';
-import { firstPass, perRepo, share } from './shared.ts';
+import { type Counted, firstPass, perRepo, share } from './shared.ts';
 
 type Row = {
   merged: number | null;
@@ -18,6 +18,7 @@ type Row = {
 
 const merged = (rows: readonly Row[]): Row[] => rows.filter((row) => row.merged !== null);
 const passed = (rows: readonly Row[]) => share(merged(rows).map((row) => row.firstPass));
+const counted = ({ value, count }: ReturnType<typeof share>): Counted => [value, count];
 const mean = (values: readonly number[]): number | null =>
   values.length === 0 ? null : Math.round((sum(values) / values.length) * 100) / 100;
 
@@ -111,16 +112,16 @@ export const agentPulls = definePlugin<Row[]>({
   },
   overview: (all) => [
     perRepo(
-      'PR の通り方（全期間）',
+      '全期間',
       ['閉じた PR', 'マージされた割合（%）', '一発で通った割合（%）', 'AI が関わった割合（%）'],
       all,
       (data) => {
         const rows = data.flat();
         return [
           rows.length,
-          percent(merged(rows).length, rows.length),
-          passed(rows).value,
-          share(merged(rows).map((row) => row.ai)).value,
+          [percent(merged(rows).length, rows.length), rows.length],
+          counted(passed(rows)),
+          counted(share(merged(rows).map((row) => row.ai))),
         ];
       },
     ),

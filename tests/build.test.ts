@@ -86,6 +86,15 @@ describe('標準の指標', () => {
     expect(stat(page, 'main の CI が落ちた割合')).toBe(33.3);
   });
 
+  test('始めて 1 日に満たないリポジトリでは、1 日あたりに引き延ばさない', async () => {
+    const hint = async (opened: number) => {
+      const { report } = await run({ 'acme/new': { pulls: [{ title: '✨ 足す', opened, merged: 1 }] } });
+      return JSON.stringify(report.pages[0]?.sections[0]?.panels[0]);
+    };
+    expect(await hint(3)).not.toContain('1 日あたり');
+    expect(await hint(49)).toContain('1 日あたり 0.5 本');
+  });
+
   test('PR が 1 本も無くても作れる', async () => {
     const { report } = await run({ 'acme/empty': {} });
     expect(report.failures).toEqual([]);
@@ -168,11 +177,47 @@ describe('複数のリポジトリ', () => {
     // 行数は 10・10・10・900。中央値どうしの平均なら 455 になる
     expect(table).toMatchObject({
       rows: [
-        ['acme/web', 3, 33.3, 1, 10],
-        ['acme/api', 1, 0, 0, 900],
-        ['全体', 4, 25, 1, 10],
+        ['acme/web', 3, '33.3（3）', 1, '10（3）'],
+        ['acme/api', 1, '0（1）', 0, '900（1）'],
+        ['全体', 4, '25（4）', 1, '10（4）'],
       ],
     });
+  });
+
+  test('数が足りる数字には数を添えず、1 つのリポジトリに寄っていればそう書く', async () => {
+    const many: FakeRepo = {
+      pulls: Array.from({ length: 24 }, (_, i) => ({
+        title: '✨ 足す',
+        opened: i + 1,
+        merged: i + 0.5,
+        // 直近だけ、CI が落ちる
+        ci: i < 12 ? ['failure', 'success'] : ['success'],
+      })),
+    };
+    const { report } = await run({ 'acme/big': many, 'acme/web': web }, { bucket: 'hour' });
+    const output = report.overview?.sections[0];
+    expect(output?.panels[0]).toMatchObject({
+      rows: [
+        ['acme/big', 24, 0, 0, 10],
+        ['acme/web', 3, '33.3（3）', 1, '10（3）'],
+        ['全体', 27, 3.7, 1, 10],
+      ],
+    });
+    expect(output?.panels.at(-1)).toMatchObject({
+      text: expect.stringContaining('27 本のうち 24 本が acme/big') as string,
+    });
+  });
+
+  test('変わった所は、リポジトリごとに分ける', async () => {
+    const pulls = (hours: number, ci: FakePull['ci']): FakePull[] =>
+      Array.from({ length: 12 }, () => ({ title: '✨ 足す', opened: hours, merged: hours - 1, ci: ci ?? [] }));
+    const worse: FakeRepo = { pulls: [...pulls(30, ['success']), ...pulls(5, ['failure'])] };
+    const { report } = await run({ 'acme/worse': worse, 'acme/web': web }, { bucket: 'hour' });
+    const out = await temp();
+    await write(report, out);
+    const text = await readFile(join(out, 'report.md'), 'utf8');
+    expect(text).toContain('### acme/worse\n\n- 悪くなった: 一発で通った PR の割合が');
+    expect(text).toContain('acme/web には、大きく変わった数字が無いか');
   });
 
   test('まとめのページから、リポジトリのページへ行ける', async () => {
