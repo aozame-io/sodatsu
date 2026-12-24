@@ -282,14 +282,14 @@ describe('付いてくるプラグインの選び方', () => {
   const names = (options?: Parameters<typeof standard>[0]) => standard(options).map(({ name }) => name);
 
   test('省くと、誤解されやすいものと、人の名前が出るものは出さない', () => {
-    expect(EXTRA).toEqual(['collisions', 'labels', 'authors', 'ai-models']);
+    expect(EXTRA).toEqual(['branches', 'collisions', 'labels', 'authors', 'ai-models']);
     expect(names().filter((name) => EXTRA.includes(name))).toEqual([]);
     expect(names()).toContain('stalls');
   });
 
   test('with で足し、without で外す。無い名前なら止まる', () => {
     expect(names({ with: ['ai-models'], without: ['stalls'] })).toEqual(
-      names({ with: 'all' }).filter((name) => !['collisions', 'labels', 'authors', 'stalls'].includes(name)),
+      names({ with: 'all' }).filter((name) => !['branches', 'collisions', 'labels', 'authors', 'stalls'].includes(name)),
     );
     expect(names({ labels: { 種類: { bug: '直し' } } })).toContain('labels');
     expect(() => standard({ with: ['ai-model'] })).toThrow('ai-model');

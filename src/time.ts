@@ -42,3 +42,20 @@ export function short(at: number, bucket: Bucket, tz: number): string {
   const day = iso.slice(5, 10).replace('-', '/');
   return bucket === 'hour' ? `${day} ${iso.slice(11, 13)}時` : day;
 }
+
+/** 働く時間。days は曜日で、0 が日曜。省くと月曜から金曜 */
+export type WorkHours = { days?: readonly number[]; from: number; to: number };
+
+/** 2 つの時刻の間の長さ（ミリ秒）。work を渡すと、働く時間に入っている分だけを数える */
+export function elapsed(from: number, to: number, tz: number, work?: WorkHours): number {
+  if (to <= from) return 0;
+  if (work === undefined) return to - from;
+  const days = work.days ?? [1, 2, 3, 4, 5];
+  const [start, end] = [from + tz * HOUR, to + tz * HOUR];
+  let total = 0;
+  for (let day = Math.floor(start / DAY) * DAY; day < end; day += DAY) {
+    if (!days.includes(new Date(day).getUTCDay())) continue;
+    total += Math.max(0, Math.min(end, day + work.to * HOUR) - Math.max(start, day + work.from * HOUR));
+  }
+  return total;
+}

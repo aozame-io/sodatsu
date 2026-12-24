@@ -2,6 +2,15 @@
 import type { CommentData, EventData, ReviewData } from '../data/types.ts';
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
+import type { Period } from '../period.ts';
+import { elapsed, HOUR } from '../time.ts';
+
+/** 2 つの時刻の間の長さ（時間）。働く時間が決めてあれば、その分だけ */
+export type Hours = (from: number, to: number) => number;
+export const hoursOf =
+  (repo: Pick<Repo, 'options'>, { tz }: Pick<Period, 'tz'>): Hours =>
+  (from, to) =>
+    elapsed(from, to, tz, repo.options.workHours) / HOUR;
 
 export type Facts = {
   pull: Pull;

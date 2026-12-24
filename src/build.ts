@@ -81,6 +81,10 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   });
   if (new Set(repos.map(({ repo }) => repo.toLowerCase())).size < repos.length)
     throw new UsageError('repos に同じリポジトリが 2 回ある');
+  repos.forEach(({ workHours }, i) => {
+    if (workHours !== undefined && !(workHours.from >= 0 && workHours.from < workHours.to && workHours.to <= 24))
+      throw new UsageError(`repos の ${i + 1} 番目の workHours は、0 から 24 の間で、from を to より前にする`);
+  });
   const names = plugins.map(({ name }) => name);
   const twice = names.find((name, i) => names.indexOf(name) !== i);
   if (twice !== undefined) throw new UsageError(`プラグインの名前「${twice}」が 2 つある`);
@@ -118,6 +122,14 @@ async function loose(repo: Repo): Promise<string[]> {
       : [`${share(none)}どの PR のものか分からないので、PR ごとの数字（一発で通った PR など）に入れていない。`]),
   ];
 }
+
+/** 働く時間だけで数えていれば、そう書く。ほかのレポートの数字と、そのまま比べられない */
+const worked = ({ options: { workHours } }: Repo): string[] =>
+  workHours === undefined
+    ? []
+    : [
+        `サイクルタイム、レビュー、目標の時間は、働く時間（${(workHours.days ?? [1, 2, 3, 4, 5]).map((day) => '日月火水木金土'[day]).join('')}の ${workHours.from} 時から ${workHours.to} 時）だけで数えた。`,
+      ];
 
 type Opened = { repos: Repo[]; now: number; audience: 'public' | 'internal'; at: (error: RateLimitError) => string };
 
@@ -221,7 +233,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   }
 
   for (const [i, repo] of repos.entries())
-    pages[i]?.notes.push(...repo.notes, ...(await loose(repo)), ...missing(repo.data.coverage()));
+    pages[i]?.notes.push(...worked(repo), ...repo.notes, ...(await loose(repo)), ...missing(repo.data.coverage()));
   if (overview !== null)
     for (const { repo, findings } of pages)
       overview.findings.push(

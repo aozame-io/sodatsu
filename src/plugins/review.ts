@@ -3,8 +3,7 @@ import { median, numbers, percent, round1, sum } from '../math.ts';
 import { inside, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import type { Weight } from '../rules.ts';
-import { HOUR } from '../time.ts';
-import { type Facts, facts } from './reviewed.ts';
+import { type Facts, facts, type Hours, hoursOf } from './reviewed.ts';
 import { perRepo, share } from './shared.ts';
 
 type Row = {
@@ -28,7 +27,7 @@ type Row = {
 /** reviewers は、人ごとの、レビューした PR の数。名前は持たない */
 type Data = { rows: Row[]; reviewers: number[] };
 
-export function rowOf({ pull, ready, reviews, byBot, comments, replies }: Facts, merged: number): Row {
+export function rowOf({ pull, ready, reviews, byBot, comments, replies }: Facts, merged: number, hours: Hours): Row {
   const first = reviews[0]?.submittedAt ?? null;
   const later = pull.commits.flatMap(({ at, merge }) => (at === null || merge || at > merged ? [] : [at]));
   // 承認して終わったレビューには、返すものが無い
@@ -41,8 +40,8 @@ export function rowOf({ pull, ready, reviews, byBot, comments, replies }: Facts,
     approved: reviews.some(({ state }) => state === 'APPROVED'),
     sentBack: first === null ? null : reviews.some(({ state }) => state === 'CHANGES_REQUESTED'),
     byBot,
-    first: first === null ? null : (first - ready) / HOUR,
-    reply: asked === null || answers.length === 0 ? null : (Math.min(...answers) - asked) / HOUR,
+    first: first === null ? null : hours(ready, first),
+    reply: asked === null || answers.length === 0 ? null : hours(asked, Math.min(...answers)),
     rounds: first === null ? null : new Set(reviews.map(({ sha }) => sha)).size,
     comments,
     added: later.filter((at) => at > ready).length,
@@ -60,14 +59,15 @@ export const review = definePlugin<Data>({
   name: 'review',
   title: 'レビュー',
   lead: '出した人でない人のレビューだけを数える。ボットや AI のレビューは分けて数える。',
-  async collect({ repo }) {
+  async collect({ repo, period }) {
+    const hours = hoursOf(repo, period);
     const all = await facts(repo);
     const reviewers = Map.groupBy(
       all.flatMap(({ reviews }) => [...new Set(reviews.map(({ author }) => author.login))]),
       (login) => login,
     );
     return {
-      rows: all.flatMap((one) => (one.pull.merged === null ? [] : [rowOf(one, one.pull.merged)])),
+      rows: all.flatMap((one) => (one.pull.merged === null ? [] : [rowOf(one, one.pull.merged, hours)])),
       reviewers: [...reviewers.values()].map((prs) => prs.length).toSorted((a, b) => b - a),
     };
   },
