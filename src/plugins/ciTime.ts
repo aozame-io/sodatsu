@@ -53,7 +53,7 @@ export function idleOf(start: number, end: number, jobs: readonly Job[]): number
  * どちらも「通るまでに待つ時間」にならない
  */
 const measurable = (runs: readonly Run[]): Run[] =>
-  runs.filter((run) => run.conclusion === 'success' && run.attempt === 1);
+  runs.filter((run) => run.conclusion === 'success' && run.attempt === 1 && run.timed);
 const timed = (runs: readonly Run[]): Timed[] =>
   runs.map((run) => ({ start: run.start, minutes: minutes(run.start, run.end) }));
 

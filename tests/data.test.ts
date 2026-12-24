@@ -86,6 +86,22 @@ describe('取りこぼし', () => {
     expect(gaps(data.coverage(), 'runs')).toBe('');
   });
 
+  test('GitHub が後から動かした終わりの時刻は、ジョブの終わりで直す。ジョブも消えていれば、分からないとする', async () => {
+    const moved = (api: Api): Api => async (path) => {
+      if (/actions\/runs\/2\/.*jobs/.test(path)) throw new ApiError(404, path, '');
+      const got = await api(path);
+      if (!path.includes('/actions/runs?')) return got;
+      const { workflow_runs: runs, ...rest } = got as { workflow_runs: { id: number }[] };
+      // 3 番目だけは、そのまま
+      return { ...rest, workflow_runs: runs.map((run) => (run.id === 3 ? run : { ...run, updated_at: ago(-900) })) };
+    };
+    const { data } = await open({ pulls: pulls(3) }, {}, moved);
+    const minutes = new Map((await data.runs()).map((run) => [run.id, run.endedAt === null ? null : (run.endedAt - run.startedAt) / 60_000]));
+    // 最後のジョブは、回の終わりの 30 秒前に終わる
+    expect([minutes.get(1), minutes.get(2), minutes.get(3)]).toEqual([5.5, null, 6]);
+    expect(gaps(data.coverage(), 'runs')).toContain('古い 1 回は');
+  });
+
   test('読んでいる間に新しい PR ができてページがずれても、抜けも重なりも無い', async () => {
     const repo = { pulls: pulls(150) };
     const { data } = await open(repo, {}, (api) => async (path) => {
