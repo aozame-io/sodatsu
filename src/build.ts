@@ -143,13 +143,16 @@ async function loose(repo: Repo): Promise<string[]> {
   ];
 }
 
-/** 働く時間だけで数えていれば、そう書く。ほかのレポートの数字と、そのまま比べられない */
-const worked = ({ options: { workHours } }: Repo): string[] =>
-  workHours === undefined
-    ? []
-    : [
-        `サイクルタイム、レビュー、目標の時間は、働く時間（${(workHours.days ?? [1, 2, 3, 4, 5]).map((day) => '日月火水木金土'[day]).join('')}の ${workHours.from} 時から ${workHours.to} 時）だけで数えた。`,
-      ];
+/**
+ * 働く時間だけで数えていれば、そう書く。ほかのレポートの数字と、そのまま比べられない。
+ * 1 人のリポジトリでは、設定がその人の働く時間になるので、公開のレポートには何時から何時かを書かない
+ */
+function worked({ options: { workHours } }: Repo, audience: Report['audience']): string[] {
+  if (workHours === undefined) return [];
+  const days = (workHours.days ?? [1, 2, 3, 4, 5]).map((day) => '日月火水木金土'[day]).join('');
+  const span = audience === 'public' ? '設定した働く時間' : `働く時間（${days}の ${workHours.from} 時から ${workHours.to} 時）`;
+  return [`サイクルタイム、レビュー、目標の時間は、${span}だけで数えた。`];
+}
 
 type Opened = { repos: Repo[]; now: number; audience: 'public' | 'internal'; at: (error: RateLimitError) => string };
 
@@ -264,7 +267,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   }
 
   for (const [i, repo] of repos.entries())
-    pages[i]?.notes.push(...worked(repo), ...repo.notes, ...(await loose(repo)), ...missing(repo.data.coverage()));
+    pages[i]?.notes.push(...worked(repo, audience), ...repo.notes, ...(await loose(repo)), ...missing(repo.data.coverage()));
   if (view.pages.some((id) => id !== 'report'))
     for (const [i, repo] of repos.entries()) {
       const target = pages[i] as Page;

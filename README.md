@@ -137,7 +137,7 @@ export default defineConfig({
 | `categories` | ファイルの分け方。上から順に当てる。既定は `defaultCategories` |
 | `deploys` | 何をデプロイとみなすか。`'releases'`（省いたとき）、`{ environment: 'production' }`（GitHub のデプロイ）、`{ workflow: 'deploy.yml' }`（ワークフローが通った回） |
 | `incident` | 本番の障害に付けるラベル。Issue でも、直した PR でもよい。省くと、失敗率と復旧は CI で代わりにする |
-| `workHours` | 働く時間。`{ from: 9, to: 18 }` と書くと、サイクルタイム、レビュー、目標の時間を、月曜から金曜のその間だけで数える。`days: [0, 6]` のように曜日を選べる（0 が日曜）。時刻は `tz` に合わせ、祝日は除かない |
+| `workHours` | 働く時間。`{ from: 9, to: 18 }` と書くと、サイクルタイム、レビュー、目標の時間を、月曜から金曜のその間だけで数える。`days: [0, 6]` のように曜日を選べる（0 が日曜）。時刻は `tz` に合わせ、祝日は除かない。人が働いた時間は測らない。公開のレポートには、何時から何時かを書かない |
 | `goals` | チームで決めた目標。`{ reviewHours: 4, cycleHours: 24, lines: 400, reviewed: true, openPulls: 10 }` のうち、書いたものだけを、どれだけ守れたか出す。省くと出ない |
 | `investments` | 何のための PR かの分け方。`[{ name: '新機能', labels: ['feature'] }, { name: '障害対応', title: /hotfix/i }]` のように書き、上から順に当てる。7 つまで。当たらないものは「その他」。省くと、題名の観点で分ける |
 | `points` | 見積もりのラベルを読む正規表現。1 つ目の括弧が数。省くと `points: 3`・`SP 3`・`estimate/3` などを読む |
