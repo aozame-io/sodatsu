@@ -1,7 +1,8 @@
 /** 同時に開いている PR どうしのぶつかり。取りこみの手間と、一緒に触られやすいファイル。 */
-import { definePlugin, median, percent, sum } from '../../src/index.ts';
-import { categoryOf, isCounted } from '../../src/rules.ts';
-import { linesOf, mergedOf, mid, passes, ratio } from './shared.ts';
+import { median, percent, sum } from '../math.ts';
+import { definePlugin } from '../plugin.ts';
+import { categoryOf, isCounted } from '../rules.ts';
+import { lines, mergedOf, mid, passes, ratio } from './shared.ts';
 
 type Row = {
   weight: string;
@@ -21,8 +22,8 @@ const BANDS: readonly (readonly [label: string, from: number, to: number])[] = [
 ];
 
 export const collisions = definePlugin<Data>({
-  name: 'lab-collisions',
-  title: '同時に進む PR（試作）',
+  name: 'collisions',
+  title: '同時に進む PR',
   lead: '開いたときに、ほかの PR が何本開いていたか。開いている長さに引きずられないように、開いた瞬間で数える。',
   async collect({ repo }) {
     const pulls = await repo.pulls();
@@ -48,7 +49,7 @@ export const collisions = definePlugin<Data>({
         weight: pr.weight,
         others: pulls.filter((o) => o !== pr && o.created <= pr.created && (o.closed ?? Infinity) > pr.created).length,
         passed: pass.get(pr.number) ?? null,
-        lines: linesOf(pr),
+        lines: lines(pr),
         own: pr.commits.filter(({ merge }) => !merge).length,
         merges: pr.commits.filter(({ merge }) => merge).length,
       })),

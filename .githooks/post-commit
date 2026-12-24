@@ -1,2 +1,2 @@
 #!/bin/sh
-node examples/lab/record-ai-work.ts committed || true
+node src/record.ts committed || true
