@@ -37,8 +37,8 @@ export async function artifacts(
       lost.heavy += 1;
       return [];
     }
-    // 控えがあれば、消えた成果物でも読める
-    const read = await cached(join(cache, `result-${id}.json`), '1', async (): Promise<Read> => {
+    // テストが 1 万個を越えることもあるので縮める。控えがあれば、消えた成果物でも読める
+    const read = await cached(join(cache, `result-${id}.json.gz`), '1', async (): Promise<Read> => {
       if (row['expired'] === true) throw new ApiError(410, '');
       return readReports(await unzip(await download(id), readable));
     }).catch((error: unknown) => {

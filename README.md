@@ -163,7 +163,7 @@ repos: [{ repo: 'acme/web', results: { artifacts: /^test-results/ } }],
 | 種類 | 形 |
 | --- | --- |
 | テスト結果 | JUnit の XML。Bun、Vitest、Jest、Playwright、pytest、Maven、Gradle などが書き出せる |
-| カバレッジ | LCOV、Cobertura の XML、Istanbul の `coverage-summary.json`。同じ成果物に 2 つ以上あれば、この順で最初のもの |
+| カバレッジ | LCOV、Cobertura の XML、Istanbul の `coverage-final.json`（Jest と Vitest が、設定しなくても書き出す）と `coverage-summary.json`。同じ成果物に 2 つ以上あれば、この順で最初のもの |
 
 成果物を残すワークフローの例（Bun の場合）:
 

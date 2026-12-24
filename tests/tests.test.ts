@@ -101,6 +101,17 @@ describe('ファイルを読む', () => {
     expect(readReports([{ name: 'a.json', text: '{' }])).toEqual({ tests: null, coverage: null });
   });
 
+  test('Istanbul の細かいほうは、文の始まる行で数え、分けたものを合わせる', () => {
+    const file = (s: number[], b: number[]) => ({
+      name: 'coverage-final.json',
+      text: JSON.stringify({ '/a.ts': { statementMap: Object.fromEntries([1, 1, 2, 3].map((line, i) => [i, { start: { line } }])), s: { ...s }, b: { 0: b } } }),
+    });
+    expect(readReports([file([0, 1, 0, 0], [1, 0]), file([0, 0, 2, 0], [1, 0])]).coverage).toEqual({
+      lines: { covered: 2, total: 3 },
+      branches: { covered: 1, total: 2 },
+    });
+  });
+
   test('zip は、要るファイルだけを広げる。壊れていれば落ちる', async () => {
     const bytes = zip({ 'a/junit.xml': 'あ'.repeat(1000), 'video.webm': 'x' });
     expect(await unzip(bytes, (name) => name.endsWith('.xml'))).toEqual([{ name: 'a/junit.xml', text: 'あ'.repeat(1000) }]);

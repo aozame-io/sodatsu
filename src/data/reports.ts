@@ -1,5 +1,5 @@
 /** CI が出すテスト結果とカバレッジのファイルを読む。どの形かは、名前ではなく中身で決める。 */
-import { num, rec } from '../json.ts';
+import { type Json, num, rec } from '../json.ts';
 import type { CoverageData, Ratio, TestData } from './types.ts';
 
 /** 中身を見る前に、拡張子で絞る */
@@ -127,6 +127,31 @@ function cobertura(texts: readonly string[]): CoverageData | null {
   return totals(lines, branches);
 }
 
+/** Istanbul の coverage-final.json。Jest と Vitest が、設定しなくても書き出す。行は、Istanbul と同じく、文の始まる行で数える */
+function istanbul(rows: readonly Json[]): CoverageData | null {
+  const lines: Lines = new Map();
+  const branches = new Map<string, number>();
+  for (const row of rows)
+    for (const [file, value] of Object.entries(row)) {
+      const { statementMap, s, b } = rec(value);
+      const own: Map<number, number> = lines.get(file) ?? new Map();
+      lines.set(file, own);
+      const here = new Map<number, number>();
+      for (const [id, place] of Object.entries(rec(statementMap))) {
+        const line = num(rec(rec(place)['start']), 'line');
+        here.set(line, Math.max(here.get(line) ?? 0, num(rec(s), id)));
+      }
+      for (const [line, hits] of here) own.set(line, (own.get(line) ?? 0) + hits);
+      for (const [id, ways] of Object.entries(rec(b)))
+        for (const [way, hits] of (Array.isArray(ways) ? ways : []).entries()) {
+          const name = JSON.stringify([file, id, way]);
+          branches.set(name, (branches.get(name) ?? 0) + (Number(hits) || 0));
+        }
+    }
+  const taken = [...branches.values()].filter((hits) => hits > 0).length;
+  return totals(lines, new Map([['', { covered: taken, total: branches.size }]]));
+}
+
 /** Istanbul の coverage-summary.json。合計だけなので、いくつもあれば足す */
 function summaries(rows: readonly unknown[]): CoverageData | null {
   const add = (key: string): Ratio | null => {
@@ -147,7 +172,7 @@ export function readReports(files: readonly { name: string; text: string }[]): {
 } {
   const tests: TestData[] = [];
   let ran = false;
-  const found = { lcov: [] as string[], cobertura: [] as string[], summary: [] as unknown[] };
+  const found = { lcov: [] as string[], cobertura: [] as string[], final: [] as Json[], summary: [] as unknown[] };
   for (const { name, text } of files) {
     const body = text.replace(/^\uFEFF/, '');
     if (/^(?:TN|SF):/m.test(body.slice(0, 2000))) found.lcov.push(body);
@@ -159,6 +184,7 @@ export function readReports(files: readonly { name: string; text: string }[]): {
         continue;
       }
       if (typeof rec(rec(rec(value)['total'])['lines'])['total'] === 'number') found.summary.push(value);
+      else if (typeof rec(Object.values(rec(value))[0])['statementMap'] === 'object') found.final.push(rec(value));
     } else {
       const [root] = tags(body);
       if (root?.name === 'testsuites' || root?.name === 'testsuite') {
@@ -170,6 +196,6 @@ export function readReports(files: readonly { name: string; text: string }[]): {
   return {
     tests: ran ? tests : null,
     // 同じ結果を 2 つの形で書くことがある。足すと 2 倍になるので、細かいほうだけを使う
-    coverage: lcov(found.lcov) ?? cobertura(found.cobertura) ?? summaries(found.summary),
+    coverage: lcov(found.lcov) ?? cobertura(found.cobertura) ?? istanbul(found.final) ?? summaries(found.summary),
   };
 }

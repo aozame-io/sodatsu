@@ -49,7 +49,7 @@ export type RepoOptions = {
   /** ダウンロード数を足す npm のパッケージ */
   npm?: string;
   categories?: readonly Category[];
-  /** CI が出すテスト結果（JUnit）とカバレッジ（LCOV、Cobertura、Istanbul の合計）の場所。省くと読まない */
+  /** CI が出すテスト結果（JUnit）とカバレッジ（LCOV、Cobertura、Istanbul）の場所。省くと読まない */
   results?: ResultsFrom;
   /**
    * 何をデプロイとみなすか。省くとリリース（'releases'）。environment は GitHub のデプロイの環境の名前、
