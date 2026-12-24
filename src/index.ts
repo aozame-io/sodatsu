@@ -28,6 +28,7 @@ export {
   collisions,
   cycleTime,
   delivery,
+  goals,
   issues,
   type LabelGroups,
   labels,
