@@ -59,6 +59,45 @@ export function bars(points: readonly Point[], unit: string): string {
   return `<svg viewBox="0 0 ${String(W)} ${String(H)}" role="img" aria-label="棒グラフ">${axis(0, max, left, y)}${marks.join('')}</svg>`;
 }
 
+/** 順番で決める。並びは、隣どうしが色覚の違いでも見分けられるように選んである */
+const colorOf = (name: string, index: number): string => (name === 'その他' ? 'var(--rest)' : `var(--s${String(index + 1)})`);
+
+export const legend = (series: readonly string[]): string =>
+  `<div class="legend">${series.map((name, i) => `<span><i style="background:${colorOf(name, i)}"></i>${escape(name)}</span>`).join('')}</div>`;
+
+/** 積み上げの棒グラフ。数字が無ければ空の文字列 */
+export function stacked(
+  series: readonly string[],
+  points: readonly { label: string; values: readonly number[] }[],
+  unit: string,
+): string {
+  if (points.length === 0 || series.length === 0) return '';
+  const left = 36;
+  const totals = points.map(({ values }) => values.reduce((s, value) => s + value, 0));
+  const max = Math.max(1, ...totals);
+  const step = (W - left) / points.length;
+  const width = Math.min(48, Math.max(1, step - 2));
+  const tall = (value: number): number => ((H - TOP - BOTTOM) * value) / max;
+  const marks = points.map(({ label, values }, index) => {
+    const x = left + index * step + 1;
+    let from = H - BOTTOM;
+    const parts = series.map((name, i) => {
+      const height = tall(values[i] ?? 0);
+      if (height <= 0) return '';
+      from -= height;
+      // 重なりの境目は、線ではなくすき間で分ける。細いものは消さない
+      const shown = Math.max(Math.min(height, 1), height - 2);
+      return `<rect x="${String(x)}" y="${String(from + height - shown)}" width="${String(width)}" height="${String(shown)}" style="fill:${colorOf(name, i)}"/>`;
+    });
+    const each = series.flatMap((name, i) => (values[i] ? [`${name} ${show(values[i])}`] : []));
+    const text = `${label}: ${show(totals[index] ?? 0)}${unit}${each.length > 0 ? `（${each.join('、')}）` : ''}`;
+    const hit = `<rect x="${String(left + index * step)}" y="${String(TOP)}" width="${String(step)}" height="${String(H - TOP - BOTTOM)}" class="hit"/>`;
+    return `<g data-tip="${escape(text)}">${hit}${parts.join('')}</g>${tick({ label, value: 0 }, index, points.length, x)}`;
+  });
+  const y = (value: number): number => H - BOTTOM - tall(value);
+  return `<svg viewBox="0 0 ${String(W)} ${String(H)}" role="img" aria-label="積み上げの棒グラフ">${axis(0, max, left, y)}${marks.join('')}</svg>`;
+}
+
 /** 折れ線グラフ。点が 2 つ無ければ空の文字列 */
 export function line(points: readonly Point[], unit: string): string {
   if (points.length < 2) return '';

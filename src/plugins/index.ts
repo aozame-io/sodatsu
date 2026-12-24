@@ -23,6 +23,7 @@ import { rework } from './rework.ts';
 import { ship } from './shipped.ts';
 import { size } from './size.ts';
 import { stalls } from './stalls.ts';
+import { velocity } from './velocity.ts';
 
 export type StandardOptions = {
   /** 最初は出さないもののうち、足すもの。'all' なら全部 */
@@ -38,6 +39,7 @@ export type StandardOptions = {
 /** 出す順に並べる。extra のものは、最初は出さない。誤解されやすいもの、人の名前が出るもの、使う人を選ぶもの */
 const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?: true }[] => [
   { plugin: output },
+  { plugin: velocity },
   { plugin: cycleTime },
   { plugin: review },
   { plugin: delivery },
@@ -108,4 +110,5 @@ export {
   rework,
   size,
   stalls,
+  velocity,
 };

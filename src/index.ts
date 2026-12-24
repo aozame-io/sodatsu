@@ -44,6 +44,7 @@ export {
   stalls,
   standard,
   type StandardOptions,
+  velocity,
 } from './plugins/index.ts';
 export { type Category, defaultCategories } from './rules.ts';
 export { write } from './write.ts';
