@@ -1,13 +1,5 @@
-/** 試作の分析を、soroe のデータで動かす設定。`bun src/cli.ts build --config examples/lab.config.ts` */
-import { defineConfig } from '../src/index.ts';
-import { aiWork } from './lab/ai-work.ts';
-import { codeChanges } from './lab/changes.ts';
-import { collisions } from './lab/collisions.ts';
-import { authors, byLabel } from './lab/groups.ts';
-import { issues } from './lab/issues.ts';
-import { openPulls } from './lab/open-pulls.ts';
-import { releaseContents } from './lab/releases.ts';
-import { stalls } from './lab/stalls.ts';
+/** sodatsu に付いてくるものを全部、soroe のデータで動かす設定。`bun src/cli.ts build --config examples/all.config.ts` */
+import { defineConfig, standard } from '../src/index.ts';
 
 /** soroe の履歴つきのクローン。あれば、すぐ書き直された行も数える */
 const clone = process.env['SOROE_CLONE'];
@@ -33,5 +25,5 @@ export default defineConfig({
     { repo: 'aozame-io/soroe', ci: 'ci.yml', humanMergeLabel: 'release', ...(clone === undefined ? {} : { clone }) },
     'aozame-io/sodatsu',
   ],
-  plugins: [aiWork(labels), collisions, stalls, openPulls, codeChanges, releaseContents, issues, byLabel(groups), authors],
+  plugins: standard({ with: 'all', ai: labels, labels: groups }),
 });

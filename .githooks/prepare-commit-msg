@@ -1,2 +1,2 @@
 #!/bin/sh
-node examples/lab/record-ai-work.ts prepare "$1" || true
+node src/record.ts prepare "$1" || true

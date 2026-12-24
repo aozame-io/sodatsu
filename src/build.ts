@@ -1,5 +1,6 @@
 /** 設定からレポートの中身を組む。ファイルには書かない。 */
 import { type Coverage, DATASETS } from './data/types.ts';
+import { UsageError } from './errors.ts';
 import { type Api, connect, RateLimitError } from './github/client.ts';
 import { openRepo, type Repo, type RepoOptions } from './github/repo.ts';
 import { percent } from './math.ts';
@@ -16,7 +17,7 @@ export type Config = {
   audience?: 'public' | 'internal';
   /** `owner/name` か、リポジトリごとの設定 */
   repos: readonly (string | RepoOptions)[];
-  /** 省くと、標準のもの全部 */
+  /** 省くと standard()。最初は出さないものは standard({ with: ['collisions'] }) のように足す */
   plugins?: readonly Plugin[];
   /** 公開のレポートに出してよい、自作のプラグインの名前 */
   publish?: readonly string[];
@@ -70,9 +71,6 @@ export type BuildOptions = {
   /** API の回数が尽きたら、戻るまで待つ */
   wait?: boolean;
 };
-
-/** 使い方の間違い。CLI は、訳だけを見せて止まる */
-export class UsageError extends Error {}
 
 function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   const repos = config.repos.map((repo) => (typeof repo === 'string' ? { repo } : repo));

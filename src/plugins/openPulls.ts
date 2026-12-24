@@ -1,6 +1,9 @@
 /** 開いたままの PR の数と、ほかの PR の上に積んだ PR。 */
-import { definePlugin, type Point, type Pull } from '../../src/index.ts';
-import { DAY, HOUR } from './shared.ts';
+import type { Pull } from '../github/pulls.ts';
+import type { Point } from '../period.ts';
+import { definePlugin } from '../plugin.ts';
+import { DAY, HOUR, short } from '../time.ts';
+import { perRepo } from './shared.ts';
 
 export type Stacked = {
   number: number;
@@ -32,8 +35,8 @@ export function stackOf(pulls: readonly Pull[]): Stacked[] {
 type Data = { pulls: Pick<Pull, 'created' | 'closed'>[]; stack: Stacked[]; open: number };
 
 export const openPulls = definePlugin<Data>({
-  name: 'lab-open-pulls',
-  title: '溜まっている PR（試作）',
+  name: 'open-pulls',
+  title: '溜まっている PR',
   async collect({ repo }) {
     const pulls = await repo.pulls();
     return {
@@ -50,9 +53,8 @@ export const openPulls = definePlugin<Data>({
     // 期間が長いときも、点は 60 個くらいにする
     const step = unit * Math.max(1, Math.ceil((period.now - first) / unit / 60));
     for (let at = period.now; at >= first; at -= step) {
-      const iso = new Date(at + period.tz * HOUR).toISOString();
       points.unshift({
-        label: `${iso.slice(5, 10).replace('-', '/')}${unit === HOUR ? ` ${iso.slice(11, 13)}時` : ''}`,
+        label: short(at, unit === HOUR ? 'hour' : 'day', period.tz),
         value: pulls.filter(({ created, closed }) => created <= at && (closed ?? Infinity) > at).length,
       });
     }
@@ -82,4 +84,10 @@ export const openPulls = definePlugin<Data>({
           ]),
     ];
   },
+  overview: (all) => [
+    perRepo('今', ['開いている PR', 'ほかの PR の上に積んだもの'], all, (data) => [
+      data.reduce((n, d) => n + d.open, 0),
+      data.flatMap((d) => d.stack).filter(({ below }) => below > 0).length,
+    ]),
+  ],
 });

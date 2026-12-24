@@ -18,16 +18,30 @@ export {
 } from './plugin.ts';
 export {
   agentPulls,
+  type AiLabels,
+  aiModels,
+  aiWork,
+  authors,
   ciFalls,
   ciTime,
+  codeChanges,
+  collisions,
   delivery,
+  issues,
+  type LabelGroups,
+  labels,
+  narrowed,
+  openPulls,
   outcome,
   output,
   people,
+  releaseContents,
   requests,
   rework,
   size,
+  stalls,
   standard,
+  type StandardOptions,
 } from './plugins/index.ts';
 export { type Category, defaultCategories } from './rules.ts';
 export { write } from './write.ts';

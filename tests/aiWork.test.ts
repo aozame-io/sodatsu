@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { fairGap, modelName, originOf, secondsOf, worksOf } from '../examples/lab/ai-work.ts';
-import { EMPTY, onCommitted, onHook, onPrepare, type State } from '../examples/lab/record-ai-work.ts';
+import { fairGap, modelName, originOf, secondsOf, worksOf } from '../src/plugins/aiWork.ts';
+import { EMPTY, onCommitted, onHook, onPrepare, type State } from '../src/record.ts';
 import { formatWork, parseWork } from '../src/data/aiWork.ts';
 import type { Pull, PullCommit } from '../src/index.ts';
 
@@ -122,7 +122,7 @@ describe('git のフック', () => {
   const dirs: string[] = [];
   afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true })));
   const root = join(import.meta.dir, '..');
-  const script = join(root, 'examples/lab/record-ai-work.ts');
+  const script = join(root, 'src/record.ts');
 
   function repo() {
     const dir = mkdtempSync(join(tmpdir(), 'sodatsu-git-'));
@@ -135,7 +135,7 @@ describe('git のフック', () => {
       });
     git(['init', '-q']);
     for (const name of ['prepare-commit-msg', 'post-commit']) {
-      const body = readFileSync(join(root, '.githooks', name), 'utf8').replace('examples/lab/record-ai-work.ts', script);
+      const body = readFileSync(join(root, '.githooks', name), 'utf8').replace('src/record.ts', script);
       writeFileSync(join(dir, '.git/hooks', name), body, { mode: 0o755 });
     }
     const hook = (input: object) =>

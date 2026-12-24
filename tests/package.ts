@@ -53,6 +53,12 @@ export default defineConfig({
   if (!html.includes('自作の本数') || !html.includes('soroe-stat'))
     throw new Error('自作のパネルか、Soroe UI の部品が出ていない');
   await $`npx --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
+  // 記録のコマンドは、入れたものからも動く
+  const seen = await $`echo '{"session_id":"s","hook_event_name":"PreToolUse"}' | npx --no-install sodatsu-ai-work hook --tool x && cat state/x-s.json`
+    .cwd(project)
+    .env({ ...env, AI_WORK_DIR: join(project, 'state') })
+    .text();
+  if (!seen.includes('"running":1')) throw new Error(`作業時間の記録が動かない: ${seen}`);
   const manifest = await Bun.file(join(project, 'data/acme--web/manifest.json')).json();
   const jobs = await readFile(join(project, 'data/acme--web/jobs.jsonl'), 'utf8');
   if (manifest.complete !== true || manifest.data.pulls.rows !== 1 || jobs === '')

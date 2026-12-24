@@ -4,10 +4,12 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { build, type BuildOptions, type Config, open, UsageError } from './build.ts';
+import { build, type BuildOptions, type Config, open } from './build.ts';
 import { exportData, HEAVY } from './data/export.ts';
 import { type Dataset, DATASETS } from './data/types.ts';
+import { UsageError } from './errors.ts';
 import { rec } from './json.ts';
+import { EXTRA, standard } from './plugins/index.ts';
 import { write } from './write.ts';
 
 const HELP = `使い方: sodatsu build [オプション]   レポートを作る
@@ -20,9 +22,11 @@ const HELP = `使い方: sodatsu build [オプション]   レポートを作る
   --cache <フォルダ>    閉じた PR の控え（既定 .sodatsu-cache）
   --wait                GitHub の API の回数が尽きたら、戻るまで待って続ける（最長 1 時間ほど）
   --internal            内側で見るレポートにする（設定の audience: 'internal' と同じ）
-  --with <種類,…>       data だけ。省くと読まないもの（${HEAVY.join('、')}）も読む
-  --without <種類,…>    data だけ。読まないもの
-                        種類: ${Object.keys(DATASETS).join('、')}
+  --with <名前,…>       build: 最初は出さない指標（${EXTRA.join('、')}）を足す。all なら全部
+                        data: 省くと読まないもの（${HEAVY.join('、')}）も読む
+  --without <名前,…>    build: 指標を外す。data: 読まない
+                        build の名前: ${standard({ with: 'all' }).map(({ name }) => name).join('、')}
+                        data の名前: ${Object.keys(DATASETS).join('、')}
 
 設定も --repo も無ければ、GITHUB_REPOSITORY（GitHub Actions が入れる）を見る。
 GitHub は gh で読む。gh が無ければ GH_TOKEN か GITHUB_TOKEN を使う。
@@ -51,8 +55,11 @@ async function load(file: string | undefined): Promise<Partial<Config>> {
   return loaded as Config;
 }
 
-function datasets(option: string, given = ''): Dataset[] {
-  const names = given.split(',').map((name) => name.trim()).filter((name) => name !== '');
+const split = (given = ''): string[] =>
+  given.split(',').map((name) => name.trim()).filter((name) => name !== '');
+
+function datasets(option: string, given?: string): Dataset[] {
+  const names = split(given);
   const wrong = names.find((name) => !Object.hasOwn(DATASETS, name));
   if (wrong !== undefined)
     throw new UsageError(`${option} の「${wrong}」という種類は無い。あるもの: ${Object.keys(DATASETS).join('、')}`);
@@ -125,7 +132,14 @@ async function main(): Promise<number> {
     const skip = [...HEAVY.filter((name) => !extra.includes(name)), ...datasets('--without', values.without)];
     return data(whole, options, out, skip);
   }
-  const report = await build(whole, options);
+  const picked = values.with !== undefined || values.without !== undefined;
+  if (picked && config.plugins !== undefined)
+    throw new UsageError('設定に plugins があるので、--with と --without は使えない。standard({ with: […] }) に書く');
+  const plugins = standard({
+    with: values.with === 'all' ? 'all' : split(values.with),
+    without: split(values.without),
+  });
+  const report = await build(picked ? { ...whole, plugins } : whole, options);
   const names = await write(report, out);
   for (const { plugin, error } of report.failures) console.error(`${plugin} が落ちた: ${error}`);
   if (report.dropped.length > 0)

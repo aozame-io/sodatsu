@@ -1,10 +1,14 @@
 /** コミットの数と、変えた行。入れてすぐ書き直された行は、手元のクローンの履歴を順に当てて数える。 */
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { promisify } from 'node:util';
 
-import { definePlugin, type Panel, percent, type Period, type Point, sum } from '../../src/index.ts';
-import { type Category, categoryNames, categoryOf, isCounted } from '../../src/rules.ts';
-import { DAY, HOUR, type Merged, mergedOf, mid } from './shared.ts';
+import { percent, sum } from '../math.ts';
+import type { Period, Point } from '../period.ts';
+import { definePlugin, type Panel } from '../plugin.ts';
+import { type Category, categoryNames, categoryOf, isCounted } from '../rules.ts';
+import { BUCKET_MS, DAY, floor, short } from '../time.ts';
+import { type Merged, mergedOf, mid, perRepo } from './shared.ts';
 
 export type Fate = { category: string; added: number; rewritten: number };
 
@@ -70,6 +74,12 @@ export async function fates(
   return [...out.values()];
 }
 
+/** 履歴が途中までしか無いクローン。古い行が、いま入ったように見えてしまう */
+async function isShallow(clone: string): Promise<boolean> {
+  const { stdout } = await promisify(execFile)('git', ['-C', clone, 'rev-parse', '--is-shallow-repository']);
+  return stdout.trim() === 'true';
+}
+
 async function readFates(clone: string, categories: readonly Category[], window: number, now: number): Promise<Fate[]> {
   const args = ['-C', clone, '-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
   // 既定ブランチから見た 1 回の変更ずつ。PR の途中の書き直しは入らない
@@ -82,30 +92,30 @@ async function readFates(clone: string, categories: readonly Category[], window:
 }
 
 /** 区切りごとの合計。何も無い区切りも 0 で並べる */
-export function totals(values: readonly (readonly [at: number, value: number])[], { bucket, tz }: Period): Point[] {
-  if (values.length === 0) return [];
-  const unit = bucket === 'hour' ? HOUR : bucket === 'day' ? DAY : 7 * DAY;
-  // 1970-01-01 は木曜。週は月曜から
-  const base = bucket === 'week' ? 4 * DAY : 0;
-  const slot = (at: number): number => Math.floor((at + tz * HOUR - base) / unit);
+export function totals(
+  values: readonly (readonly [at: number, value: number])[],
+  { bucket, tz }: Pick<Period, 'bucket' | 'tz'>,
+): Point[] {
   const slots = new Map<number, number>();
-  for (const [at, value] of values) slots.set(slot(at), (slots.get(slot(at)) ?? 0) + value);
-  const keys = [...slots.keys()];
-  const first = keys.reduce((a, b) => Math.min(a, b));
-  const last = keys.reduce((a, b) => Math.max(a, b));
-  return Array.from({ length: last - first + 1 }, (_, i) => {
-    const iso = new Date((first + i) * unit + base).toISOString();
-    const day = iso.slice(5, 10).replace('-', '/');
-    return { label: bucket === 'hour' ? `${day} ${iso.slice(11, 13)}時` : day, value: slots.get(first + i) ?? 0 };
+  for (const [at, value] of values) {
+    const start = floor(at, bucket, tz);
+    slots.set(start, (slots.get(start) ?? 0) + value);
+  }
+  const starts = [...slots.keys()].toSorted((a, b) => a - b);
+  const [first, last] = [starts[0], starts.at(-1)];
+  if (first === undefined || last === undefined) return [];
+  return Array.from({ length: Math.round((last - first) / BUCKET_MS[bucket]) + 1 }, (_, i) => {
+    const at = first + i * BUCKET_MS[bucket];
+    return { label: short(at, bucket, tz), value: slots.get(at) ?? 0 };
   });
 }
 
 type Row = { merged: number; commits: number; after: number; add: Record<string, number>; del: Record<string, number> };
-type Data = { rows: Row[]; commits: number[]; names: string[]; fates: Fate[] | null; window: number };
+type Data = { rows: Row[]; commits: number[]; names: string[]; fates: Fate[] | null; shallow: boolean; window: number };
 
 export const codeChanges = definePlugin<Data>({
-  name: 'lab-changes',
-  title: 'コミットと変更した行（試作）',
+  name: 'code-changes',
+  title: 'コミットと変更した行',
   lead: '多いほど良いという数字ではない。生成物などの、数えない種類は除く。',
   async collect({ repo, period }) {
     const { categories } = repo;
@@ -124,6 +134,7 @@ export const codeChanges = definePlugin<Data>({
     };
     const window = period.bucket === 'hour' ? DAY : 14 * DAY;
     const { clone } = repo.options;
+    const shallow = clone !== undefined && (await isShallow(clone));
     return {
       rows: mergedOf(pulls).map((pr) => {
         const mine = pr.commits.filter(({ merge }) => !merge);
@@ -137,11 +148,12 @@ export const codeChanges = definePlugin<Data>({
       }),
       commits: [...own.values()].filter((at) => at !== null),
       names: categoryNames(categories).filter((name) => isCounted(name, categories)),
-      fates: clone === undefined ? null : await readFates(clone, categories, window, period.now),
+      fates: clone === undefined || shallow ? null : await readFates(clone, categories, window, period.now),
+      shallow,
       window,
     };
   },
-  panels({ rows, commits, names, fates: found, window }, { period }) {
+  panels({ rows, commits, names, fates: found, shallow, window }, { period }) {
     if (rows.length === 0) return [];
     const total = (of: 'add' | 'del', name: string): number => sum(rows.map((row) => row[of][name] ?? 0));
     const all = (row: Row, of: 'add' | 'del'): number => sum(Object.values(row[of]));
@@ -194,6 +206,25 @@ export const codeChanges = definePlugin<Data>({
       { type: 'bars', title: `${period.bucketLabel}ごとの、消した行`, unit: '行', points: totals(rows.map((r) => [r.merged, all(r, 'del')]), period) },
       { type: 'bars', title: `${period.bucketLabel}ごとのコミット`, unit: '個', points: totals(commits.map((at) => [at, 1]), period) },
     );
+    if (shallow)
+      panels.push({
+        type: 'text',
+        text: `手元のクローンに履歴が全部は無いので、${span}以内に書き直された行は数えていない。GitHub Actions なら、checkout に fetch-depth: 0 を付ける。`,
+      });
     return panels;
+  },
+  overview: (all) => {
+    const rows = (data: readonly Data[]): Row[] => data.flatMap((d) => d.rows);
+    if (rows(all.map(({ data }) => data)).length === 0) return [];
+    const total = (list: readonly Row[], of: 'add' | 'del'): number =>
+      sum(list.flatMap((row) => Object.values(row[of])));
+    return [
+      perRepo('全期間', ['コミット', '足した行', '消した行', 'PR 1 本のコミット（中央値）'], all, (data) => [
+        data.reduce((n, d) => n + d.commits.length, 0),
+        total(rows(data), 'add'),
+        total(rows(data), 'del'),
+        [mid(rows(data).map((row) => row.commits)), rows(data).length],
+      ]),
+    ];
   },
 });
