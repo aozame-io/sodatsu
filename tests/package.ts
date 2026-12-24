@@ -1,0 +1,57 @@
+/**
+ * 公開するのと同じ tarball を空のプロジェクトに入れ、Node で動くか確かめる（bun run test:package）。
+ * GitHub の代わりに、にせの gh を PATH に置く。
+ */
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import { $ } from 'bun';
+
+const root = resolve(import.meta.dir, '..');
+const dir = await mkdtemp(join(tmpdir(), 'sodatsu-package-'));
+try {
+  await $`npm pack --pack-destination ${dir}`.cwd(root).quiet();
+  const [tarball] = await Array.fromAsync(new Bun.Glob('*.tgz').scan(dir));
+  if (tarball === undefined) throw new Error('tarball が無い');
+  const project = join(dir, 'project');
+  const bin = join(dir, 'bin');
+  await mkdir(project);
+  await mkdir(bin);
+  await Bun.write(join(project, 'package.json'), '{ "private": true, "type": "module" }');
+  await $`npm install --no-audit --no-fund ${join(dir, tarball)}`.cwd(project).quiet();
+  await Bun.write(
+    join(bin, 'gh.mjs'),
+    `import { fakeGitHub } from ${JSON.stringify(join(root, 'tests/fakeGitHub.ts'))};
+const { api } = fakeGitHub({ 'acme/web': { pulls: [{ title: '✨ 足す', opened: 5, merged: 3 }] } });
+const [command, path] = process.argv.slice(2);
+console.log(command === 'api' ? JSON.stringify(await api(path)) : 'gh 0.0.0');
+`,
+  );
+  await Bun.write(join(bin, 'gh'), `#!/bin/sh\nexec node ${join(bin, 'gh.mjs')} "$@"\n`);
+  await $`chmod +x ${join(bin, 'gh')}`;
+  await Bun.write(
+    join(project, 'sodatsu.config.ts'),
+    `import { defineConfig, definePlugin, standard } from 'sodatsu';
+
+const count = definePlugin({
+  name: 'count',
+  collect: async ({ repo }) => (await repo.pulls()).length,
+  panels: (value: number) => [{ type: 'stat', label: '自作の本数', value }],
+});
+export default defineConfig({
+  repos: ['acme/web'],
+  plugins: [...standard({ without: ['outcome'] }), count],
+  publish: ['count'],
+});
+`,
+  );
+  const env = { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}` };
+  await $`npx --no-install sodatsu build --out report`.cwd(project).env(env);
+  const html = await readFile(join(project, 'report/index.html'), 'utf8');
+  if (!html.includes('自作の本数') || !html.includes('soroe-stat'))
+    throw new Error('自作のパネルか、Soroe UI の部品が出ていない');
+  console.log('公開する形で動いた');
+} finally {
+  await rm(dir, { recursive: true });
+}

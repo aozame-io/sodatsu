@@ -1,0 +1,49 @@
+/** プラグインの形。標準の指標も、使う人が書くものも、これで作る。 */
+import type { ComponentChild } from 'preact';
+
+import type { Repo } from './github/repo.ts';
+import type { Period, Point } from './period.ts';
+
+export type Cell = string | number | null;
+
+export type Panel =
+  | {
+      type: 'stat';
+      label: string;
+      value: string | number | null;
+      unit?: string;
+      hint?: string;
+      /** その前の期間の値。渡すと、直近の value との差を矢印で出す。better は、どちらに動くと良いか */
+      compare?: { prev: number | null; better?: 'up' | 'down' };
+    }
+  | { type: 'line' | 'bars'; title: string; unit?: string; points: readonly Point[]; horizontal?: boolean }
+  | { type: 'table'; title: string; head: readonly string[]; rows: readonly (readonly Cell[])[] }
+  | { type: 'text'; text: string }
+  /** Preact の部品。作るときに HTML にする。JSON と Markdown には題名だけが出る */
+  | { type: 'html'; title: string; node: ComponentChild };
+
+/** レポートの先頭に出す「変わった所」。thin は、比べるだけの本数が無いもの */
+export type Finding = { text: string; tone: 'good' | 'bad' | 'neutral' | 'thin' };
+
+export type CollectContext = { repo: Repo; period: Period };
+export type ViewContext = { repo: { name: string; branch: string }; period: Period };
+export type OverviewContext = { period: Period };
+
+export type Plugin<Data = any> = {
+  /** 設定の publish に書く名前。1 つのレポートの中で重ならないもの */
+  name: string;
+  /** 見出し。省くと name */
+  title?: string;
+  /** 見出しの下の 1 文 */
+  lead?: string;
+  /** リポジトリごとに 1 回呼ばれる。返した値が、下の 3 つに渡る */
+  collect(context: CollectContext): Data | Promise<Data>;
+  /** リポジトリのページに出すパネル */
+  panels?(data: Data, context: ViewContext): readonly Panel[];
+  /** まとめのページに出すパネル。リポジトリが 2 つ以上のときに呼ばれる */
+  overview?(all: readonly { repo: string; data: Data }[], context: OverviewContext): readonly Panel[];
+  findings?(data: Data, context: ViewContext): readonly Finding[];
+};
+
+/** data の型を collect から決めるためのもの。渡したものをそのまま返す */
+export const definePlugin = <Data>(plugin: Plugin<Data>): Plugin<Data> => plugin;

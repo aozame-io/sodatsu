@@ -1,0 +1,65 @@
+/** 同じ数字の文章。CI の Summary やチャットに貼る。 */
+import type { Page, Report } from '../build.ts';
+import type { Cell, Panel } from '../plugin.ts';
+import { stamp } from '../time.ts';
+import { MARK } from './html.ts';
+
+const cell = (value: Cell, unit = ''): string => {
+  if (value === null) return '—';
+  const text = typeof value === 'number' ? value.toLocaleString('ja-JP') : value;
+  return `${text}${unit}`.replaceAll('|', String.raw`\|`).replaceAll('\n', ' ');
+};
+const row = (cells: readonly string[]): string => `| ${cells.join(' | ')} |`;
+
+function panel(p: Panel): string[] {
+  switch (p.type) {
+    case 'stat': {
+      const prev = p.compare === undefined ? '' : `（その前は ${cell(p.compare.prev, p.unit)}）`;
+      const hint = p.hint === undefined ? '' : `。${p.hint}`;
+      return [`- ${p.label}: ${cell(p.value, p.value === null ? '' : p.unit)}${prev}${hint}`];
+    }
+    case 'table':
+      return [
+        '',
+        `**${p.title}**`,
+        '',
+        row(p.head.map((text) => cell(text))),
+        row(p.head.map((_, i) => (i === 0 ? '---' : '---:'))),
+        ...p.rows.map((cells) => row(cells.map((value) => cell(value)))),
+        '',
+      ];
+    case 'text':
+      return ['', p.text, ''];
+    // 並びの長いグラフは文章に向かない。値は summary.json にある
+    case 'line':
+    case 'bars':
+    case 'html':
+      return [];
+  }
+}
+
+export function markdown(report: Report, page: Page): string {
+  const { period } = report;
+  const out = [
+    `# ${page.repo ?? `${report.pages.length} つのリポジトリ`} の開発レポート`,
+    '',
+    `${stamp(period.now, period.tz)} 時点。「直近」は ${period.label}。`,
+    '',
+    '## 変わった所',
+    '',
+    ...(page.findings.length === 0
+      ? ['大きく変わった数字は無い。']
+      : page.findings.map(({ tone, text }) => `- ${MARK[tone]}: ${text}`)),
+    '',
+  ];
+  for (const section of page.sections)
+    out.push(
+      `## ${section.title}`,
+      '',
+      ...(section.failed ? ['取れなかった。'] : section.panels.flatMap(panel)),
+      '',
+    );
+  if (page.notes.length > 0)
+    out.push('## 読むときの注意', '', ...page.notes.map((note) => `- ${note}`), '');
+  return out.join('\n').replaceAll(/\n{3,}/g, '\n\n');
+}

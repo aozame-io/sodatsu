@@ -1,3 +1,203 @@
 # sodatsu（育つ）
 
-GitHub のリポジトリの育ち方を分析して、レポートを書き出すツール。
+GitHub のリポジトリの育ち方を分析して、レポートを書き出すツール。PR・CI・リリースを読み、数字と「変わった所」を、開けばすぐ見られる HTML にする。
+
+- 1 つのリポジトリでも、複数をまとめてでも使える。
+- 自分の計測やパネルを、プラグインとして同じ画面に埋め込める。
+- 書き出すところまでを受け持つ。どこで配るかは、使う人が決める。
+
+_sodatsu analyses how your GitHub repositories are developed and writes the report as static files. The report is in Japanese only for now._
+
+> まだ npm に出していない。
+
+## 使い方
+
+Node 22.18 以上か Bun で動く。GitHub は `gh` で読む。`gh` が無ければ、`GH_TOKEN` か `GITHUB_TOKEN` を使う。
+
+```sh
+npx sodatsu build --repo acme/web
+```
+
+`sodatsu-report/` に次のものができる。
+
+| ファイル | 中身 |
+| --- | --- |
+| `index.html` | レポート。サーバーは要らない。複数のリポジトリなら、まとめのページ |
+| `<owner>--<name>.html` | リポジトリごとのページ（複数のとき） |
+| `report.md` | 同じ数字の文章。CI の Summary やチャットに貼る |
+| `summary.json` | 同じ数字の JSON |
+
+閉じた PR は `.sodatsu-cache/` に控えて、次からは読み直さない。このフォルダと `sodatsu-report/` は `.gitignore` に入れる。
+
+## 設定
+
+`sodatsu.config.ts`（`.mjs`、`.js` でもよい）を置く。
+
+```ts
+import { defineConfig, standard } from 'sodatsu';
+
+export default defineConfig({
+  audience: 'internal',
+  tz: 9,
+  repos: [
+    { repo: 'acme/web', ci: 'ci.yml', humanMergeLabel: 'release' },
+    'acme/api',
+  ],
+  plugins: standard({ without: ['outcome'] }),
+});
+```
+
+| 名前 | 中身 |
+| --- | --- |
+| `audience` | 誰に見せるか。`'public'`（省いたとき）か `'internal'`。下の「公開するとき」 |
+| `repos` | 見るリポジトリ。`owner/name` か、下の表の設定 |
+| `plugins` | 出す指標。省くと標準のもの全部 |
+| `publish` | 公開のレポートに出してよい、自作のプラグインの名前 |
+| `tz` | 時刻を書くときの、UTC からのずれ（時間）。省くと 0 |
+| `since` | この日（`YYYY-MM-DD`）より後だけを見る |
+| `maxPulls` | 読む PR の上限。リポジトリごとに、新しい方から。省くと 5000 |
+| `bucket` | グラフの区切り。`'hour'`・`'day'`・`'week'`。省くと、期間が 7 日までは時間、120 日までは日、その先は週 |
+
+リポジトリごとの設定:
+
+| 名前 | 中身 |
+| --- | --- |
+| `repo` | `owner/name` |
+| `ci` | 検査のワークフローのファイル名。省くと、全部のワークフローを数える |
+| `humanMergeLabel` | 人がマージすると決めている PR のラベル。省くと、マージしたのがボットかどうかで分ける。AI が人のアカウントでマージしているなら、ラベルを決めないと人に数えられる |
+| `clone` | 手元のクローン。チェックアウトしている版の行数を数える |
+| `npm` | ダウンロード数を足すパッケージ |
+| `categories` | ファイルの分け方。上から順に当てる。既定は `defaultCategories` |
+| `requests` | Issue でないもの（チャットなど）が頼みごとのとき、PR の本文から id を取る正規表現と、id ごとの始まりの時刻 |
+
+## プラグイン
+
+標準の指標も、同じ形で書いてある（`src/plugins/`）。
+
+```ts
+import { definePlugin, median } from 'sodatsu';
+
+const HOUR = 3_600_000;
+
+export const urgentFixes = definePlugin({
+  name: 'urgent-fixes',
+  title: '急ぎの直し',
+
+  // リポジトリごとに 1 回呼ばれる。返した値が、下に渡る
+  async collect({ repo }) {
+    const pulls = await repo.pulls();
+    return pulls
+      .filter((pr) => pr.labels.includes('urgent'))
+      .flatMap((pr) => (pr.merged === null ? [] : [(pr.merged - pr.created) / HOUR]));
+  },
+
+  // リポジトリのページ
+  panels: (hours) => [
+    { type: 'stat', label: '入るまで', value: median(hours), unit: '時間' },
+  ],
+
+  // まとめのページ（リポジトリが 2 つ以上のとき）。省ける
+  overview: (all) => [
+    {
+      type: 'table',
+      title: '入るまで',
+      head: ['リポジトリ', '中央値（時間）', 'PR'],
+      rows: all.map(({ repo, data }) => [repo, median(data), data.length]),
+    },
+  ],
+});
+```
+
+設定の `plugins: [...standard(), urgentFixes]` に足すと出る。
+
+- **読めるもの**: `repo.pulls()`・`mainRuns()`・`pullRuns()`・`checks()`・`releases()`・`issues()`・`commits()` など。何度呼んでも、GitHub を読むのは 1 回だけ。ほかの REST は `repo.api('contributors')` のように読む。`collect` は普通の関数なので、ほかのサービスや手元のファイルを読んでもよい。
+- **パネル**: `stat`（数字）、`line`（折れ線）、`bars`（棒）、`table`（表）、`text`（文）、`html`（Preact の部品）。`html` は作るときに HTML になり、ブラウザーでは動かない。`summary.json` には題名だけ、`report.md` には何も出ない。
+- **変わった所**: `findings` で文を足せる。`changes()` を使うと、標準と同じ規則で比べる。
+- **落ちたとき**: その節に「取れなかった」と出し、残りは作る。訳はログに書き、終了コードを 1 にする。
+
+## 公開するとき
+
+`audience` を省くと、公開してよいものだけのレポートになる。
+
+- **非公開リポジトリが 1 つでもあると、書き出さずに止まる。** 公開リポジトリでは CI のログも見えるので、名前は書かず「`repos` の 2 番目」と伝える。
+- **自作のプラグインは、`publish` に名前を書いたものだけを出す。** 出さなかったものの名前はログに書く。
+- **標準の指標は、PR の題名、ブランチの名前、人の名前を書かない。** `requests` で渡した時刻も書かない。
+
+`'internal'` は、内側の人だけが見る場所に置くレポート用。上の 2 つの止めが外れる。
+
+防げないこともある。`publish` に書いたプラグインが内側の情報をパネルに書けば、そのまま出る。プラグインは普通のプログラムとして動き、環境変数のトークンも読める。よその人のプラグインは中身を見てから入れ、トークンは読み取りだけにする。非公開リポジトリの名前を書いた設定ファイルも、公開リポジトリに置かない。
+
+## CI で作る
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+  issues: read
+steps:
+  - uses: actions/checkout@v7
+  - uses: actions/setup-node@v6
+    with:
+      node-version: 24
+  - run: npm ci # sodatsu を devDependencies に入れて、版を固定しておく
+  - uses: actions/cache/restore@v6
+    with:
+      path: .sodatsu-cache
+      key: sodatsu-${{ github.run_id }}
+      restore-keys: sodatsu-
+  - run: npx sodatsu build --clone . --out sodatsu-report
+    env:
+      GH_TOKEN: ${{ github.token }}
+  - uses: actions/cache/save@v6
+    if: always()
+    with:
+      path: .sodatsu-cache
+      key: sodatsu-${{ github.run_id }}
+```
+
+- できたフォルダの配り方は自由。GitHub Pages に出すなら `actions/upload-pages-artifact` に渡す。Pages は、GitHub Enterprise Cloud の組織で限っているのでなければ、誰でも見られる。
+- 閉じた PR 1 本につき、最初の 1 回だけ API を 2〜3 回呼ぶ。`github.token` は 1 時間に 1,000 回までなので、PR が多いと初回は途中で止まることがある。控えが残っていれば、次の回は続きから読む。
+- `github.token` では、ほかの非公開リポジトリを読めない。まとめて見るときは、対象の Contents・Pull requests・Actions・Issues を読める GitHub App のトークンか、fine-grained PAT を `GH_TOKEN` に渡す。
+
+## 数え方
+
+- **直近とその前**: グラフの区切りが時間なら 24 時間、日なら 7 日、週なら 28 日。同じ長さの、その前と比べる。
+- **変わった所**: 割合は 10 ポイント以上、時間や行数は 1.5 倍以上変わったものだけを文にする。どちらかの数が 10 に届かなければ「数が足りない」と書く。言うのは変化までで、原因は書かない。
+- **まとめのページの「全体」**: 元の PR や CI を合わせて計算し直す。リポジトリごとの中央値の平均ではない。
+- **PR の観点**: 題名の先頭の絵文字（gitmoji）か、`feat:`・`fix(ui):` などの接頭辞。決まらなければラベル（bug、enhancement）で、機能か直しかだけを決める。
+- **重さ**: 生成物など、数えない種類を除いた行とファイルで決める。大は 1,000 行以上か 30 ファイル以上、小は 200 行未満で 5 ファイル以下、あとは中。
+- **改善項目**: PR 本文の「変更内容 / Changes / What」の節にある、外側の箇条書きの数。節が無ければ 1。
+- **デリバリーの 4 指標**: デプロイの頻度は GitHub のリリースの数。リードタイムは PR の最初のコミットから、マージの後で最初に出たリリースまで。変更の失敗率は、既定ブランチの CI が落ちた割合で代わりにしている。復旧までの時間は、既定ブランチが赤くなってから緑に戻るまで。
+- **DORA の群の目安**: 全期間の数字を、DORA の 2024 年の群の境目に当てる。頻度は毎日・毎週・毎月、リードタイムは 1 日・1 週間・1 か月、失敗率は 5%・20%、復旧は 1 時間・1 日・1 週間。失敗率と復旧は CI の数字なので、本番の障害で測った他所の数字とは、そのまま比べられない。
+- **CI が落ちた割合**: 落ちた回 ÷（通った回＋落ちた回）。取り消しと実行中は数えない。
+- **一発で通った PR**: PR の CI が一度も落ちず、マージした後の既定ブランチの CI も落とさなかった PR。CI の回は、ブランチの名前ではなくコミットの sha で PR に結ぶ。CI が走らなかった PR は数えない。
+- **テストも一緒に変えた PR**: 機能と直しの PR のうち、「テスト・計測」のファイルも変えたもの。
+- **AI が関わった PR**: ボットが出したか、コミットの `Co-authored-by` に AI の名前がある PR。使われ方の数字で、良し悪しではない。
+- **頼みごと**: PR 本文の `Closes #12` などから Issue を辿り、Issue ができた時刻を始まりにする。
+
+## 出していない数字
+
+- 1 つにまとめた総合点。何が悪いのか分からなくなり、点を上げることが目的になる。
+- AI が書いたコードの割合や行数。動かすほど増える数字で、価値とは別。
+- 節約できた時間。同じ仕事を人がやった場合の時間は測れない。
+- 人ごとの数字。人を比べる使い方をさせないため。
+- トークンや費用。GitHub に無い。要るなら、プラグインで足す。
+
+## 参考にしたもの
+
+- [DX の AI Measurement Framework](https://getdx.com/blog/ai-measurement-framework-guide/): 使われ方、効き目、費用の 3 つで見る。使われ方だけでは、効き目は分からない。
+- [DORA の 2024 年の群](https://octopus.com/blog/2024-devops-performance-clusters): 指標ごとの境目。
+- [エージェントが出した PR の研究](https://arxiv.org/html/2602.08915): マージされた割合は、仕事の種類で大きく違う。だから観点ごとに出す。
+- [エージェントの PR とテストの研究](https://arxiv.org/pdf/2601.03556): PR がテストを伴っているかを見る。
+
+## 開発
+
+```sh
+bun install
+bun run check          # 型と試験
+bun run test:package   # 公開する形で空のプロジェクトに入れ、Node で動かす
+bun src/cli.ts build --repo acme/web
+```
+
+[MIT](LICENSE)

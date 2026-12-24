@@ -1,0 +1,42 @@
+/** 標準のプラグインが一緒に使うもの。 */
+import type { Pull } from '../github/pulls.ts';
+import type { Checks } from '../github/repo.ts';
+import { numbers, percent } from '../math.ts';
+import type { Cell, Panel } from '../plugin.ts';
+import { minutes } from '../time.ts';
+
+/** リポジトリごとの行と、全体の行。全体は、元の値を合わせて計算し直す（中央値を平均しない） */
+export function perRepo<Data>(
+  title: string,
+  head: readonly string[],
+  all: readonly { repo: string; data: Data }[],
+  row: (data: readonly Data[]) => readonly Cell[],
+): Panel {
+  return {
+    type: 'table',
+    title,
+    head: ['リポジトリ', ...head],
+    rows: [
+      ...all.map(({ repo, data }) => [repo, ...row([data])]),
+      ['全体', ...row(all.map(({ data }) => data))],
+    ],
+  };
+}
+
+export const mergedOf = (pulls: readonly Pull[]): (Pull & { merged: number })[] =>
+  pulls.filter((pr): pr is Pull & { merged: number } => pr.merged !== null);
+export const lines = (pr: Pull): number => pr.netAdditions + pr.netDeletions;
+/** 開いてからマージまでの分 */
+export const wait = (pr: Pull & { merged: number }): number => minutes(pr.created, pr.merged);
+
+/** 一発で通った PR か。PR の CI が一度も落ちず、入れた後の既定ブランチも落とさなかった。CI が走っていなければ null */
+export const firstPass = (checks: Checks | undefined): boolean | null =>
+  checks === undefined || checks.fails === null
+    ? null
+    : checks.fails === 0 && checks.brokeMain !== true;
+
+/** null を除いた中で、true の割合と、数えた数 */
+export function share(values: readonly (boolean | null)[]): { value: number | null; count: number } {
+  const known = numbers(values.map((value) => (value === null ? null : Number(value))));
+  return { value: percent(known.filter((v) => v === 1).length, known.length), count: known.length };
+}

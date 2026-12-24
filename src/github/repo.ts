@@ -1,0 +1,237 @@
+/** プラグインに渡すリポジトリ。何を読んでも、GitHub を呼ぶのは 1 回だけ。 */
+import { execFile } from 'node:child_process';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { type Json, num, rec, str, time } from '../json.ts';
+import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
+import { minutes } from '../time.ts';
+import { type Api, pages } from './client.ts';
+import { type Pull, readPulls } from './pulls.ts';
+
+export type Run = { sha: string; start: number; end: number; conclusion: string };
+/** 既定ブランチが赤かった区間。落ちた回の終わりから、次に通った回の終わりまで。続いていれば null */
+export type Red = { from: number; minutes: number | null };
+export type Issue = { number: number; created: number; outside: boolean };
+export type Size = { category: string; files: number; lines: number };
+/** PR の CI と、マージした後の既定ブランチの CI。走っていなければ null */
+export type Checks = { fails: number | null; brokeMain: boolean | null };
+
+/** リポジトリごとの設定 */
+export type RepoOptions = {
+  /** `owner/name` */
+  repo: string;
+  /** 検査のワークフローのファイル名（`ci.yml`）。省くと、全部のワークフローを数える */
+  ci?: string;
+  /** 人がマージすると決めている PR のラベル。省くと、マージしたのがボットかどうかで分ける */
+  humanMergeLabel?: string;
+  /** 手元のクローン。渡すと、チェックアウトしている版の行数を数える */
+  clone?: string;
+  /** ダウンロード数を足す npm のパッケージ */
+  npm?: string;
+  categories?: readonly Category[];
+  /** Issue でないものが頼みごとのとき。pattern の 1 つ目の括弧が id、startedAt が id ごとの始まり（ISO 8601） */
+  requests?: { pattern: RegExp; startedAt: Readonly<Record<string, string>> };
+};
+
+export type Repo = {
+  name: string;
+  branch: string;
+  private: boolean;
+  created: number;
+  stars: number;
+  forks: number;
+  options: RepoOptions;
+  categories: readonly Category[];
+  pulls(): Promise<Pull[]>;
+  /** PR の番号ごとの、CI の結果。CI の回は、ブランチの名前ではなくコミットの sha で PR に結ぶ */
+  checks(): Promise<Map<number, Checks>>;
+  /** 既定ブランチの CI。古い順 */
+  mainRuns(): Promise<Run[]>;
+  /** PR の CI。古い順 */
+  pullRuns(): Promise<Run[]>;
+  red(): Promise<Red[]>;
+  /** リリースを出した時刻。古い順 */
+  releases(): Promise<number[]>;
+  issues(): Promise<Issue[]>;
+  /** PR の番号ごとの、会話とレビューのコメントの数 */
+  comments(): Promise<Map<number, number>>;
+  /** 既定ブランチのコミットの文 */
+  commits(): Promise<string[]>;
+  /** クローンが無ければ空 */
+  size(): Promise<Size[]>;
+  /** GitHub の REST を読む。道は `repos/<owner>/<name>/` から後ろ */
+  api(path: string): Promise<unknown>;
+  /** 読むときに付いた注意（上限で切れた、など） */
+  notes: string[];
+};
+
+export type ReadOptions = { since: number | null; maxPulls: number; cache: string };
+
+const decided = (run: Run): boolean => run.conclusion === 'failure' || run.conclusion === 'success';
+
+export function redSpans(mainRuns: readonly Run[]): Red[] {
+  const out: Red[] = [];
+  let from: number | null = null;
+  for (const run of mainRuns) {
+    if (run.conclusion === 'failure') from ??= run.end;
+    else if (run.conclusion === 'success' && from !== null && run.end > from) {
+      out.push({ from, minutes: minutes(from, run.end) });
+      from = null;
+    }
+  }
+  if (from !== null) out.push({ from, minutes: null });
+  return out;
+}
+
+export function checksOf(
+  pulls: readonly Pull[],
+  mainRuns: readonly Run[],
+  pullRuns: readonly Run[],
+): Map<number, Checks> {
+  const out = new Map<number, Checks>(
+    pulls.map((pr) => [pr.number, { fails: null, brokeMain: null }]),
+  );
+  const prOf = new Map(pulls.flatMap((pr) => pr.shas.map((sha) => [sha, pr.number] as const)));
+  for (const run of pullRuns.filter(decided)) {
+    const row = out.get(prOf.get(run.sha) ?? -1);
+    if (row !== undefined) row.fails = (row.fails ?? 0) + (run.conclusion === 'failure' ? 1 : 0);
+  }
+  const ran = mainRuns.filter(decided);
+  const failed = new Set(ran.filter((run) => run.conclusion === 'failure').map((run) => run.sha));
+  const judged = new Set(ran.map((run) => run.sha));
+  for (const pr of pulls) {
+    const row = out.get(pr.number);
+    if (row !== undefined && pr.merged !== null && judged.has(pr.mergeSha))
+      row.brokeMain = failed.has(pr.mergeSha);
+  }
+  return out;
+}
+
+async function sizeOf(clone: string, categories: readonly Category[]): Promise<Size[]> {
+  const size = new Map(categoryNames(categories).map((c) => [c, { files: 0, lines: 0 }]));
+  const args = ['-C', clone, 'grep', '-I', '-c', '', 'HEAD', '--', '.'];
+  const { stdout } = await promisify(execFile)('git', args, { maxBuffer: 256 * 1024 * 1024 });
+  for (const line of stdout.split('\n')) {
+    const found = /^HEAD:(.*):(\d+)$/.exec(line);
+    const row = size.get(categoryOf(found?.[1] ?? '', categories));
+    if (found === null || row === undefined) continue;
+    row.files += 1;
+    row.lines += Number(found[2]);
+  }
+  return [...size].map(([category, row]) => ({ category, ...row }));
+}
+
+const once = <T>(work: () => Promise<T>): (() => Promise<T>) => {
+  let got: Promise<T> | undefined;
+  return () => (got ??= work());
+};
+
+export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions): Promise<Repo> {
+  const base = `repos/${options.repo}`;
+  const about = rec(await api(base));
+  const branch = str(about, 'default_branch');
+  const owner = str(rec(about['owner']), 'login');
+  const categories = options.categories ?? defaultCategories;
+  const notes: string[] = [];
+  const since = read.since === null ? null : new Date(read.since).toISOString();
+
+  const runs = async (event: 'push' | 'pull_request'): Promise<Run[]> => {
+    const from = options.ci === undefined ? 'actions/runs' : `actions/workflows/${options.ci}/runs`;
+    const only = event === 'push' ? `&branch=${encodeURIComponent(branch)}` : '';
+    const after = since === null ? '' : `&created=${encodeURIComponent(`>=${since.slice(0, 10)}`)}`;
+    const path = `${base}/${from}?event=${event}${only}${after}`;
+    const rows = await pages(api, path, 10, 'workflow_runs');
+    if (rows.length >= 1000)
+      notes.push(
+        `${event === 'push' ? branch : 'PR'} の CI は、GitHub の上限で新しい方から 1,000 回分だけ。`,
+      );
+    return rows
+      .map((run) => ({
+        sha: str(run, 'head_sha'),
+        start: time(run, 'created_at') ?? 0,
+        end: time(run, 'updated_at') ?? 0,
+        conclusion: str(run, 'conclusion') || 'in_progress',
+      }))
+      .toSorted((a, b) => a.start - b.start);
+  };
+  const query = since === null ? '' : `&since=${since}`;
+
+  const pulls = once(async () => {
+    const got = await readPulls(api, base, {
+      humanMergeLabel: options.humanMergeLabel,
+      categories,
+      since: read.since,
+      max: read.maxPulls,
+      cache: join(read.cache, options.repo.replace('/', '__')),
+    });
+    if (got.cut) notes.push(`PR は、新しい方から ${read.maxPulls} 本だけ。`);
+    return got.pulls;
+  });
+  const mainRuns = once(() => runs('push'));
+  const pullRuns = once(() => runs('pull_request'));
+  // Issue の一覧には PR も混ざっている
+  const issueRows = once(() => pages(api, `${base}/issues?state=all${query}`, 100));
+  const isPull = (row: Json): boolean => row['pull_request'] !== undefined;
+
+  return {
+    name: options.repo,
+    branch,
+    private: about['private'] !== false,
+    created: time(about, 'created_at') ?? 0,
+    stars: num(about, 'stargazers_count'),
+    forks: num(about, 'forks_count'),
+    options,
+    categories,
+    notes,
+    pulls,
+    mainRuns,
+    pullRuns,
+    checks: once(async () => checksOf(await pulls(), await mainRuns(), await pullRuns())),
+    red: once(async () => redSpans(await mainRuns())),
+    releases: once(async () => {
+      const rows = await pages(api, `${base}/releases`, 10);
+      return rows
+        .flatMap((row) => {
+          const at = time(row, 'published_at');
+          return at === null || row['draft'] === true || at < (read.since ?? 0) ? [] : [at];
+        })
+        .toSorted((a, b) => a - b);
+    }),
+    issues: once(async () =>
+      (await issueRows())
+        .filter((row) => !isPull(row))
+        .map((row) => ({
+          number: num(row, 'number'),
+          created: time(row, 'created_at') ?? 0,
+          outside:
+            str(rec(row['user']), 'login') !== owner &&
+            !['OWNER', 'MEMBER', 'COLLABORATOR'].includes(str(row, 'author_association')),
+        })),
+    ),
+    comments: once(async () => {
+      const [rows, reviews] = await Promise.all([
+        issueRows(),
+        pages(api, `${base}/pulls/comments?sort=created${query}`, 100),
+      ]);
+      const out = new Map(
+        rows.filter(isPull).map((row) => [num(row, 'number'), num(row, 'comments')] as const),
+      );
+      for (const review of reviews) {
+        const number = Number(str(review, 'pull_request_url').split('/').at(-1));
+        out.set(number, (out.get(number) ?? 0) + 1);
+      }
+      return out;
+    }),
+    commits: once(async () => {
+      const path = `${base}/commits?sha=${encodeURIComponent(branch)}${query}`;
+      const rows = await pages(api, path, 30);
+      if (rows.length >= 3000) notes.push('コミットは、新しい方から 3,000 個だけ。');
+      return rows.map((row) => str(rec(row['commit']), 'message'));
+    }),
+    size: once(async () =>
+      options.clone === undefined ? [] : sizeOf(options.clone, categories),
+    ),
+    api: (path) => api(`${base}/${path}`),
+  };
+}
