@@ -64,7 +64,7 @@ export type Repo = {
   data: Data;
   categories: readonly Category[];
   pulls(): Promise<Pull[]>;
-  /** PR の番号ごとの、CI の結果。CI の回の結び方は pullOf */
+  /** PR の番号ごとの、CI の結果。CI の回の結び方は linksOf */
   checks(): Promise<Map<number, Checks>>;
   /** 既定ブランチの CI。古い順 */
   mainRuns(): Promise<Run[]>;
@@ -122,41 +122,43 @@ const wasOpen = (pr: Linkable, run: PullRun): boolean =>
   pr.created <= run.start && run.start <= (pr.closed ?? Infinity);
 
 /**
- * sha で見つからない回を、ブランチで結ぶ。force-push で作り直したコミットは PR に残らないが、PR の CI なので、
- * 走ったときに同じブランチから開いていた PR のもの。ブランチの名前は使い回されるので、1 本に決まるときだけ
+ * PR に結んだ手がかり。sha は、コミットが今もその PR にある。branch は、コミットは無い（force-push で作り直した）が、
+ * 走ったときに同じブランチから開いていた
  */
-function byBranch<P extends Linkable>(run: PullRun, sameName: readonly P[]): P | undefined {
-  const open = sameName.filter((pr) => pr.headRepo === run.headRepo && wasOpen(pr, run));
-  return open.length === 1 ? open[0] : undefined;
-}
-
-/**
- * CI の回を PR に結ぶ。まずコミットの sha で探す。積んだ PR や、ほかの PR を取りこんだ PR には同じコミットが
- * 入っているので、走ったときに開いていたもの、それでも決まらなければブランチが同じものに絞る。
- */
-export function pullOf<P extends Linkable>(run: PullRun, candidates: readonly P[]): P | undefined {
-  const sameBranch = (pr: P): boolean => pr.branch === run.branch;
-  const open = candidates.filter((pr) => wasOpen(pr, run));
-  // 閉じた直後に始まった回など。ブランチも違えば、読んでいない別の PR の回とみなす
-  if (open.length === 0) return candidates.find(sameBranch);
-  return open.find(sameBranch) ?? open[0];
-}
-
-/** 結んだ手がかり。sha のほうが確か */
 export type LinkedBy = 'sha' | 'branch';
 type Link<R> = { run: R; pull: number; by: LinkedBy };
 
-/** PR に結べた回だけを、入力の順で返す。sha が PR に残っている回は、ブランチでは結ばない */
+/**
+ * CI の回を PR に結ぶ。having は、同じコミットがある PR。同じコミットは、積んだ PR や、ほかの PR を取りこんだ PR、
+ * 同じブランチから出し直した PR にも入る。named は、同じ名前のブランチの PR。名前は使い回され、フォークとも重なる。
+ * PR の CI は、その PR が開いている間に、その PR のブランチで走る。だから、両方に合うものを上から選ぶ
+ */
+function linkOf(
+  run: PullRun,
+  having: readonly Linkable[],
+  named: readonly Linkable[],
+): { pr: Linkable; by: LinkedBy } | null {
+  const own = (pr: Linkable): boolean => pr.branch === run.branch && pr.headRepo === run.headRepo;
+  const open = having.filter((pr) => wasOpen(pr, run));
+  const exact = open.find(own);
+  if (exact !== undefined) return { pr: exact, by: 'sha' };
+  // 1 本に決まらなければ、選ばない
+  const [branch, ...others] = named.filter((pr) => own(pr) && wasOpen(pr, run));
+  if (branch !== undefined && others.length === 0) return { pr: branch, by: 'branch' };
+  // ブランチの名前を変えた PR と、閉じた直後に始まった回。それも無ければ、読んでいない PR の回とみなす
+  const pr = open[0] ?? having.findLast((one) => own(one) && one.created <= run.start);
+  return pr === undefined ? null : { pr, by: 'sha' };
+}
+
+/** PR に結べた回だけを、入力の順で返す */
 export function linksOf<R extends PullRun>(pulls: readonly Linkable[], pullRuns: readonly R[]): Link<R>[] {
   const having = new Map<string, Linkable[]>();
   for (const pr of pulls)
     for (const sha of pr.shas) having.set(sha, [...(having.get(sha) ?? []), pr]);
   const named = Map.groupBy(pulls, ({ branch }) => branch);
   return pullRuns.flatMap((run): Link<R>[] => {
-    const known = having.get(run.sha);
-    const by = known === undefined ? 'branch' : 'sha';
-    const pr = known === undefined ? byBranch(run, named.get(run.branch) ?? []) : pullOf(run, known);
-    return pr === undefined ? [] : [{ run, pull: pr.number, by }];
+    const link = linkOf(run, having.get(run.sha) ?? [], named.get(run.branch) ?? []);
+    return link === null ? [] : [{ run, pull: link.pr.number, by: link.by }];
   });
 }
 

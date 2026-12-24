@@ -146,9 +146,12 @@ describe('CI', () => {
       [2, 'sha'],
       [2, 'branch'],
     ]);
-    // x は 1 のもの。走ったときに b から開いていたのは 2 でも、ブランチでは結ばない
-    expect(by([pull(1, ['x'], [0, 30], 'c'), pull(2, ['y'], [0, 30], 'b')], run('x', 5, 'success'))).toEqual([[1, 'sha']]);
-    expect(by(reused, run('x', 15, 'success', 'c'))).toEqual([]);
+    // ブランチの名前を変えた PR は、コミットで分かる
+    expect(by([pull(1, ['x'], [0, 30], 'new')], run('x', 5, 'success', 'old'))).toEqual([[1, 'sha']]);
+    // 1 を閉じた後、同じコミットで 2 を出し、force-push した。x は 1 にしか残っていないが、15 に走ったのは 2 の CI
+    expect(by(reused, run('x', 15, 'success'))).toEqual([[2, 'branch']]);
+    // PR ができる前の回は、読んでいない PR のもの
+    expect(by([pull(2, ['x'], [12, null], 'b')], run('x', 5, 'success'))).toEqual([]);
     // 同じ名前のブランチが、うちとフォークの両方から開いている
     const forks = [pull(1, ['x'], [0, 30], 'main', 'one/b'), pull(2, ['y'], [0, 30], 'main', 'two/b')];
     expect(by(forks, run('gone', 5, 'success', 'main', 'two/b'), run('gone', 5, 'success', 'main', 'a/b'))).toEqual([

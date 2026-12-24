@@ -1,6 +1,5 @@
 /** 画面に渡す行。PR と CI を 1 本ずつ渡し、数えるのは画面の中でする（期間やしきい値を、開いたまま変えられるように）。 */
-import type { Pull } from '../../src/github/pulls.ts';
-import { pullOf, type Repo, type Run } from '../../src/github/repo.ts';
+import { linksOf, type Repo, type Run } from '../../src/github/repo.ts';
 import type { Weight } from '../../src/rules.ts';
 import { firstPass, lines } from '../../src/plugins/shared.ts';
 import { minutes } from '../../src/time.ts';
@@ -50,9 +49,9 @@ export async function rowsOf(repo: Repo, now: number, tz: number): Promise<Rows>
   const pulls = await repo.pulls();
   const checks = await repo.checks();
   const releases = await repo.releases();
-  const having = new Map<string, Pull[]>();
-  for (const pr of pulls)
-    for (const sha of pr.shas) having.set(sha, [...(having.get(sha) ?? []), pr]);
+  const pullOfRun = new Map(
+    linksOf(pulls, await repo.pullRuns()).map(({ run, pull }) => [run.id, pull]),
+  );
   const mergedAs = new Map(pulls.map((pr) => [pr.mergeSha, pr.number]));
   const runs = (all: readonly Run[], pull: (run: Run) => number | undefined): RunRow[] =>
     all
@@ -93,7 +92,7 @@ export async function rowsOf(repo: Repo, now: number, tz: number): Promise<Rows>
         },
       ];
     }),
-    pullRuns: runs(await repo.pullRuns(), (run) => pullOf(run, having.get(run.sha) ?? [])?.number),
+    pullRuns: runs(await repo.pullRuns(), (run) => pullOfRun.get(run.id)),
     mainRuns: runs(await repo.mainRuns(), (run) => mergedAs.get(run.sha)),
     red: (await repo.red()).map(({ from, minutes: long }) => ({
       from,
