@@ -1,3 +1,5 @@
+import { GitBranchIcon } from '@soroe/icons/preact';
+
 import { pool } from '../github/client.ts';
 import { list, rec, str } from '../json.ts';
 import { definePlugin } from '../plugin.ts';
@@ -25,6 +27,8 @@ const QUIET = 7;
 export const branches = definePlugin<Data>({
   name: 'branches',
   title: 'ブランチ',
+  icon: GitBranchIcon,
+  group: 'レビューと PR',
   lead: `入ったのに残っているものと、${QUIET} 日より長く動いていないもの。`,
   async collect({ repo, period }) {
     const found: { name: string; sha: string }[] = [];

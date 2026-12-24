@@ -1,4 +1,5 @@
 /** プラグインの形。標準の指標も、使う人が書くものも、これで作る。 */
+import type { Icon } from '@soroe/icons/preact';
 import type { ComponentChild } from 'preact';
 
 import type { Repo } from './github/repo.ts';
@@ -30,8 +31,17 @@ export type Panel =
   /** Preact の部品。作るときに HTML にする。JSON と Markdown には題名だけが出る */
   | { type: 'html'; title: string; node: ComponentChild };
 
+/** 付いてくる指標の分類。画面では、この順に並ぶ */
+export const GROUPS = ['速さ', 'CI と品質', 'レビューと PR', 'リリース', '量と大きさ', '人と AI', 'Issue と反応'] as const;
+export const OTHER = 'そのほか';
+
 /** レポートの先頭に出す「変わった所」。thin は、比べるだけの本数が無いもの */
-export type Finding = { text: string; tone: 'good' | 'bad' | 'neutral' | 'thin' };
+export type Finding = {
+  text: string;
+  tone: 'good' | 'bad' | 'neutral' | 'thin';
+  /** 言ったプラグインの名前。書かなくてよい。レポートを作るときに付く */
+  plugin?: string;
+};
 
 export type CollectContext = { repo: Repo; period: Period };
 export type ViewContext = { repo: { name: string; branch: string }; period: Period };
@@ -42,6 +52,10 @@ export type Plugin<Data = any> = {
   name: string;
   /** 見出し。省くと name */
   title?: string;
+  /** 見出しと、画面でパネルを選ぶ一覧に付くアイコン。`sodatsu/icons` のもの */
+  icon?: Icon;
+  /** 画面でパネルを選ぶときの分類。GROUPS のどれかか、自分の言葉。省くと「そのほか」 */
+  group?: string;
   /** 見出しの下の 1 文 */
   lead?: string;
   /** リポジトリごとに 1 回呼ばれる。返した値が、下の 3 つに渡る */

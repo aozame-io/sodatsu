@@ -1,4 +1,6 @@
 /** リリースごとの中身と間隔、直後に入った直し。GitHub の Releases を正とし、無ければタグで代わりにする。 */
+import { TagIcon } from '@soroe/icons/preact';
+
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
 import { median, percent, round1, sum } from '../math.ts';
@@ -44,6 +46,8 @@ async function readReleases(repo: Repo): Promise<Pick<Data, 'source'> & { list: 
 export const releaseContents = definePlugin<Data>({
   name: 'release-contents',
   title: 'リリースの中身',
+  icon: TagIcon,
+  group: 'リリース',
   lead: 'PR は、マージの後で最初に出たリリースに入れる。版の系列が 2 つ以上あっても、時刻だけで分ける。',
   async collect({ repo, period }) {
     const { source, list } = await readReleases(repo);

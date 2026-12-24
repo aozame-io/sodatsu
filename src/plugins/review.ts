@@ -1,3 +1,5 @@
+import { MessageIcon } from '@soroe/icons/preact';
+
 import { changes } from '../findings.ts';
 import { median, numbers, percent, round1, sum } from '../math.ts';
 import { inside, type Span } from '../period.ts';
@@ -58,6 +60,8 @@ const WEIGHTS: readonly Weight[] = ['小', '中', '大'];
 export const review = definePlugin<Data>({
   name: 'review',
   title: 'レビュー',
+  icon: MessageIcon,
+  group: 'レビューと PR',
   lead: '出した人でない人のレビューだけを数える。ボットや AI のレビューは分けて数える。',
   async collect({ repo, period }) {
     const hours = hoursOf(repo, period);

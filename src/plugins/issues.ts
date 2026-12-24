@@ -1,4 +1,6 @@
 /** Issue とマイルストーン。使っていないリポジトリでは何も出さない。 */
+import { BugIcon } from '@soroe/icons/preact';
+
 import { median, percent, quantile, round1 } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { DAY } from '../time.ts';
@@ -39,6 +41,8 @@ export function forecast({ total, done, closedAt, since }: Milestone, now: numbe
 export const issues = definePlugin<Data>({
   name: 'issues',
   title: 'Issue とマイルストーン',
+  icon: BugIcon,
+  group: 'Issue と反応',
   lead: 'Issue と PR のつながりは、PR の本文の「Closes #12」などで見る。画面の横の欄だけでつないだものは分からない。',
   async collect({ repo }) {
     const own = new Map((await repo.data.issues()).map((issue) => [issue.number, issue]));

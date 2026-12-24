@@ -10,6 +10,8 @@
   "bin": { "sodatsu": "dist/cli.js", "sodatsu-ai-work": "dist/record.js" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./ui": { "types": "./dist/ui.d.ts", "default": "./dist/ui.js" },
+    "./icons": { "types": "./dist/icons.d.ts", "default": "./dist/icons.js" },
     "./package.json": "./package.json"
   },
   "files": ["dist"],
@@ -21,6 +23,7 @@
     "prepack": "bun run build"
   },
   "dependencies": {
+    "@soroe/icons": "0.1.0-alpha.8",
     "@soroe/ui": "0.1.0-alpha.8",
     "preact": "11.3.0",
     "preact-render-to-string": "6.8.4"

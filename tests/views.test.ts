@@ -3,15 +3,19 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { FlagIcon } from '@soroe/icons/preact';
+
 import { rowsBy } from '../src/client/timeline.tsx';
 import { LIMITS } from '../src/findings.ts';
-import { build, type Config, definePlugin, write } from '../src/index.ts';
+import { build, type Config, definePlugin, standard, write } from '../src/index.ts';
 import { periodOf } from '../src/period.ts';
 import { HOUR } from '../src/time.ts';
 import { compare, compareAll, metricOf, METRICS, partsOf, titleOf } from '../src/view/metrics.ts';
 import type { PullRow, Rows } from '../src/view/rows.ts';
+import { type RoleId, ROLES } from '../src/view/roles.ts';
 import { choicesOf, screenOf } from '../src/view/screen.ts';
-import { readView, viewText } from '../src/view/view.ts';
+import { themesOf } from '../src/view/themes.ts';
+import { readView, type View, viewText } from '../src/view/view.ts';
 import { ago, fakeGitHub, type FakePull, NOW as FAKE_NOW } from './fakeGitHub.ts';
 
 const NOW = Date.UTC(2026, 0, 10, 12, 30);
@@ -51,7 +55,7 @@ const rowsOf = (more: Partial<Rows>): Rows => ({
 
 const period = periodOf(NOW, 0, 'hour');
 const choices = choicesOf(period, true, ['output']);
-const screen = (rows: Rows) => screenOf(rows, period, readView({}, choices), choices, [], 0);
+const screen = (rows: Rows) => screenOf(rows, period, readView({}, choices), choices, [], [], 0);
 
 describe('画面の数字', () => {
   // 直近は 12 本で待ち 90 分、その前は 12 本で 60 分
@@ -100,11 +104,34 @@ describe('設定の view', () => {
   test('省いたものは既定になる。パネルは名前だけでもよい', () => {
     expect(readView({ panels: ['wait', 'report:output'] }, choices)).toEqual({
       pages: ['digest', 'board', 'timeline', 'explore', 'report'],
+      role: null,
       hours: 24,
       limits: LIMITS,
       goals: {},
       panels: [{ id: 'wait' }, { id: 'report:output' }],
     });
+  });
+
+  test('立場を選ぶと、最初のパネルが決まる。自分で書いたパネルがあれば、そちらを使う', () => {
+    const all = { ...choices, plugins: ['ci-falls', 'ai-work'], shown: ['ci-falls'] };
+    const ids = (input: object, from = all) => readView(input, from).panels.map(({ id }) => id);
+    expect(ids({ role: 'solo' })).toContain('report:ci-falls');
+    // 使っていない指標は節ごと出ないので、最初の形にも入れない
+    expect(ids({ role: 'solo' })).not.toContain('report:ai-work');
+    expect(ids({ role: 'solo', panels: ['wait'] })).toEqual(['wait']);
+    // PR の題名が要るものは、公開向けには入れない
+    expect(ids({ role: 'solo' })).toContain('falls');
+    expect(ids({ role: 'solo' }, { ...all, rows: false })).not.toContain('falls');
+  });
+
+  test('どの立場の形も、付いてくる指標だけで組める', () => {
+    const names = standard({ with: 'all' }).map(({ name }) => name);
+    const all = { ...choices, plugins: names, shown: names };
+    for (const id of Object.keys(ROLES)) {
+      const { role, panels } = readView({ role: id }, all);
+      expect(role as string).toBe(id);
+      expect(panels).toEqual([...ROLES[id as RoleId].panels]);
+    }
   });
 
   test('画面から写した文を貼ると、同じ形になる', () => {
@@ -121,6 +148,7 @@ describe('設定の view', () => {
     [{ pages: [] }, 'pages が空'],
     [{ goals: { speed: 1 } }, '「speed」という設定は無い'],
     [{ limits: { ratio: 0 } }, 'ratio は'],
+    [{ role: 'boss' }, 'role「boss」は無い。あるもの: solo'],
     [{ window: 24 }, '「window」という設定は無い'],
     [[], '{ } で囲む'],
   ])('間違いを文で返す: %j', (input, message) => {
@@ -134,11 +162,56 @@ describe('設定の view', () => {
   });
 });
 
+describe('「めくる」の並べ方', () => {
+  // 直近だけ待ちが長く、行が多く、CI が落ちている
+  const pulls = Array.from({ length: 24 }, (_, i) =>
+    pull(i, i < 12 ? 1 + i : 25 + i, i < 12 ? { wait: 300, lines: 500, firstPass: i > 1 } : { wait: 20, firstPass: true }),
+  );
+  const from = (own: Partial<View> = {}) => {
+    const made = screenOf(
+      rowsOf({ pulls }),
+      period,
+      readView({}, choices),
+      choices,
+      [
+        { tone: 'neutral', text: '自作の気づき。', plugin: 'mine' },
+        { tone: 'neutral', text: '待ちの気づき。', plugin: 'stalls' },
+      ],
+      [
+        { plugin: 'mine', group: '自分の分類' },
+        { plugin: 'stalls', group: '速さ' },
+      ],
+      0,
+    );
+    return themesOf(made, { ...made.view, ...own });
+  };
+
+  test('同じ分類の変化は 1 枚にまとめ、悪くなったものがある分類を先に出す', () => {
+    const { list, bad } = from();
+    expect(list.map(({ group }) => group)).toEqual(['速さ', '量と大きさ', 'CI と品質', '自分の分類']);
+    expect(list[0]?.others.map(({ text }) => text)).toEqual(['待ちの気づき。']);
+    expect(bad).toBe(3);
+  });
+
+  test('立場を選ぶと、その分類が先になる。出るものは変わらない', () => {
+    const { list } = from({ role: 'ci' });
+    expect(list[0]?.group).toBe('CI と品質');
+    expect(list.map(({ group }) => group).toSorted()).toEqual(from().list.map(({ group }) => group).toSorted());
+  });
+
+  test('レポートと違う長さで比べているときは、レポートの気づきを混ぜない', () => {
+    expect(from({ hours: 12 }).list.flatMap(({ others }) => others)).toEqual([]);
+  });
+});
+
 describe('書き出したページ', () => {
   const made: string[] = [];
   afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
   const mine = definePlugin({
     name: 'mine',
+    title: '自作の節',
+    icon: FlagIcon,
+    group: '自分の分類',
     collect: () => null,
     panels: () => [{ type: 'stat', label: '自作', value: 1 }],
     findings: () => [{ tone: 'neutral', text: '自作の気づき。' }],
@@ -227,6 +300,10 @@ describe('書き出したページ', () => {
     });
     expect(report.pages[0]?.screen?.findings.map(({ text }) => text)).toEqual(['自作の気づき。']);
     expect(html).toContain('data-section="mine"');
+    // アイコンは見出しに付く。JSON には関数も SVG も書かない
+    expect(/<h2[^>]*><svg[^>]*>.*?自作の節<\/h2>/.test(html)).toBe(true);
+    expect(html).toContain('data-group="自分の分類"');
+    expect(html).toContain('href="#section-mine"');
   });
 });
 
@@ -235,8 +312,7 @@ test('画面の見た目と、レポートの見た目で、同じクラスの�
     new Set([...css.matchAll(/\.([a-z][\w-]*)(?=[^{}]*\{)/g)].map((found) => found[1] ?? ''));
   const read = (path: string) => readFile(join(import.meta.dirname, '..', path), 'utf8');
   const report = /const PAGE_CSS = `([\s\S]*?)`;/.exec(await read('src/render/html.ts'))?.[1] ?? '';
-  // whole は、レポートを画面の中に写すときの余白を、わざと上書きしている
-  const app = names((await read('src/client/app.css')).replace('#app .whole{', '#app{'));
+  const app = names(await read('src/client/app.css'));
   expect(names(report).has('legend')).toBe(true);
   expect([...names(report)].filter((name) => app.has(name))).toEqual([]);
 });

@@ -1,3 +1,5 @@
+import { UsersIcon } from '@soroe/icons/preact';
+
 import { median, percent, round1 } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { modelOf, NO_MODEL } from '../rules.ts';
@@ -13,6 +15,8 @@ const middle = (values: readonly number[]): string =>
 export const people = definePlugin<Data>({
   name: 'people',
   title: '人と AI',
+  icon: UsersIcon,
+  group: '人と AI',
   async collect({ repo }) {
     const merged = mergedOf(await repo.pulls());
     return {

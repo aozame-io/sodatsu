@@ -1,3 +1,5 @@
+import { FlagIcon } from '@soroe/icons/preact';
+
 import type { RepoOptions } from '../github/repo.ts';
 import { round1 } from '../math.ts';
 import { inside, type Span } from '../period.ts';
@@ -107,6 +109,8 @@ function rulesOf({ reviewHours, cycleHours, lines: most, reviewed }: Goals['want
 export const goals = definePlugin<Goals | null>({
   name: 'goals',
   title: '決めた目標',
+  icon: FlagIcon,
+  group: '速さ',
   lead: '設定の goals に書いた目標を、どれだけ守れたか。PR ごとに数え、人ごとには数えない。',
   collect: read,
   panels(data, { period }) {

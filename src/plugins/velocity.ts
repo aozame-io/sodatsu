@@ -1,3 +1,5 @@
+import { ChartLineIcon } from '@soroe/icons/preact';
+
 import { changes } from '../findings.ts';
 import type { Pull } from '../github/pulls.ts';
 import type { RepoOptions } from '../github/repo.ts';
@@ -97,6 +99,8 @@ function pace(rows: readonly Work[], period: Period): Point[] {
 export const velocity = definePlugin<Data>({
   name: 'velocity',
   title: '開発の速さと、力の配り方',
+  icon: ChartLineIcon,
+  group: '速さ',
   lead: '速さは量の数字で、価値ではない。前の自分たちとだけ比べる。',
   async collect({ repo }) {
     const { investments, points: pattern } = repo.options;

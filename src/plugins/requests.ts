@@ -1,3 +1,5 @@
+import { LightbulbIcon } from '@soroe/icons/preact';
+
 import { median, numbers, percent, round1, sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { BUCKET_MS, floor, minutes, short } from '../time.ts';
@@ -24,6 +26,8 @@ const toFirst = (row: Row): number | null =>
 export const requests = definePlugin<Data>({
   name: 'requests',
   title: '頼みごと',
+  icon: LightbulbIcon,
+  group: 'Issue と反応',
   lead: '頼みごとは、PR の本文から辿れる Issue など。その始まりから数える。',
   async collect({ repo }) {
     const own = repo.options.requests;

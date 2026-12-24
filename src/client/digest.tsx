@@ -1,8 +1,10 @@
-/** めくる: 変わったことを 1 枚に 1 つ。上から読まなくても、大きい順に分かる。 */
-import { Carousel, Link, Stack } from '@soroe/ui/preact';
+/** めくる: 変わったことを、分類ごとに 1 枚ずつ。上から読まなくても、大きい順に分かる。 */
+import { Badge, Card, Carousel, List, Link, Muted, Stack, Stat } from '@soroe/ui/preact';
 
-import { type Compared, compareAll, show, spanName, spans, titleOf } from '../view/metrics.ts';
+import { type Compared, show, spanName, spans, titleOf } from '../view/metrics.ts';
+import { type Theme, themesOf } from '../view/themes.ts';
 import { HalfBars, PullList, ToneBadge, useApp } from './parts.tsx';
+import { hasSection, hrefOf, titleOfSection } from './whole.tsx';
 
 function headline({ metric, last, prev }: Compared, branch: string): string {
   const title = titleOf(metric, branch);
@@ -10,103 +12,128 @@ function headline({ metric, last, prev }: Compared, branch: string): string {
   const up = last.value > prev.value;
   if (metric.kind === 'percent')
     return `${title}が、${show(Math.abs(last.value - prev.value))}ポイント${up ? '増えた' : '減った'}`;
+  // 片方が 0 だと、何倍とも言えない
+  if (last.value === 0 || prev.value === 0) return `${title}が${up ? '増えた' : '減った'}`;
   const times = up ? last.value / prev.value : prev.value / last.value;
   return up ? `${title}が、${show(times)}倍になった` : `${title}が、${show(times)}分の1になった`;
 }
 
-function Change({ item }: { item: Compared }) {
-  const { screen, view } = useApp();
-  const { metric, last, prev, finding } = item;
-  const pulls =
-    screen.rows === null ? [] : metric.pulls(screen.rows, spans(screen.now, view.hours).last);
+const amounts = ({ metric, last, prev }: Compared): string =>
+  `${prev.value === null ? '—' : show(prev.value)} → ${last.value === null ? '—' : show(last.value)}${metric.unit}`;
+
+function Lines({ label, items }: { label: string; items: readonly Compared[] }) {
+  const { branch } = useApp().screen;
   return (
-    <article class="slide">
-      <Stack gap="m">
-        <div>{finding === null ? null : <ToneBadge tone={finding.tone} />}</div>
-        <h2>{headline(item, screen.branch)}</h2>
-      </Stack>
-      <div class="versus">
-        <s>
-          {show(prev.value ?? 0)}
-          {metric.unit} →
-        </s>
-        <b>
-          {show(last.value ?? 0)}
-          {metric.unit}
-        </b>
-      </div>
-      <HalfBars metric={metric} />
-      {pulls.length === 0 ? null : (
-        <div>
-          <strong>{metric.pullsTitle}</strong>
-          <PullList items={pulls} />
+    <List label={label} items={items.map((item) => ({ id: item.metric.id, item }))}>
+      {({ item }) => (
+        <div class="item">
+          <span>{titleOf(item.metric, branch)}</span>
+          <Stack row gap="m">
+            <span class="digits">{amounts(item)}</span>
+            {item.finding === null ? null : <ToneBadge tone={item.finding.tone} />}
+          </Stack>
         </div>
       )}
-      <p class="muted">
-        {metric.how}。直近 {show(last.count)}
-        {metric.counter}、その前 {show(prev.count)}
-        {metric.counter}
-      </p>
-    </article>
+    </List>
+  );
+}
+
+/** くわしい数字のある節へのリンク */
+function More({ plugins }: { plugins: readonly (string | undefined)[] }) {
+  const { view } = useApp();
+  const found = [...new Set(plugins)].filter((name) => name !== undefined && hasSection(name)) as string[];
+  if (found.length === 0 || !view.pages.includes('report')) return null;
+  return (
+    <Stack row gap="l">
+      <Muted>くわしい数字</Muted>
+      {found.map((name) => (
+        <Link key={name} href={hrefOf(name)}>
+          {titleOfSection(name)}
+        </Link>
+      ))}
+    </Stack>
+  );
+}
+
+function Slide({ theme }: { theme: Theme }) {
+  const { screen, view } = useApp();
+  const { group, moved, others } = theme;
+  const [main, ...rest] = moved;
+  const plugins = [...moved.map(({ metric }) => metric.plugin), ...others.map(({ plugin }) => plugin)];
+  const pulls =
+    main === undefined || screen.rows === null
+      ? []
+      : main.metric.pulls(screen.rows, spans(screen.now, view.hours).last);
+  const tone = main?.finding?.tone;
+  return (
+    <Card title={main === undefined ? `${group}で変わったこと` : headline(main, screen.branch)} level={2} actions={<Badge>{group}</Badge>}>
+      <Stack gap="xl">
+        {main === undefined ? null : (
+          <>
+            <Stat
+              label={titleOf(main.metric, screen.branch)}
+              value={`${show(main.last.value ?? 0)}${main.metric.unit}`}
+              change={`その前は ${show(main.prev.value ?? 0)}${main.metric.unit}`}
+              trend={(main.last.value ?? 0) > (main.prev.value ?? 0) ? 'up' : 'down'}
+              tone={tone === 'bad' ? 'danger' : tone === 'good' ? 'success' : 'neutral'}
+              hint={`${main.metric.how}。直近 ${show(main.last.count)}${main.metric.counter}、その前 ${show(main.prev.count)}${main.metric.counter}`}
+            />
+            <HalfBars metric={main.metric} />
+          </>
+        )}
+        {rest.length === 0 ? null : <Lines label={`${group}の、ほかに動いた数字`} items={rest} />}
+        {others.length === 0 ? null : (
+          <List label="ほかの気づき" items={others.map((finding, i) => ({ id: String(i), finding }))}>
+            {({ finding }) => (
+              <span>
+                <ToneBadge tone={finding.tone} /> {finding.text}
+              </span>
+            )}
+          </List>
+        )}
+        {main === undefined || pulls.length === 0 ? null : (
+          <div>
+            <strong>{main.metric.pullsTitle}</strong>
+            <PullList items={pulls} />
+          </div>
+        )}
+        <More plugins={plugins} />
+      </Stack>
+    </Card>
   );
 }
 
 export function Digest() {
   const { screen, view } = useApp();
-  const all = compareAll(screen, view.hours, view.limits);
+  const { list, still, bad, good } = themesOf(screen, view);
   const span = spanName(view.hours);
-  // 画面に無い「変わった所」は、レポートと同じ長さで比べているときだけ出せる
-  const others = view.hours === screen.choices.hours ? screen.findings : [];
-  const moved = all.filter(({ finding }) => finding !== null && finding.tone !== 'thin');
-  const still = all.filter((item) => !moved.includes(item));
-  const bad = moved.filter(({ finding }) => finding?.tone === 'bad').length;
-  const good = moved.filter(({ finding }) => finding?.tone === 'good').length;
   const title =
-    moved.length === 0
+    bad + good === 0 && list.length === 0
       ? `直近${span}、大きく変わった数字は無い`
       : `直近${span}で、悪くなった数字が${bad}つ、良くなった数字が${good}つ`;
-  const line = ({ metric, last, prev, finding }: Compared) => (
-    <li key={metric.id}>
-      {finding === null ? <span class="muted">同じくらい</span> : <ToneBadge tone={finding.tone} />}
-      <span>{titleOf(metric, screen.branch)}</span>
-      <span class="digits">
-        {prev.value === null ? '—' : show(prev.value)} → {last.value === null ? '—' : show(last.value)}
-        {metric.unit}
-      </span>
-    </li>
-  );
   const slides = [
-    <article class="slide" key="top">
-      <h2>{title}</h2>
-      <ul class="jump">{moved.map(line)}</ul>
-      {still.length === 0 ? null : (
-        <div>
-          <strong>そのほか</strong>
-          <ul class="jump">{still.map(line)}</ul>
-        </div>
-      )}
-      {screen.notes === 0 || !view.pages.includes('report') ? null : (
-        <p>
+    <Card key="top" title={title} level={2}>
+      <Stack gap="xl">
+        {list.map(({ group, moved, others }) => (
+          <div key={group}>
+            <strong>{group}</strong>
+            {moved.length === 0 ? null : <Lines label={group} items={moved} />}
+            {others.length === 0 ? null : <Muted>ほかに気づきが {others.length} つ</Muted>}
+          </div>
+        ))}
+        {still.length === 0 ? null : (
+          <div>
+            <strong>大きくは変わらなかった</strong>
+            <Lines label="大きくは変わらなかった数字" items={still} />
+          </div>
+        )}
+        {screen.notes === 0 || !view.pages.includes('report') ? null : (
           <Link href="#report">読むときの注意が {screen.notes} つある</Link>
-        </p>
-      )}
-      {moved.length === 0 ? null : <p class="muted">横にめくると、変化の大きい順に 1 つずつ見られる。</p>}
-    </article>,
-    ...moved.map((item) => <Change key={item.metric.id} item={item} />),
-    ...(others.length === 0
-      ? []
-      : [
-          <article class="slide" key="others">
-            <h2>ほかに変わったこと</h2>
-            <ul class="changes">
-              {others.map(({ tone, text }) => (
-                <li key={text}>
-                  <ToneBadge tone={tone} /> {text}
-                </li>
-              ))}
-            </ul>
-          </article>,
-        ]),
+        )}
+        {list.length === 0 ? null : <Muted>横にめくると、分類ごとに 1 枚ずつ見られる。</Muted>}
+      </Stack>
+    </Card>,
+    ...list.map((theme) => <Slide key={theme.group} theme={theme} />),
   ];
-  return <Carousel key={view.hours} label="変わったこと" slides={slides} />;
+  return <Carousel key={`${view.hours} ${view.role}`} label="変わったこと" slides={slides} />;
 }
