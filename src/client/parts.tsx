@@ -1,11 +1,10 @@
-/** 4 つの見せ方が一緒に使う部品。 */
+/** 見せ方が一緒に使う部品。 */
 import { Badge, Button, Drawer, Link, Stack } from '@soroe/ui/preact';
 import { createContext } from 'preact';
 import { useContext, useState } from 'preact/hooks';
 
-import type { Finding } from '../../src/plugin.ts';
+import type { Finding } from '../plugin.ts';
 import {
-  barsOf,
   clock,
   date,
   dayOf,
@@ -13,18 +12,27 @@ import {
   long,
   type Metric,
   show,
-} from './metrics.ts';
-import type { PullRow, Rows } from './rows.ts';
-import type { View } from './view.ts';
+  spanName,
+  titleOf,
+} from '../view/metrics.ts';
+import type { PullRow, Rows } from '../view/rows.ts';
+import type { Screen } from '../view/screen.ts';
+import type { View } from '../view/view.ts';
 
 export type App = {
-  rows: Rows;
+  screen: Screen;
   view: View;
   setView: (view: View) => void;
   openPull: (pull: PullRow) => void;
 };
 export const AppContext = createContext<App>(null as unknown as App);
 export const useApp = (): App => useContext(AppContext);
+/** PR を 1 本ずつ見せる画面で使う。公開向けのレポートでは、その画面を選べない */
+export function useRows(): Rows {
+  const { rows } = useApp().screen;
+  if (rows === null) throw new Error('公開向けのレポートには、PR が 1 本ずつは入っていない');
+  return rows;
+}
 
 const TONES = {
   bad: { tone: 'danger', text: '悪くなった' },
@@ -36,31 +44,35 @@ export const ToneBadge = ({ tone }: { tone: Finding['tone'] }) => (
   <Badge tone={TONES[tone].tone}>{TONES[tone].text}</Badge>
 );
 
-/** 直近の 8 本と、その前の 8 本。押すと、その棒の数字が下に出る */
+/** 直近と、その前。押すと、その棒の数字が下に出る */
 export function HalfBars({ metric }: { metric: Metric }) {
-  const { rows, view } = useApp();
+  const { screen, view } = useApp();
+  const { tz, now } = screen;
   const [picked, setPicked] = useState<number | null>(null);
-  const bars = barsOf(rows, metric, view.hours);
+  const bars = screen.numbers[view.hours]?.[metric.id].bars ?? [];
   const goal = view.goals[metric.id];
   const max = Math.max(1, goal ?? 0, ...bars.map(({ value }) => value ?? 0)) * 1.08;
-  const time = (at: number): string => {
-    const day = dayOf(at, rows.tz) === dayOf(rows.now, rows.tz) ? '' : `${date(at, rows.tz)} `;
-    return `${day}${clock(at, rows.tz)}`;
-  };
+  const time = (at: number, from: number): string =>
+    `${dayOf(at, tz) === dayOf(from, tz) ? '' : `${date(at, tz)} `}${clock(at, tz)}`;
   const words = (i: number): string => {
     const bar = bars[i];
     if (bar === undefined) return '';
     const value = bar.value === null ? '数字が無い' : `${show(bar.value)}${metric.unit}`;
-    return `${time(bar.from)}〜${clock(bar.to, rows.tz)}: ${value}（${bar.count}${metric.counter}）`;
+    return `${time(bar.from, now)}〜${time(bar.to, bar.from)}: ${value}（${bar.count}${metric.counter}）`;
   };
   return (
     <div class="bars">
-      <div class="plot" role="group" aria-label={`${metric.title}の動き`}>
+      <div
+        class="plot"
+        role="group"
+        aria-label={`${titleOf(metric, screen.branch)}の動き`}
+        style={{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))` }}
+      >
         {bars.map((bar, i) => (
           <button
             key={bar.from}
             type="button"
-            class={bar.recent ? 'recent' : ''}
+            class={i >= bars.length / 2 ? 'recent' : ''}
             aria-pressed={picked === i}
             aria-label={words(i)}
             onClick={() => setPicked(picked === i ? null : i)}
@@ -81,8 +93,8 @@ export function HalfBars({ metric }: { metric: Metric }) {
         )}
       </div>
       <div class="halves">
-        <span>その前の{view.hours}時間</span>
-        <span>直近{view.hours}時間</span>
+        <span>その前の{spanName(view.hours)}</span>
+        <span>直近{spanName(view.hours)}</span>
       </div>
       <p class="readout">
         {picked === null ? <span class="muted">棒を押すと数字が出る</span> : words(picked)}
@@ -121,7 +133,7 @@ export const showPull = (): void =>
 
 /** PR 1 本の一生 */
 export function PullDrawer({ pull }: { pull: PullRow | null }) {
-  const { rows } = useApp();
+  const rows = useRows();
   const steps =
     pull === null
       ? []

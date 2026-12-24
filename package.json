@@ -15,7 +15,7 @@
   "files": ["dist"],
   "engines": { "node": ">=22.18" },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && bun build src/client/app.tsx --target browser --minify --outdir dist/client && cp src/client/app.css dist/client/app.css",
     "check": "tsc && bun test",
     "test:package": "bun tests/package.ts",
     "prepack": "bun run build"

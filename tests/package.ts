@@ -52,6 +52,8 @@ export default defineConfig({
   const html = await readFile(join(project, 'report/index.html'), 'utf8');
   if (!html.includes('自作の本数') || !html.includes('soroe-stat'))
     throw new Error('自作のパネルか、Soroe UI の部品が出ていない');
+  if (!/<script type="module">.{10000}/s.test(html) || !html.includes('.slide{'))
+    throw new Error('触れる見せ方の、プログラムかスタイルが入っていない');
   await $`npx --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
   const manifest = await Bun.file(join(project, 'data/acme--web/manifest.json')).json();
   const jobs = await readFile(join(project, 'data/acme--web/jobs.jsonl'), 'utf8');

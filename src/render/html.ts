@@ -12,6 +12,7 @@ import type { Period } from '../period.ts';
 import type { Cell, Finding, Panel } from '../plugin.ts';
 import { stamp } from '../time.ts';
 import { bars, escape, line, rows } from './charts.ts';
+import { client } from './client.ts';
 
 // Soroe と同じ Geist と Noto Sans JP。ネットが無いときは端末の書体になる
 const FONTS =
@@ -19,7 +20,8 @@ const FONTS =
 const PAGE_CSS = `
 :root{--soroe-font:"Geist","Noto Sans JP",system-ui,sans-serif}
 body{margin:0;font:var(--soroe-text-m)/1.6 var(--soroe-font);color:var(--soroe-text);background:var(--soroe-bg)}
-main{max-width:1000px;margin:0 auto;padding:var(--soroe-space-xl) var(--soroe-space-l) var(--soroe-space-3xl)}
+.js #report{display:none}
+.whole{max-width:1000px;margin:0 auto;padding:var(--soroe-space-xl) var(--soroe-space-l) var(--soroe-space-3xl)}
 .chart svg{width:100%;height:auto;display:block}.chart text{font-family:var(--soroe-font);font-size:11px;fill:var(--soroe-text-muted)}
 .grid{stroke:var(--soroe-border)}.bar,.dot{fill:var(--soroe-accent)}.dot{stroke:var(--soroe-surface);stroke-width:2;opacity:0}g:hover>.dot{opacity:1}
 .hit{fill:transparent}g:hover>.hit{fill:var(--soroe-surface-hover)}.line{fill:none;stroke:var(--soroe-accent);stroke-width:2;stroke-linejoin:round}
@@ -30,6 +32,11 @@ main{max-width:1000px;margin:0 auto;padding:var(--soroe-space-xl) var(--soroe-sp
 #tip{position:fixed;pointer-events:none;background:var(--soroe-text);color:var(--soroe-bg);font-size:var(--soroe-text-s);padding:var(--soroe-space-2xs) var(--soroe-space-s);border-radius:var(--soroe-radius-s);display:none;z-index:9}
 @media print{.soroe-card,.soroe-stat{break-inside:avoid}}`;
 const TIP_JS = `const tip=document.getElementById('tip');document.addEventListener('pointermove',(e)=>{const g=e.target.closest&&e.target.closest('[data-tip]');if(!g){tip.style.display='none';return}tip.textContent=g.dataset.tip;tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY-32)+'px'});`;
+
+/** 触れる見せ方が動くまで、全部の指標を隠す。JavaScript が動かないか、途中で落ちたときは、隠さずに見せる */
+const BOOT_JS = `document.documentElement.classList.add('js');addEventListener('error',()=>{if(!document.getElementById('app')?.hasChildNodes())document.documentElement.classList.remove('js')})`;
+/** script の中に置いても、途中で閉じないようにする */
+const json = (value: unknown): string => JSON.stringify(value).replaceAll('<', String.raw`\u003c`);
 
 export const HOW = 'https://github.com/aozame-io/sodatsu#readme';
 const cell = (value: Cell, unit = ''): string => {
@@ -126,13 +133,18 @@ function panelsOf(panels: readonly Panel[], period: Period): ComponentChild[] {
 
 const sectionOf = (section: Section, period: Period): ComponentChild =>
   h(
-    Stack,
-    { gap: 'm' },
-    h(Heading, { level: 2 }, section.title),
-    section.lead === '' ? null : h(Muted, null, section.lead),
-    section.failed
-      ? h(Notice, { tone: 'warning', title: '取れなかった', children: '集めている途中で落ちた。訳は、作ったときのログにある。' })
-      : panelsOf(section.panels, period),
+    'section',
+    // 画面の「組む」が、この節を写して使う
+    { 'data-section': section.plugin, 'data-title': section.title },
+    h(
+      Stack,
+      { gap: 'm' },
+      h(Heading, { level: 2 }, section.title),
+      section.lead === '' ? null : h(Muted, null, section.lead),
+      section.failed
+        ? h(Notice, { tone: 'warning', title: '取れなかった', children: '集めている途中で落ちた。訳は、作ったときのログにある。' })
+        : panelsOf(section.panels, period),
+    ),
   );
 
 /** まとめのページでは、リポジトリごとに分ける。変わった数字の無いリポジトリは、rest にまとめる */
@@ -213,7 +225,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
     h('div', { id: 'tip' }),
     h(
       'main',
-      null,
+      { class: 'whole' },
       h(
         Stack,
         { gap: 'xl' },
@@ -237,12 +249,18 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
       ),
     ),
   );
+  const { screen } = page;
+  const { script, style } = screen === null ? { script: '', style: '' } : await client();
   const css = await readFile(fileURLToPath(import.meta.resolve('@soroe/ui/styles.css')), 'utf8');
   return `<!DOCTYPE html>
-<html lang="ja" data-soroe-theme="system"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ja" data-soroe-theme="system"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${escape(title)}</title>
 <link rel="stylesheet" href="${FONTS}">
-<style>${css}</style><style>${PAGE_CSS}</style></head>
-<body>${renderToString(body)}<script>${TIP_JS}</script></body></html>
+<style>${css}</style><style>${PAGE_CSS}${style}</style>${screen === null ? '' : `<script>${BOOT_JS}</script>`}</head>
+<body>${screen === null ? '' : '<div id="app"></div>'}<div id="report">${renderToString(body)}</div><script>${TIP_JS}</script>${
+    screen === null
+      ? ''
+      : `<script type="application/json" id="screen">${json({ ...screen, home: links.home })}</script><script type="module">${script}</script>`
+  }</body></html>
 `;
 }
