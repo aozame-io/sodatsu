@@ -1,10 +1,10 @@
 /** 標準のプラグインが一緒に使うもの。 */
 import { ENOUGH } from '../findings.ts';
 import type { Pull } from '../github/pulls.ts';
-import type { Checks } from '../github/repo.ts';
-import { numbers, percent } from '../math.ts';
+import type { Checks, Repo } from '../github/repo.ts';
+import { median, numbers, percent } from '../math.ts';
 import type { Cell, Panel } from '../plugin.ts';
-import { minutes } from '../time.ts';
+import { minutes, stamp } from '../time.ts';
 
 /** 割合や中央値と、それを出すのに数えた数 */
 export type Counted = readonly [value: number | null, count: number];
@@ -36,11 +36,12 @@ export function perRepo<Data>(
   };
 }
 
-export const mergedOf = (pulls: readonly Pull[]): (Pull & { merged: number })[] =>
-  pulls.filter((pr): pr is Pull & { merged: number } => pr.merged !== null);
+export type Merged = Pull & { merged: number };
+export const mergedOf = (pulls: readonly Pull[]): Merged[] =>
+  pulls.filter((pr): pr is Merged => pr.merged !== null);
 export const lines = (pr: Pull): number => pr.netAdditions + pr.netDeletions;
 /** 開いてからマージまでの分 */
-export const wait = (pr: Pull & { merged: number }): number => minutes(pr.created, pr.merged);
+export const wait = (pr: Merged): number => minutes(pr.created, pr.merged);
 
 /** 一発で通った PR か。PR の CI が一度も落ちず、入れた後の既定ブランチも落とさなかった。CI が走っていなければ null */
 export const firstPass = (checks: Checks | undefined): boolean | null =>
@@ -53,3 +54,23 @@ export function share(values: readonly (boolean | null)[]): { value: number | nu
   const known = numbers(values.map((value) => (value === null ? null : Number(value))));
   return { value: percent(known.filter((v) => v === 1).length, known.length), count: known.length };
 }
+
+/** 番号ごとの、一発で通ったか */
+export async function passes(repo: Repo): Promise<Map<number, boolean | null>> {
+  return new Map([...(await repo.checks())].map(([number, checks]) => [number, firstPass(checks)]));
+}
+
+/** 「73.1%（160 / 219）」。1 つも無ければ null */
+export function ratio(values: readonly (boolean | null)[]): string | null {
+  const known = values.filter((value) => value !== null);
+  const hit = known.filter(Boolean).length;
+  return known.length === 0 ? null : `${percent(hit, known.length)}%（${hit} / ${known.length}）`;
+}
+
+/** 整数に丸めた中央値 */
+export function mid(values: readonly number[]): number | null {
+  const value = median(values);
+  return value === null ? null : Math.round(value);
+}
+
+export const dayOf = (at: number, tz: number): string => stamp(at, tz).slice(0, 10).replaceAll('-', '/');

@@ -1,17 +1,19 @@
 import { afterAll, describe, expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { fates, totals } from '../examples/lab/changes.ts';
-import { collisions } from '../examples/lab/collisions.ts';
-import { authors, byLabel, narrowed } from '../examples/lab/groups.ts';
-import { closesOf, forecast, issues } from '../examples/lab/issues.ts';
-import { openPulls, stackOf } from '../examples/lab/open-pulls.ts';
-import { releaseContents } from '../examples/lab/releases.ts';
-import { gaps, pieces, stalls } from '../examples/lab/stalls.ts';
 import type { Api } from '../src/github/client.ts';
-import { build, output, type Page, type Panel, type Plugin, type Pull, type Run } from '../src/index.ts';
+import {
+  authors, build, codeChanges, collisions, issues, labels, narrowed, openPulls, output, type Page, type Panel, type Plugin, type Pull,
+  releaseContents, type Run, stalls, standard,
+} from '../src/index.ts';
+import { fates, totals } from '../src/plugins/codeChanges.ts';
+import { EXTRA, isStandard } from '../src/plugins/index.ts';
+import { closesOf, forecast } from '../src/plugins/issues.ts';
+import { stackOf } from '../src/plugins/openPulls.ts';
+import { gaps, pieces } from '../src/plugins/stalls.ts';
 import { defaultCategories } from '../src/rules.ts';
 import { ago, fakeGitHub, type FakeRepo, NOW } from './fakeGitHub.ts';
 
@@ -20,7 +22,7 @@ afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
 
 /** extra は、にせの GitHub に無い道の答え */
 async function page(repo: FakeRepo, plugin: Plugin, extra: Record<string, unknown> = {}): Promise<Page> {
-  const cache = await mkdtemp(join(tmpdir(), 'sodatsu-lab-'));
+  const cache = await mkdtemp(join(tmpdir(), 'sodatsu-extras-'));
   made.push(cache);
   const { api } = fakeGitHub({ 'acme/web': repo });
   const wrapped: Api = async (path) => {
@@ -54,7 +56,7 @@ const pull = (over: Partial<Pull>): Pull =>
   ({ number: 1, state: 'open', branch: 'b', base: 'main', created: 0, closed: null, merged: null, ...over }) as Pull;
 
 test('PR が 1 本も無ければ、何も出さない', async () => {
-  for (const plugin of [collisions, stalls, openPulls, releaseContents, issues, byLabel({ 種類: { bug: '直し' } }), authors])
+  for (const plugin of [collisions, stalls, openPulls, releaseContents, issues, labels({ 種類: { bug: '直し' } }), authors])
     expect((await page({}, plugin, { releases: [] })).sections).toEqual([]);
 });
 
@@ -252,7 +254,7 @@ describe('ラベルと、出した人', () => {
   ];
 
   test('使っていない分類は出さず、付いていない PR の数を並べる', async () => {
-    const got = await page({ pulls }, byLabel({ 種類: { bug: '直し', fix: '直し' }, 重さ: { big: '大' } }));
+    const got = await page({ pulls }, labels({ 種類: { bug: '直し', fix: '直し' }, 重さ: { big: '大' } }));
     expect(panelsOf(got).length).toBe(1);
     expect(rows(got, '種類').map((row) => row.slice(0, 2))).toEqual([['直し', 1], ['どれも付いていない', 1]]);
   });
@@ -268,11 +270,79 @@ describe('ラベルと、出した人', () => {
     const got = await page({ pulls }, authors, {
       'pulls/1/reviews': [review('kou', 8.9), review('bot', 8.8, 'Bot'), review('otsu', 7)],
     });
-    expect(stat(got, 'ほかの人がレビューしていない PR')).toBe(50);
     expect(rows(got, '出した人')).toEqual([['kou', 1, 0, 0, 2, 4], ['otsu', 0, 1, 0, null, 4]]);
   });
 
   test('1 人だけのリポジトリでは出さない', async () => {
     expect((await page({ pulls: pulls.slice(0, 1) }, authors)).sections).toEqual([]);
   });
+});
+
+describe('付いてくるプラグインの選び方', () => {
+  const names = (options?: Parameters<typeof standard>[0]) => standard(options).map(({ name }) => name);
+
+  test('省くと、誤解されやすいものと、人の名前が出るものは出さない', () => {
+    expect(EXTRA).toEqual(['collisions', 'labels', 'authors', 'ai-models']);
+    expect(names().filter((name) => EXTRA.includes(name))).toEqual([]);
+    expect(names()).toContain('stalls');
+  });
+
+  test('with で足し、without で外す。無い名前なら止まる', () => {
+    expect(names({ with: ['ai-models'], without: ['stalls'] })).toEqual(
+      names({ with: 'all' }).filter((name) => !['collisions', 'labels', 'authors', 'stalls'].includes(name)),
+    );
+    expect(names({ labels: { 種類: { bug: '直し' } } })).toContain('labels');
+    expect(() => standard({ with: ['ai-model'] })).toThrow('ai-model');
+    expect(() => standard({ without: ['stall'] })).toThrow('stall');
+  });
+
+  test('公開のレポートには、人の名前が出るものを、publish に書いたときだけ出す', async () => {
+    const pulls = [{ title: 'a', opened: 9, merged: 5, author: 'kou', labels: ['bug'] }, { title: 'b', opened: 8, merged: 4, author: 'otsu' }];
+    const read = async (publish: string[]) => {
+      const cache = await mkdtemp(join(tmpdir(), 'sodatsu-extras-'));
+      made.push(cache);
+      const { api } = fakeGitHub({ 'acme/web': { pulls } });
+      const plugins = [...standard({ with: 'all' }), narrowed(stalls, '直し', () => true)];
+      return build({ repos: ['acme/web'], plugins, publish }, { api, now: NOW, cache });
+    };
+    const closed = await read([]);
+    expect(closed.failures).toEqual([]);
+    expect(closed.dropped).toEqual(['authors']);
+    expect(JSON.stringify(closed.pages)).not.toMatch(/kou|otsu/);
+    expect(JSON.stringify((await read(['authors'])).pages)).toContain('otsu');
+  });
+
+  test('書きかえたものは、付いてきたものとして扱わない', () => {
+    expect(isStandard(stalls)).toBe(true);
+    expect(isStandard({ ...stalls })).toBe(false);
+    expect(isStandard(narrowed({ ...stalls }, 'x', () => true))).toBe(false);
+  });
+});
+
+test('分け方を決めなければ、多いラベルから並べる', async () => {
+  const pulls = [['b'], ['a', 'b'], []].map((own) => ({ title: 'x', opened: 5, merged: 4, labels: own }));
+  const got = await page({ pulls }, labels());
+  expect(rows(got, 'ラベル').map((row) => row.slice(0, 2))).toEqual([['b', 2], ['a', 1], ['どれも付いていない', 1]]);
+});
+
+test('履歴が途中までのクローンでは、書き直された行を数えず、そう書く', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'sodatsu-extras-'));
+  made.push(dir);
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd });
+  const origin = join(dir, 'origin');
+  git(dir, 'init', '-q', origin);
+  for (const n of [1, 2]) git(origin, 'commit', '-q', '--allow-empty', '-m', String(n));
+  git(dir, 'clone', '-q', '--depth', '1', `file://${origin}`, 'shallow');
+  const read = async (clone: string) => {
+    const { api } = fakeGitHub({ 'acme/web': { pulls: [{ title: 'a', opened: 9, merged: 5 }] } });
+    const report = await build(
+      { repos: [{ repo: 'acme/web', clone }], plugins: [codeChanges] },
+      { api, now: NOW, cache: join(dir, 'cache') },
+    );
+    expect(report.failures).toEqual([]);
+    return JSON.stringify(report.pages);
+  };
+  expect(await read(join(dir, 'shallow'))).toContain('fetch-depth: 0');
+  expect(await read(origin)).not.toContain('fetch-depth: 0');
 });

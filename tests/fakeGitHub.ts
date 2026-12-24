@@ -124,7 +124,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
           .toReversed(),
         url,
       );
-    if (['pulls/comments', 'issues/comments', 'issues/events', 'labels', 'milestones', 'deployments'].includes(at))
+    if (['pulls/comments', 'issues/comments', 'issues/events', 'labels', 'milestones', 'tags', 'deployments'].includes(at))
       return [];
     if (at === 'actions/runs') {
       const runs = pulls.flatMap((p) => [

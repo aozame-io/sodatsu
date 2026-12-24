@@ -1,6 +1,8 @@
 /** Issue とマイルストーン。使っていないリポジトリでは何も出さない。 */
-import { definePlugin, median, type Panel, percent, quantile, round1 } from '../../src/index.ts';
-import { DAY, dayOf, mergedOf, passes, ratio } from './shared.ts';
+import { median, percent, quantile, round1 } from '../math.ts';
+import { definePlugin, type Panel } from '../plugin.ts';
+import { DAY } from '../time.ts';
+import { dayOf, mergedOf, passes, perRepo, ratio } from './shared.ts';
 
 export type Milestone = { title: string; due: number | null; total: number; done: number; late: number; closedAt: number[]; since: number };
 type Data = {
@@ -35,8 +37,8 @@ export function forecast({ total, done, closedAt, since }: Milestone, now: numbe
 }
 
 export const issues = definePlugin<Data>({
-  name: 'lab-issues',
-  title: 'Issue とマイルストーン（試作）',
+  name: 'issues',
+  title: 'Issue とマイルストーン',
   lead: 'Issue と PR のつながりは、PR の本文の「Closes #12」などで見る。画面の横の欄だけでつないだものは分からない。',
   async collect({ repo }) {
     const own = new Map((await repo.data.issues()).map((issue) => [issue.number, issue]));
@@ -145,5 +147,19 @@ export const issues = definePlugin<Data>({
         },
       );
     return panels;
+  },
+  overview: (all) => {
+    if (all.every(({ data }) => data.issues === 0)) return [];
+    return [
+      perRepo('全期間', ['Issue', '直す PR が入るまで（日）', '入れた後に開き直された（%）'], all, (data) => {
+        const days = data.flatMap((d) => d.days);
+        const solved = data.reduce((n, d) => n + d.solved, 0);
+        return [
+          data.reduce((n, d) => n + d.issues, 0),
+          [round1(median(days)), days.length],
+          [percent(data.reduce((n, d) => n + d.reopened, 0), solved), solved],
+        ];
+      }),
+    ];
   },
 });

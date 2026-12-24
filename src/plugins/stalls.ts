@@ -5,8 +5,12 @@
  *   夜や休みのように、何も起きていない区切りは停滞に数えない
  * - 停滞は、開いている PR があるのに、動いていた区切りが 2 つ以上続けてマージ無しだった所
  */
-import { definePlugin, percent, type Pull, type Red, round1, type Run, sum } from '../../src/index.ts';
-import { DAY, HOUR, mergedOf, mid, runsOf } from './shared.ts';
+import type { Pull } from '../github/pulls.ts';
+import type { Red, Run } from '../github/repo.ts';
+import { percent, round1, sum } from '../math.ts';
+import { definePlugin } from '../plugin.ts';
+import { DAY, HOUR, short } from '../time.ts';
+import { mergedOf, mid, perRepo } from './shared.ts';
 
 const STATES = ['CI を待っている', 'CI が落ちたまま', '既定ブランチが赤い', 'CI が始まる前', '通った後の待ち'] as const;
 export type StallState = (typeof STATES)[number];
@@ -60,8 +64,8 @@ const lengthIn = (list: readonly Piece[], state: StallState, from = 0, to = Infi
   sum(list.filter((p) => p.state === state).map((p) => Math.max(0, Math.min(p.to, to) - Math.max(p.from, from))));
 
 export const stalls = definePlugin<Data>({
-  name: 'lab-stalls',
-  title: 'マージの停滞（試作）',
+  name: 'stalls',
+  title: 'マージの停滞',
   lead: 'PR が開いてから入るまでの時間を、CI の記録から分かる状態に分ける。レビュー待ちとマージ待ちは、記録だけでは分けられない。',
   async collect({ repo, period }) {
     const [pulls, runs, mainRuns, red] = [
@@ -72,8 +76,10 @@ export const stalls = definePlugin<Data>({
     ];
     const { now } = period;
     const unit = period.bucket === 'hour' ? HOUR : DAY;
+    const byPull = await repo.runsByPull();
+    const runsOf = (pr: Pull): Run[] => byPull.get(pr.number) ?? [];
     const merged = mergedOf(pulls);
-    const cut = new Map(pulls.map((pr) => [pr, pieces(pr, runsOf(pr, runs), red, now)]));
+    const cut = new Map(pulls.map((pr) => [pr, pieces(pr, runsOf(pr), red, now)]));
     const signs = [
       ...pulls.flatMap((pr) => [pr.created, ...(pr.merged === null ? [] : [pr.merged]), ...pr.commits.flatMap(({ at }) => at ?? [])]),
       ...[...runs, ...mainRuns].map(({ start }) => start),
@@ -92,7 +98,7 @@ export const stalls = definePlugin<Data>({
       (await repo.data.pulls()).filter(({ mergeable }) => mergeable === 'dirty').map(({ number }) => number),
     );
     for (const pr of pulls.filter(({ state }) => state === 'open')) {
-      const moved = Math.max(pr.created, ...pr.commits.flatMap(({ at }) => at ?? []), ...runsOf(pr, runs).map(({ end }) => end));
+      const moved = Math.max(pr.created, ...pr.commits.flatMap(({ at }) => at ?? []), ...runsOf(pr).map(({ end }) => end));
       const slots = new Set(signs.filter((at) => at > moved).map((at) => Math.floor(at / unit))).size;
       if (slots < 3) continue;
       const why = conflicted.has(pr.number) ? 'コンフリクト' : (cut.get(pr)?.at(-1)?.state ?? '');
@@ -107,10 +113,8 @@ export const stalls = definePlugin<Data>({
     if (all.length === 0) return [];
     const total = sum(all.map(({ from, to }) => to - from));
     const name = unit === HOUR ? '時間' : '日';
-    const when = (at: number): string => {
-      const iso = new Date(at + period.tz * HOUR).toISOString();
-      return `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
-    };
+    // 分までは書かない。公開のレポートにも出るため
+    const when = (at: number): string => short(at, unit === HOUR ? 'hour' : 'day', period.tz);
     return [
       {
         type: 'table',
@@ -148,6 +152,16 @@ export const stalls = definePlugin<Data>({
               rows: stuck.toSorted((a, b) => b[2] - a[2]),
             },
           ]),
+    ];
+  },
+  overview: (all) => {
+    if (all.every(({ data }) => data.all.length === 0)) return [];
+    return [
+      perRepo('入った PR が開いていた時間のうち（%）', STATES, all, (data) => {
+        const list = data.flatMap((d) => d.all);
+        const total = sum(list.map(({ from, to }) => to - from));
+        return STATES.map((state) => percent(lengthIn(list, state), total));
+      }),
     ];
   },
 });
