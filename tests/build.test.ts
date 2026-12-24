@@ -130,7 +130,9 @@ describe('標準の指標', () => {
       ],
     };
     const cache = await temp();
-    const first = await run({ 'acme/web': repo }, {}, cache);
+    // 落ちた回のジョブを読む分は、ciFalls.test.ts で見る
+    const only = { plugins: standard({ without: ['ci-falls'] }) };
+    const first = await run({ 'acme/web': repo }, only, cache);
     const page = first.report.pages[0];
     expect(stat(page, 'PR の CI にかかる時間')).toBe(9);
     // 空きを待つ 30 秒と、最後の 30 秒
@@ -151,7 +153,7 @@ describe('標準の指標', () => {
 
     const jobs = (calls: string[]) => calls.filter((c) => c.includes('/jobs')).length;
     expect(jobs(first.calls)).toBe(24);
-    expect(jobs((await run({ 'acme/web': repo }, {}, cache)).calls)).toBe(0);
+    expect(jobs((await run({ 'acme/web': repo }, only, cache)).calls)).toBe(0);
   });
 
   test('without で外せる', async () => {

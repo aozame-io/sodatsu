@@ -3,7 +3,6 @@ import { defineConfig } from '../src/index.ts';
 import { aiWork } from './lab/ai-work.ts';
 import { codeChanges } from './lab/changes.ts';
 import { collisions } from './lab/collisions.ts';
-import { firstPassWhy } from './lab/first-pass.ts';
 import { authors, byLabel } from './lab/groups.ts';
 import { issues } from './lab/issues.ts';
 import { openPulls } from './lab/open-pulls.ts';
@@ -34,5 +33,5 @@ export default defineConfig({
     { repo: 'aozame-io/soroe', ci: 'ci.yml', humanMergeLabel: 'release', ...(clone === undefined ? {} : { clone }) },
     'aozame-io/sodatsu',
   ],
-  plugins: [aiWork(labels), firstPassWhy, collisions, stalls, openPulls, codeChanges, releaseContents, issues, byLabel(groups), authors],
+  plugins: [aiWork(labels), collisions, stalls, openPulls, codeChanges, releaseContents, issues, byLabel(groups), authors],
 });

@@ -7,7 +7,8 @@ import { type Json, num, rec, str, time } from '../json.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
 import { minutes } from '../time.ts';
 import { type Api, pages, pool } from './client.ts';
-import { type Job, readJobs } from './jobs.ts';
+import { readCommitFiles } from './commits.ts';
+import { type FirstTry, type Job, readFirstTry, readJobs } from './jobs.ts';
 import { type Pull, readPulls } from './pulls.ts';
 
 export type Run = {
@@ -65,6 +66,12 @@ export type Repo = {
   red(): Promise<Red[]>;
   /** 回ごとのジョブ。1 回につき 1 度 API を呼ぶので、要る回だけを渡す。順番は入力と同じ */
   jobs(runs: readonly Run[]): Promise<Job[][]>;
+  /** PR の番号ごとの CI。古い順。どの PR の回か決まらないものは入らない */
+  runsByPull(): Promise<Map<number, Run[]>>;
+  /** 回ごとの、やり直す前の結果。1 回につき 1〜2 度 API を呼ぶ。順番は入力と同じ */
+  firstTries(runs: readonly Run[]): Promise<FirstTry[]>;
+  /** コミットごとの、変えたファイルの名前。1 つにつき 1 度 API を呼ぶ。順番は入力と同じ */
+  commitFiles(shas: readonly string[]): Promise<string[][]>;
   /** リリースを出した時刻。古い順 */
   releases(): Promise<number[]>;
   issues(): Promise<Issue[]>;
@@ -114,6 +121,21 @@ export function pullOf(run: PullRun, candidates: readonly Pull[]): Pull | undefi
   return open.find(sameBranch) ?? open[0];
 }
 
+export function runsByPullOf<R extends PullRun>(
+  pulls: readonly Pull[],
+  pullRuns: readonly R[],
+): Map<number, R[]> {
+  const having = new Map<string, Pull[]>();
+  for (const pr of pulls)
+    for (const sha of pr.shas) having.set(sha, [...(having.get(sha) ?? []), pr]);
+  const out = new Map<number, R[]>();
+  for (const run of pullRuns) {
+    const pr = pullOf(run, having.get(run.sha) ?? []);
+    if (pr !== undefined) out.set(pr.number, [...(out.get(pr.number) ?? []), run]);
+  }
+  return out;
+}
+
 export function checksOf(
   pulls: readonly Pull[],
   mainRuns: readonly Result[],
@@ -122,12 +144,9 @@ export function checksOf(
   const out = new Map<number, Checks>(
     pulls.map((pr) => [pr.number, { fails: null, brokeMain: null }]),
   );
-  const having = new Map<string, Pull[]>();
-  for (const pr of pulls)
-    for (const sha of pr.shas) having.set(sha, [...(having.get(sha) ?? []), pr]);
-  for (const run of pullRuns.filter(decided)) {
-    const row = out.get(pullOf(run, having.get(run.sha) ?? [])?.number ?? -1);
-    if (row !== undefined) row.fails = (row.fails ?? 0) + (run.conclusion === 'failure' ? 1 : 0);
+  for (const [number, runs] of runsByPullOf(pulls, pullRuns.filter(decided))) {
+    const row = out.get(number);
+    if (row !== undefined) row.fails = runs.filter((run) => run.conclusion === 'failure').length;
   }
   const ran = mainRuns.filter(decided);
   const failed = new Set(ran.filter((run) => run.conclusion === 'failure').map((run) => run.sha));
@@ -195,6 +214,8 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
 
   const cache = join(read.cache, options.repo.replace('/', '__'));
   const jobsOf = new Map<number, Promise<Job[]>>();
+  const firstOf = new Map<number, Promise<FirstTry>>();
+  const filesOf = new Map<string, Promise<string[]>>();
 
   const pulls = once(async () => {
     const got = await readPulls(api, base, {
@@ -213,6 +234,26 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
   const issueRows = once(() => pages(api, `${base}/issues?state=all${query}`, 100));
   const isPull = (row: Json): boolean => row['pull_request'] !== undefined;
 
+  const jobs = (run: Run): Promise<Job[]> => {
+    const got = jobsOf.get(run.id) ?? readJobs(api, base, cache, run);
+    jobsOf.set(run.id, got);
+    return got;
+  };
+  const firstTry = (run: Run): Promise<FirstTry> => {
+    const got =
+      firstOf.get(run.id) ??
+      (run.attempt > 1
+        ? readFirstTry(api, base, cache, run.id)
+        : jobs(run).then((own) => ({ conclusion: run.conclusion, end: run.end, jobs: own })));
+    firstOf.set(run.id, got);
+    return got;
+  };
+  const commitFiles = (sha: string): Promise<string[]> => {
+    const got = filesOf.get(sha) ?? readCommitFiles(api, base, cache, sha);
+    filesOf.set(sha, got);
+    return got;
+  };
+
   return {
     name: options.repo,
     branch,
@@ -228,12 +269,10 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
     pullRuns,
     checks: once(async () => checksOf(await pulls(), await mainRuns(), await pullRuns())),
     red: once(async () => redSpans(await mainRuns())),
-    jobs: (list) =>
-      pool(list, 8, (run) => {
-        const got = jobsOf.get(run.id) ?? readJobs(api, base, cache, run);
-        jobsOf.set(run.id, got);
-        return got;
-      }),
+    jobs: (list) => pool(list, 8, jobs),
+    runsByPull: once(async () => runsByPullOf(await pulls(), await pullRuns())),
+    firstTries: (list) => pool(list, 8, firstTry),
+    commitFiles: (shas) => pool(shas, 8, commitFiles),
     releases: once(async () => {
       const rows = await pages(api, `${base}/releases`, 10);
       return rows

@@ -5,7 +5,6 @@ import { join } from 'node:path';
 
 import { fates, totals } from '../examples/lab/changes.ts';
 import { collisions } from '../examples/lab/collisions.ts';
-import { firstPassWhy } from '../examples/lab/first-pass.ts';
 import { authors, byLabel, narrowed } from '../examples/lab/groups.ts';
 import { closesOf, forecast, issues } from '../examples/lab/issues.ts';
 import { openPulls, stackOf } from '../examples/lab/open-pulls.ts';
@@ -55,35 +54,8 @@ const pull = (over: Partial<Pull>): Pull =>
   ({ number: 1, state: 'open', branch: 'b', base: 'main', created: 0, closed: null, merged: null, ...over }) as Pull;
 
 test('PR が 1 本も無ければ、何も出さない', async () => {
-  for (const plugin of [firstPassWhy, collisions, stalls, openPulls, releaseContents, issues, byLabel({ 種類: { bug: '直し' } }), authors])
+  for (const plugin of [collisions, stalls, openPulls, releaseContents, issues, byLabel({ 種類: { bug: '直し' } }), authors])
     expect((await page({}, plugin, { releases: [] })).sections).toEqual([]);
-});
-
-describe('一発で通らなかった訳', () => {
-  test('やり直して通った PR を、一発から外す', async () => {
-    const repo: FakeRepo = {
-      pulls: [
-        { title: '✨ 一発', opened: 9, merged: 8 },
-        { title: '✨ やり直し', opened: 5, merged: 4, rerun: true },
-      ],
-    };
-    const jobs = { jobs: [{ steps: [{ name: '用意', conclusion: 'success' }, { name: '試験', conclusion: 'failure' }] }] };
-    const got = await page(repo, firstPassWhy, {
-      'actions/runs/2/attempts/1': { conclusion: 'failure' },
-      'actions/runs/2/attempts/1/jobs': jobs,
-    });
-    expect(stat(got, 'やり直しを数えた一発の割合')).toBe(50);
-    expect(rows(got, 'どの手順')[0]?.slice(0, 2)).toEqual(['試験', 1]);
-  });
-
-  test('1 回目が取り消しなら、落ちたとは数えない', async () => {
-    const repo: FakeRepo = { pulls: [{ title: '✨ 足す', opened: 5, merged: 4, rerun: true }] };
-    const got = await page(repo, firstPassWhy, {
-      'actions/runs/1/attempts/1': { conclusion: 'cancelled' },
-      'actions/runs/1/attempts/1/jobs': { jobs: [] },
-    });
-    expect(got.sections).toEqual([]);
-  });
 });
 
 test('同時に開いている PR は、開いた瞬間の数で分ける', async () => {

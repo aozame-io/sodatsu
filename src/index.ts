@@ -1,7 +1,7 @@
 export { build, type BuildOptions, type Config, defineConfig, type Page, type Report, type Section } from './build.ts';
 export { change, type Change, changes } from './findings.ts';
 export type { Pull, PullCommit } from './github/pulls.ts';
-export type { Job } from './github/jobs.ts';
+export type { FirstTry, Job } from './github/jobs.ts';
 export type { Checks, Issue, Red, Repo, RepoOptions, Run, Size } from './github/repo.ts';
 export { median, percent, quantile, round1, sum } from './math.ts';
 export { inside, type Period, perBucket, type Point, type Span } from './period.ts';
@@ -16,6 +16,7 @@ export {
 } from './plugin.ts';
 export {
   agentPulls,
+  ciFalls,
   ciTime,
   delivery,
   outcome,
