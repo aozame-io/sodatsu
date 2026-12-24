@@ -7,6 +7,7 @@ import { ciFalls } from './ciFalls.ts';
 import { ciTime } from './ciTime.ts';
 import { codeChanges } from './codeChanges.ts';
 import { collisions } from './collisions.ts';
+import { cycleTime } from './cycleTime.ts';
 import { delivery } from './delivery.ts';
 import { issues } from './issues.ts';
 import { type LabelGroups, labels } from './labels.ts';
@@ -17,6 +18,7 @@ import { output } from './output.ts';
 import { people } from './people.ts';
 import { releaseContents } from './releaseContents.ts';
 import { requests } from './requests.ts';
+import { review } from './review.ts';
 import { rework } from './rework.ts';
 import { ship } from './shipped.ts';
 import { size } from './size.ts';
@@ -36,6 +38,8 @@ export type StandardOptions = {
 /** 出す順に並べる。extra のものは、最初は出さない。誤解されやすいもの、人の名前が出るもの、使う人を選ぶもの */
 const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?: true }[] => [
   { plugin: output },
+  { plugin: cycleTime },
+  { plugin: review },
   { plugin: delivery },
   { plugin: releaseContents },
   { plugin: rework },
@@ -89,6 +93,7 @@ export {
   ciTime,
   codeChanges,
   collisions,
+  cycleTime,
   delivery,
   issues,
   labels,
@@ -99,6 +104,7 @@ export {
   people,
   releaseContents,
   requests,
+  review,
   rework,
   size,
   stalls,
