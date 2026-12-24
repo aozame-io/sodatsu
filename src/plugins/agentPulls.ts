@@ -56,6 +56,7 @@ export const agentPulls = definePlugin<Row[]>({
     }));
   },
   panels(rows, { repo }) {
+    if (rows.length === 0) return [];
     const done = merged(rows);
     const work = done.filter((row) => row.work);
     const pass = passed(rows);

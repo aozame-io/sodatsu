@@ -31,6 +31,8 @@ export type CommitData = {
   message: string;
 };
 
+/** 既定ブランチのコミット。parents の 1 つ目を辿ると、既定ブランチに入った順になる */
+export type MainCommitData = CommitData & { parents: string[] };
 export type FileData = {
   name: string;
   /** added・modified・removed・renamed など */
