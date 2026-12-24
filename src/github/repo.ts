@@ -26,7 +26,10 @@ export type Run = {
   /** そのブランチがあるリポジトリ。消えたフォークなら null */
   headRepo: string | null;
   start: number;
+  /** 分からなければ、始まりと同じ */
   end: number;
+  /** end が分かっている。かかった時間は、これが true の回だけで測る */
+  timed: boolean;
   conclusion: string;
 };
 /** 既定ブランチが赤かった区間。落ちた回の終わりから、次に通った回の終わりまで。続いていれば null */
@@ -260,6 +263,7 @@ export const toRun = (run: RunData): Run => ({
   headRepo: run.headRepo,
   start: run.createdAt,
   end: run.endedAt ?? run.startedAt,
+  timed: run.endedAt !== null,
   conclusion: outcomeOf(run.conclusion),
 });
 

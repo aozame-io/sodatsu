@@ -47,9 +47,9 @@ async function deploysOf({ options, data, releases }: Repo): Promise<Pick<Data, 
             ? [{ at: finishedAt, ok: result === 'success' }]
             : [],
         )
-      : (await data.runs(from.workflow)).flatMap(({ conclusion, endedAt }) =>
-          endedAt !== null && ['success', 'failure', 'timed_out', 'startup_failure'].includes(conclusion ?? '')
-            ? [{ at: endedAt, ok: conclusion === 'success' }]
+      : (await data.runs(from.workflow)).flatMap(({ conclusion, startedAt, endedAt }) =>
+          ['success', 'failure', 'timed_out', 'startup_failure'].includes(conclusion ?? '')
+            ? [{ at: endedAt ?? startedAt, ok: conclusion === 'success' }]
             : [],
         );
   const times = tries.filter(({ ok }) => ok).map(({ at }) => at);

@@ -104,6 +104,7 @@ export type RunData = {
   createdAt: number;
   /** 最後の回が始まった時刻 */
   startedAt: number;
+  /** 終わっていないか、終わった時刻が分からなければ null */
   endedAt: number | null;
 };
 /** やり直す前の回 */

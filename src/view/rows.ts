@@ -27,7 +27,7 @@ export type RunRow = {
   start: number;
   minutes: number;
   ok: boolean;
-  /** やり直していない。時間を測るのは、一度で通った回だけ */
+  /** やり直していなくて、終わりの時刻が分かる。時間を測るのは、一度で通った回だけ */
   once: boolean;
   pull: number | null;
 };
@@ -60,7 +60,7 @@ export async function rowsOf(repo: Repo, now: number, tz: number): Promise<Rows>
         start: run.start,
         minutes: minutes(run.start, run.end),
         ok: run.conclusion === 'success',
-        once: run.attempt === 1,
+        once: run.attempt === 1 && run.timed,
         pull: pull(run) ?? null,
       }));
   return {

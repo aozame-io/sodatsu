@@ -152,7 +152,8 @@ describe('標準の指標', () => {
     expect(texts).toContain('ジョブ「CI / 試験」の実行時間が、4分から7分に上がった');
 
     const jobs = (calls: string[]) => calls.filter((c) => c.includes('/jobs')).length;
-    expect(jobs(first.calls)).toBe(24);
+    // 6 時間を越える 2 回は、終わりの時刻を確かめるために読む
+    expect(jobs(first.calls)).toBe(24 + 2);
     expect(jobs((await run({ 'acme/web': repo }, only, cache)).calls)).toBe(0);
   });
 
