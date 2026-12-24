@@ -24,8 +24,9 @@ try {
     join(bin, 'gh.mjs'),
     `import { fakeGitHub } from ${JSON.stringify(join(root, 'tests/fakeGitHub.ts'))};
 const { api } = fakeGitHub({ 'acme/web': { pulls: [{ title: '✨ 足す', opened: 5, merged: 3 }] } });
-const [command, path] = process.argv.slice(2);
-console.log(command === 'api' ? JSON.stringify(await api(path)) : 'gh 0.0.0');
+const [command, , path] = process.argv.slice(2);
+const answer = async () => 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Remaining: 9\\r\\n\\r\\n' + JSON.stringify(await api(path));
+console.log(command === 'api' ? await answer() : 'gh 0.0.0');
 `,
   );
   await Bun.write(join(bin, 'gh'), `#!/bin/sh\nexec node ${join(bin, 'gh.mjs')} "$@"\n`);
@@ -51,6 +52,11 @@ export default defineConfig({
   const html = await readFile(join(project, 'report/index.html'), 'utf8');
   if (!html.includes('自作の本数') || !html.includes('soroe-stat'))
     throw new Error('自作のパネルか、Soroe UI の部品が出ていない');
+  await $`npx --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
+  const manifest = await Bun.file(join(project, 'data/acme--web/manifest.json')).json();
+  const jobs = await readFile(join(project, 'data/acme--web/jobs.jsonl'), 'utf8');
+  if (manifest.complete !== true || manifest.data.pulls.rows !== 1 || jobs === '')
+    throw new Error(`データの書き出しが欠けている: ${JSON.stringify(manifest)}`);
   console.log('公開する形で動いた');
 } finally {
   await rm(dir, { recursive: true });

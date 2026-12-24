@@ -1,8 +1,10 @@
 export { build, type BuildOptions, type Config, defineConfig, type Page, type Report, type Section } from './build.ts';
 export { change, type Change, changes } from './findings.ts';
 export type { Pull, PullCommit } from './github/pulls.ts';
-export type { FirstTry, Job } from './github/jobs.ts';
-export type { Checks, Issue, Red, Repo, RepoOptions, Run, Size } from './github/repo.ts';
+export { type AiWork, formatWork, parseWork } from './data/aiWork.ts';
+export type { Data } from './data/read.ts';
+export type * from './data/types.ts';
+export type { Checks, FirstTry, Issue, Job, Red, Repo, RepoOptions, Run, Size } from './github/repo.ts';
 export { median, percent, quantile, round1, sum } from './math.ts';
 export { inside, type Period, perBucket, type Point, type Span } from './period.ts';
 export {

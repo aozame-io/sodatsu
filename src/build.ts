@@ -1,10 +1,11 @@
 /** 設定からレポートの中身を組む。ファイルには書かない。 */
-import { type Api, connect } from './github/client.ts';
+import { type Coverage, DATASETS } from './data/types.ts';
+import { type Api, connect, RateLimitError } from './github/client.ts';
 import { openRepo, type Repo, type RepoOptions } from './github/repo.ts';
 import { type Period, periodOf } from './period.ts';
 import type { Finding, Panel, Plugin, ViewContext } from './plugin.ts';
 import { isStandard, standard } from './plugins/index.ts';
-import { type Bucket, pickBucket } from './time.ts';
+import { type Bucket, pickBucket, stamp } from './time.ts';
 
 export type Config = {
   /**
@@ -24,6 +25,8 @@ export type Config = {
   since?: string;
   /** 読む PR の上限（リポジトリごとに、新しい方から）。省くと 5000 */
   maxPulls?: number;
+  /** ほかの一覧（CI の実行、コメントなど）の、種類ごとの上限。リポジトリごとに、新しい方から。省くと 20000 */
+  maxRows?: number;
   /** グラフの区切り。省くと、期間の長さから決める */
   bucket?: Bucket;
 };
@@ -63,6 +66,8 @@ export type BuildOptions = {
   /** 試験で差し替える */
   api?: Api;
   now?: number;
+  /** API の回数が尽きたら、戻るまで待つ */
+  wait?: boolean;
 };
 
 /** 使い方の間違い。CLI は、訳だけを見せて止まる */
@@ -89,33 +94,54 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   return repos;
 }
 
-export async function build(config: Config, options: BuildOptions): Promise<Report> {
+export const limited = (at: string): UsageError =>
+  new UsageError(
+    `GitHub の API の回数の上限に当たったので、書かずに止まった。${at} に戻る。読んだ分は控えてあるので、同じコマンドで続きから読める。--wait を付けると、戻るまで待つ`,
+  );
+
+/** 数字が欠けている訳。自分で設定したもの（since など）は書かない */
+export const missing = (coverage: readonly Coverage[]): string[] =>
+  coverage.flatMap(({ data, gaps }) =>
+    gaps.filter(({ kind }) => kind !== 'setting').map(({ text }) => `${DATASETS[data]}: ${text}。`),
+  );
+
+type Opened = { repos: Repo[]; now: number; audience: 'public' | 'internal'; at: (error: RateLimitError) => string };
+
+/** 設定を確かめて、リポジトリを開く。レポートを作るときも、データを書き出すときも、ここを通る */
+export async function open(config: Config, options: BuildOptions): Promise<Opened> {
   // 'internal' と書いたときだけゆるめる。書き間違いは、公開向けの厳しいほうに倒す
   const audience = config.audience === 'internal' ? 'internal' : 'public';
-  const plugins = config.plugins ?? standard();
-  const wanted = check(config, plugins);
-  const now = options.now ?? Date.now();
-  const api = options.api ?? (await connect());
+  const wanted = check(config, config.plugins ?? standard());
+  const api = options.api ?? (await connect({ wait: options.wait ?? false }));
+  const at = (error: RateLimitError): string => stamp(error.at, config.tz ?? 0);
   const read = {
     since: config.since === undefined ? null : Date.parse(config.since),
     maxPulls: config.maxPulls ?? 5000,
+    ...(config.maxRows === undefined ? {} : { maxRows: config.maxRows }),
     cache: options.cache,
   };
 
   // 公開リポジトリでは CI のログも公開される。読めないときも非公開のときも、名前ではなく順番で伝える
   const repos: Repo[] = [];
   for (const [i, wantedRepo] of wanted.entries()) {
-    const repo = await openRepo(api, wantedRepo, read).catch(() => {
+    const repo = await openRepo(api, wantedRepo, read).catch((error: unknown) => {
+      if (error instanceof RateLimitError) throw limited(at(error));
       throw new UsageError(
-        `repos の ${i + 1} 番目を読めない。名前か、トークンの権限を確かめる（通信や、API の上限のこともある）`,
+        `repos の ${i + 1} 番目を読めない。名前か、トークンの権限を確かめる（通信のこともある）`,
       );
     });
     if (audience === 'public' && repo.private)
       throw new UsageError(
-        `repos の ${i + 1} 番目は非公開なので、公開のレポートには入れられない。内側で見るレポートなら audience を 'internal' にする`,
+        `repos の ${i + 1} 番目は非公開なので、公開向けには出せない。内側だけで使うなら audience を 'internal' にする（--internal でもよい）`,
       );
     repos.push(repo);
   }
+  return { repos, now: options.now ?? Date.now(), audience, at };
+}
+
+export async function build(config: Config, options: BuildOptions): Promise<Report> {
+  const plugins = config.plugins ?? standard();
+  const { repos, now, audience, at } = await open(config, options);
 
   const used = plugins.filter(
     (p) => audience === 'internal' || isStandard(p) || config.publish?.includes(p.name) === true,
@@ -123,7 +149,14 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const dropped = plugins.filter((p) => !used.includes(p)).map((p) => p.name);
 
   const created: number[] = [];
-  for (const repo of repos) for (const pr of await repo.pulls()) created.push(pr.created);
+  for (const [i, repo] of repos.entries()) {
+    const pulls = await repo.pulls().catch((error: unknown) => {
+      if (error instanceof RateLimitError) throw limited(at(error));
+      const why = repo.data.coverage().find(({ data }) => data === 'pulls')?.gaps.at(-1)?.text;
+      throw new UsageError(`repos の ${i + 1} 番目の PR を読めない。${why ?? ''}`);
+    });
+    for (const pr of pulls) created.push(pr.created);
+  }
   const first = created.reduce((a, b) => Math.min(a, b), now);
   const period = periodOf(now, config.tz ?? 0, config.bucket ?? pickBucket(first, now));
 
@@ -155,6 +188,8 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
         target.findings.push(...findings);
         all.push({ repo: repo.name, data });
       } catch (error) {
+        // 残りの指標も同じ所で落ちる。欠けだらけのレポートを書かずに止まる
+        if (error instanceof RateLimitError) throw limited(at(error));
         fail(error);
         target.sections.push(section([], true));
       }
@@ -171,7 +206,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     }
   }
 
-  repos.forEach((repo, i) => pages[i]?.notes.push(...repo.notes));
+  repos.forEach((repo, i) => pages[i]?.notes.push(...repo.notes, ...missing(repo.data.coverage())));
   if (overview !== null)
     for (const { repo, findings } of pages)
       overview.findings.push(

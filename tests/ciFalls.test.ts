@@ -130,7 +130,7 @@ test('一度も落ちていなければ、何も出さない', async () => {
 
 test('手順は、先に落ちたジョブのものにする。後の「全部通ったか」のジョブに引っぱられない', () => {
   const job = (name: string, end: number, failedStep: string | null) => ({
-    name, queued: 0, start: 0, end, conclusion: 'failure', failedStep,
+    name, queued: 0, start: 0, end, conclusion: 'failure', failedStep, runner: [],
   });
   const at = (...jobs: ReturnType<typeof job>[]) => stepOf({ conclusion: 'failure', end: 9, jobs });
   expect(at(job('まとめ', 9, '全部通ったか'), job('試験', 5, 'テスト'))).toBe('テスト');

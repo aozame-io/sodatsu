@@ -2,6 +2,8 @@
 import type { Api } from '../src/github/client.ts';
 
 const HOUR = 3_600_000;
+/** 同じ PR の 2 回目の CI の id は、これだけ離す */
+const SECOND = 1_000_000;
 export const NOW = Date.parse('2026-06-10T00:00:00Z');
 export const ago = (hours: number): string => new Date(NOW - hours * HOUR).toISOString();
 
@@ -41,6 +43,8 @@ export type FakeRepo = {
   pulls?: FakePull[];
   releases?: number[];
   issues?: { number: number; created: number }[];
+  /** ほかの一覧の答えを、そのまま書く。`labels`、`issues/events`、`pulls/1/reviews` など */
+  more?: Record<string, object[]>;
 };
 
 export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: string[] } {
@@ -69,6 +73,9 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
       })),
     );
     const at = rest.join('/');
+    const more = repo.more?.[at];
+    if (more !== undefined) return paged(more, url);
+    if (/^pulls\/\d+\/reviews$/.test(at)) return [];
     const one = /^pulls\/(\d+)(?:\/(\w+))?$/.exec(at);
     if (one !== null) {
       const pull = pulls[Number(one[1]) - 1]!;
@@ -87,7 +94,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
             commit: { message: pull.message ?? '直す', author: { date: ago(pull.opened + 1) } },
           },
         ];
-      return { merged_by: { login: 'someone', type: 'User' } };
+      return { merged_by: { login: 'someone', type: 'User' }, commits: pull.commits?.length ?? 1 };
     }
     if (at === '')
       return {
@@ -117,44 +124,52 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
           .toReversed(),
         url,
       );
-    if (at === 'pulls/comments') return [];
+    if (['pulls/comments', 'issues/comments', 'issues/events', 'labels', 'milestones', 'deployments'].includes(at))
+      return [];
     if (at === 'actions/runs') {
-      const push = url.searchParams.get('event') === 'push';
-      const runs = pulls.flatMap((p) =>
-        push
-          ? p.main === undefined
-            ? []
-            : [
-                {
-                  head_sha: `${name}-merge-${p.number}`,
-                  at: p.merged ?? 0,
-                  conclusion: p.main,
-                  id: 1000 + p.number,
-                  minutes: undefined,
-                  rerun: undefined,
-                },
-              ]
-          : (p.ci ?? (p.tries === undefined ? ['success' as const] : [])).map((conclusion) => ({
-              head_sha: sha(p.number),
-              at: p.opened,
-              conclusion,
-              id: p.number,
-              minutes: p.minutes,
-              rerun: p.rerun,
-            })),
-      );
+      const runs = pulls.flatMap((p) => [
+        ...(p.main === undefined
+          ? []
+          : [
+              {
+                id: 1000 + p.number,
+                event: 'push',
+                // どの PR も同じ名前のブランチから出ている
+                head_branch: 'main',
+                head_sha: `${name}-merge-${p.number}`,
+                at: p.merged ?? 0,
+                conclusion: p.main,
+              },
+            ]),
+        ...(p.ci ?? (p.tries === undefined ? ['success' as const] : [])).map((conclusion, i) => ({
+          id: p.number + i * SECOND,
+          event: 'pull_request',
+          head_branch: 'work',
+          head_sha: sha(p.number),
+          at: p.opened,
+          conclusion,
+          minutes: p.minutes,
+          rerun: p.rerun,
+        })),
+      ]);
+      const every = [
+        ...runs.map((run) => ({ minutes: undefined, rerun: undefined, workflow: undefined, ...run })),
+        ...tries.map((run) => ({ workflow: undefined, ...run, event: 'pull_request', head_branch: 'work' })),
+      ].toSorted((a, b) => a.at - b.at);
       return {
-        workflow_runs: paged([...runs.map((run) => ({ ...run, workflow: 'CI' })), ...(push ? [] : tries)].map((run) => ({
+        total_count: every.length,
+        workflow_runs: paged(every, url).map((run) => ({
           id: run.id,
           name: run.workflow ?? 'CI',
+          path: '.github/workflows/ci.yml',
+          event: run.event,
           run_attempt: run.rerun === true ? 2 : 1,
           head_sha: run.head_sha,
-          // どの PR も同じ名前のブランチから出ている
-          head_branch: 'work',
+          head_branch: run.head_branch,
           created_at: ago(run.at),
           updated_at: ago(run.at - (run.minutes ?? 6) / 60),
           conclusion: run.conclusion,
-        })), url),
+        })),
       };
     }
     const commit = /^commits\/(.+)$/.exec(at)?.[1];
@@ -162,7 +177,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
       const files = pulls.flatMap((p) => (p.commits ?? []).filter((_, i) => sha(p.number, i) === commit))[0];
       return { sha: commit, files: (files ?? []).map((filename) => ({ filename })) };
     }
-    const attempt = /^actions\/runs\/(\d+)\/(?:attempts\/1\/)?(jobs|attempts\/1)$/.exec(at);
+    const attempt = /^actions\/runs\/(\d+)\/(?:attempts\/\d+\/)?(jobs|attempts\/1)$/.exec(at);
     const tried = tries.find(({ id }) => id === Number(attempt?.[1]));
     if (attempt?.[2] === 'attempts/1')
       return { conclusion: tried?.first ?? 'failure', updated_at: ago((tried?.at ?? 0) - 0.1) };
@@ -179,10 +194,10 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
       });
       return { jobs: [job('用意', 'success', '入れる'), job('試験', failed ? 'failure' : 'success', tried.step ?? '試験')] };
     }
-    const jobs = /^actions\/runs\/(\d+)\/jobs$/.exec(at.replace('/attempts/1', ''));
+    const jobs = /^actions\/runs\/(\d+)\/jobs$/.exec(at.replace(/\/attempts\/\d+/, ''));
     if (jobs !== null) {
       // 用意に 1 分、そのあと、空きを 30 秒待ってから試験。最後の 30 秒は後片付け
-      const pull = pulls[Number(jobs[1]) - 1]!;
+      const pull = pulls[(Number(jobs[1]) % SECOND) - 1]!;
       const end = pull.opened - (pull.minutes ?? 6) / 60;
       const job = (label: string, queued: number, start: number, done: number) => ({
         name: label,

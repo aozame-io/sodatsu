@@ -1,7 +1,6 @@
 import { changes } from '../findings.ts';
-import type { FirstTry } from '../github/jobs.ts';
 import type { Pull } from '../github/pulls.ts';
-import type { Run } from '../github/repo.ts';
+import type { FirstTry, Run } from '../github/repo.ts';
 import { median, numbers, percent, round1 } from '../math.ts';
 import { inside } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';

@@ -4,22 +4,29 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { build, type Config, UsageError } from './build.ts';
+import { build, type BuildOptions, type Config, open, UsageError } from './build.ts';
+import { exportData, HEAVY } from './data/export.ts';
+import { type Dataset, DATASETS } from './data/types.ts';
 import { rec } from './json.ts';
 import { write } from './write.ts';
 
-const HELP = `使い方: sodatsu build [オプション]
+const HELP = `使い方: sodatsu build [オプション]   レポートを作る
+        sodatsu data [オプション]    取ったデータを、そのままファイルに書き出す
 
   --config <ファイル>   設定。省くと sodatsu.config.ts（.mjs、.js）を探す
   --repo <owner/name>   見るリポジトリ。何回でも書ける。設定の repos より優先する
-  --out <フォルダ>      書き出す先（既定 sodatsu-report）
+  --out <フォルダ>      書き出す先（既定 sodatsu-report。data なら sodatsu-data）
   --clone <フォルダ>    手元のクローン。行数を数える。見るリポジトリが 1 つのときだけ
   --cache <フォルダ>    閉じた PR の控え（既定 .sodatsu-cache）
+  --wait                GitHub の API の回数が尽きたら、戻るまで待って続ける（最長 1 時間ほど）
   --internal            内側で見るレポートにする（設定の audience: 'internal' と同じ）
+  --with <種類,…>       data だけ。省くと読まないもの（${HEAVY.join('、')}）も読む
+  --without <種類,…>    data だけ。読まないもの
+                        種類: ${Object.keys(DATASETS).join('、')}
 
 設定も --repo も無ければ、GITHUB_REPOSITORY（GitHub Actions が入れる）を見る。
 GitHub は gh で読む。gh が無ければ GH_TOKEN か GITHUB_TOKEN を使う。
-終了コード: 0 書けた、1 書けたが落ちたプラグインがある、2 書かずに止まった。`;
+終了コード: 0 書けた、1 書けたが、落ちたプラグインか、取れなかったデータがある、2 書かずに止まった。`;
 
 async function configFile(given: string | undefined): Promise<string | undefined> {
   if (given !== undefined) return resolve(given);
@@ -44,13 +51,48 @@ async function load(file: string | undefined): Promise<Partial<Config>> {
   return loaded as Config;
 }
 
+function datasets(option: string, given = ''): Dataset[] {
+  const names = given.split(',').map((name) => name.trim()).filter((name) => name !== '');
+  const wrong = names.find((name) => !Object.hasOwn(DATASETS, name));
+  if (wrong !== undefined)
+    throw new UsageError(`${option} の「${wrong}」という種類は無い。あるもの: ${Object.keys(DATASETS).join('、')}`);
+  return names as Dataset[];
+}
+
+async function data(config: Config, options: BuildOptions, out: string, skip: Dataset[]): Promise<number> {
+  const { repos, at } = await open(config, options);
+  let complete = true;
+  for (const [i, repo] of repos.entries()) {
+    const { manifest, limited } = await exportData(repo.data, out, { skip });
+    // 公開の CI のログに出ることがあるので、名前ではなく順番で書く
+    console.error(`${i + 1} 番目のリポジトリ`);
+    for (const [name, got] of Object.entries(manifest.data)) {
+      const label = DATASETS[name as Dataset];
+      const gaps = got.gaps.map(({ text }) => `（${text}）`).join('');
+      console.error(`  ${label}: ${got.rows === null ? '書いていない' : `${got.rows} 件`}${gaps}`);
+    }
+    complete &&= manifest.complete;
+    if (limited !== null)
+      throw new UsageError(
+        `API の回数の上限に当たったので、途中までで止めた。${at(limited)} に戻る。読んだ分は控えてあるので、同じコマンドで続きから読める`,
+      );
+  }
+  if (skip.length > 0)
+    console.error(`読まなかった: ${skip.map((name) => DATASETS[name]).join('、')}`);
+  console.error(`${out} に書いた`);
+  return complete ? 0 : 1;
+}
+
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
       config: { type: 'string' },
       repo: { type: 'string', multiple: true },
-      out: { type: 'string', default: 'sodatsu-report' },
+      out: { type: 'string' },
+      with: { type: 'string' },
+      without: { type: 'string' },
+      wait: { type: 'boolean', default: false },
       clone: { type: 'string' },
       cache: { type: 'string', default: '.sodatsu-cache' },
       internal: { type: 'boolean', default: false },
@@ -61,7 +103,8 @@ async function main(): Promise<number> {
     console.log(HELP);
     return 0;
   }
-  if (positionals.join(' ') !== 'build') {
+  const command = positionals.join(' ');
+  if (command !== 'build' && command !== 'data') {
     console.error(HELP);
     return 2;
   }
@@ -74,11 +117,15 @@ async function main(): Promise<number> {
       throw new UsageError('--clone は、見るリポジトリが 1 つのときだけ。複数なら設定の clone に書く');
     repos = [{ ...(typeof only === 'string' ? { repo: only } : only), clone: resolve(values.clone) }];
   }
-  const report = await build(
-    { ...config, repos, ...(values.internal ? { audience: 'internal' } : {}) },
-    { cache: resolve(values.cache) },
-  );
-  const out = resolve(values.out);
+  const whole: Config = { ...config, repos, ...(values.internal ? { audience: 'internal' } : {}) };
+  const options = { cache: resolve(values.cache), wait: values.wait };
+  const out = resolve(values.out ?? (command === 'data' ? 'sodatsu-data' : 'sodatsu-report'));
+  if (command === 'data') {
+    const extra = datasets('--with', values.with);
+    const skip = [...HEAVY.filter((name) => !extra.includes(name)), ...datasets('--without', values.without)];
+    return data(whole, options, out, skip);
+  }
+  const report = await build(whole, options);
   const names = await write(report, out);
   for (const { plugin, error } of report.failures) console.error(`${plugin} が落ちた: ${error}`);
   if (report.dropped.length > 0)

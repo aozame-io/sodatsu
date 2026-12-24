@@ -1,15 +1,18 @@
-/** プラグインに渡すリポジトリ。何を読んでも、GitHub を呼ぶのは 1 回だけ。 */
+/** プラグインに渡すリポジトリ。取ったデータ（data）に、設定の分け方を当てたもの。 */
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { type Json, num, rec, str, time } from '../json.ts';
+import { type Data, openData } from '../data/read.ts';
+import type { JobData, RunData } from '../data/types.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
 import { minutes } from '../time.ts';
-import { type Api, pages, pool } from './client.ts';
-import { readCommitFiles } from './commits.ts';
-import { type FirstTry, type Job, readFirstTry, readJobs } from './jobs.ts';
-import { type Pull, readPulls } from './pulls.ts';
+import type { Api } from './client.ts';
+import { type Pull, toPull } from './pulls.ts';
+
+export type Job = JobData;
+/** やり直す前の、1 回目の結果 */
+export type FirstTry = { conclusion: string; end: number; jobs: Job[] };
 
 export type Run = {
   id: number;
@@ -55,6 +58,8 @@ export type Repo = {
   stars: number;
   forks: number;
   options: RepoOptions;
+  /** GitHub から取ったままのデータ。下のものは、これに設定の分け方を当てたもの */
+  data: Data;
   categories: readonly Category[];
   pulls(): Promise<Pull[]>;
   /** PR の番号ごとの、CI の結果。CI の回の結び方は pullOf */
@@ -87,9 +92,11 @@ export type Repo = {
   notes: string[];
 };
 
-export type ReadOptions = { since: number | null; maxPulls: number; cache: string };
+export type ReadOptions = { since: number | null; maxPulls: number; maxRows?: number; cache: string };
 
 type Result = Pick<Run, 'sha' | 'conclusion'>;
+/** CI の回を結ぶのに見るもの */
+export type Linkable = Pick<Pull, 'number' | 'branch' | 'created' | 'closed' | 'shas'>;
 type PullRun = Pick<Run, 'sha' | 'branch' | 'start' | 'conclusion'>;
 const decided = (run: Result): boolean => run.conclusion === 'failure' || run.conclusion === 'success';
 
@@ -111,8 +118,8 @@ export function redSpans(mainRuns: readonly Pick<Run, 'start' | 'end' | 'conclus
  * CI の回を PR に結ぶ。まずコミットの sha で探す。積んだ PR や、ほかの PR を取りこんだ PR には同じコミットが
  * 入っているので、走ったときに開いていたもの、それでも決まらなければブランチが同じものに絞る。
  */
-export function pullOf(run: PullRun, candidates: readonly Pull[]): Pull | undefined {
-  const sameBranch = (pr: Pull): boolean => pr.branch === run.branch;
+export function pullOf<P extends Linkable>(run: PullRun, candidates: readonly P[]): P | undefined {
+  const sameBranch = (pr: P): boolean => pr.branch === run.branch;
   const open = candidates.filter(
     (pr) => pr.created <= run.start && run.start <= (pr.closed ?? Infinity),
   );
@@ -122,10 +129,10 @@ export function pullOf(run: PullRun, candidates: readonly Pull[]): Pull | undefi
 }
 
 export function runsByPullOf<R extends PullRun>(
-  pulls: readonly Pull[],
+  pulls: readonly Linkable[],
   pullRuns: readonly R[],
 ): Map<number, R[]> {
-  const having = new Map<string, Pull[]>();
+  const having = new Map<string, Linkable[]>();
   for (const pr of pulls)
     for (const sha of pr.shas) having.set(sha, [...(having.get(sha) ?? []), pr]);
   const out = new Map<number, R[]>();
@@ -178,144 +185,96 @@ const once = <T>(work: () => Promise<T>): (() => Promise<T>) => {
   return () => (got ??= work());
 };
 
+/** 時間切れと、始められなかった回も、落ちた回に数える */
+const FAILED = new Set(['timed_out', 'startup_failure']);
+const outcomeOf = (conclusion: string | null): string =>
+  conclusion === null ? 'in_progress' : FAILED.has(conclusion) ? 'failure' : conclusion;
+export const toRun = (run: RunData): Run => ({
+  id: run.id,
+  workflow: run.workflow,
+  attempt: run.attempt,
+  sha: run.sha,
+  branch: run.branch,
+  start: run.createdAt,
+  end: run.endedAt ?? run.startedAt,
+  conclusion: outcomeOf(run.conclusion),
+});
+
 export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions): Promise<Repo> {
-  const base = `repos/${options.repo}`;
-  const about = rec(await api(base));
-  const branch = str(about, 'default_branch');
-  const owner = str(rec(about['owner']), 'login');
-  const categories = options.categories ?? defaultCategories;
-  const notes: string[] = [];
-  const since = read.since === null ? null : new Date(read.since).toISOString();
-
-  const runs = async (event: 'push' | 'pull_request'): Promise<Run[]> => {
-    const from = options.ci === undefined ? 'actions/runs' : `actions/workflows/${options.ci}/runs`;
-    const only = event === 'push' ? `&branch=${encodeURIComponent(branch)}` : '';
-    const after = since === null ? '' : `&created=${encodeURIComponent(`>=${since.slice(0, 10)}`)}`;
-    const path = `${base}/${from}?event=${event}${only}${after}`;
-    const rows = await pages(api, path, 10, 'workflow_runs');
-    if (rows.length >= 1000)
-      notes.push(
-        `${event === 'push' ? branch : 'PR'} の CI は、GitHub の上限で新しい方から 1,000 回分だけ。`,
-      );
-    return rows
-      .map((run) => ({
-        id: num(run, 'id'),
-        workflow: str(run, 'name'),
-        attempt: num(run, 'run_attempt'),
-        sha: str(run, 'head_sha'),
-        branch: str(run, 'head_branch'),
-        start: time(run, 'created_at') ?? 0,
-        end: time(run, 'updated_at') ?? 0,
-        conclusion: str(run, 'conclusion') || 'in_progress',
-      }))
-      .toSorted((a, b) => a.start - b.start);
-  };
-  const query = since === null ? '' : `&since=${since}`;
-
-  const cache = join(read.cache, options.repo.replace('/', '__'));
-  const jobsOf = new Map<number, Promise<Job[]>>();
-  const firstOf = new Map<number, Promise<FirstTry>>();
-  const filesOf = new Map<string, Promise<string[]>>();
-
-  const pulls = once(async () => {
-    const got = await readPulls(api, base, {
-      humanMergeLabel: options.humanMergeLabel,
-      categories,
-      since: read.since,
-      max: read.maxPulls,
-      cache,
-    });
-    if (got.cut) notes.push(`PR は、新しい方から ${read.maxPulls} 本だけ。`);
-    return got.pulls;
+  const data = await openData(api, {
+    ...read,
+    repo: options.repo,
+    cache: join(read.cache, options.repo.replace('/', '__')),
   });
-  const mainRuns = once(() => runs('push'));
-  const pullRuns = once(() => runs('pull_request'));
-  // Issue の一覧には PR も混ざっている
-  const issueRows = once(() => pages(api, `${base}/issues?state=all${query}`, 100));
-  const isPull = (row: Json): boolean => row['pull_request'] !== undefined;
+  const { defaultBranch: branch, owner } = data.repo;
+  const categories = options.categories ?? defaultCategories;
 
-  const jobs = (run: Run): Promise<Job[]> => {
-    const got = jobsOf.get(run.id) ?? readJobs(api, base, cache, run);
-    jobsOf.set(run.id, got);
-    return got;
-  };
-  const firstTry = (run: Run): Promise<FirstTry> => {
-    const got =
-      firstOf.get(run.id) ??
-      (run.attempt > 1
-        ? readFirstTry(api, base, cache, run.id)
-        : jobs(run).then((own) => ({ conclusion: run.conclusion, end: run.end, jobs: own })));
-    firstOf.set(run.id, got);
-    return got;
-  };
-  const commitFiles = (sha: string): Promise<string[]> => {
-    const got = filesOf.get(sha) ?? readCommitFiles(api, base, cache, sha);
-    filesOf.set(sha, got);
-    return got;
-  };
+  const pulls = once(async () =>
+    (await data.pulls()).map((pull) =>
+      toPull(pull, { categories, humanMergeLabel: options.humanMergeLabel }),
+    ),
+  );
+  const runs = async (wanted: (run: RunData) => boolean): Promise<Run[]> =>
+    (await data.runs(options.ci)).filter(wanted).map(toRun);
+  const mainRuns = once(() => runs((run) => run.event === 'push' && run.branch === branch));
+  const pullRuns = once(() => runs((run) => run.event === 'pull_request'));
 
   return {
     name: options.repo,
     branch,
-    private: about['private'] !== false,
-    created: time(about, 'created_at') ?? 0,
-    stars: num(about, 'stargazers_count'),
-    forks: num(about, 'forks_count'),
+    private: data.repo.private,
+    created: data.repo.createdAt,
+    stars: data.repo.stars,
+    forks: data.repo.forks,
     options,
+    data,
     categories,
-    notes,
+    notes: [],
     pulls,
     mainRuns,
     pullRuns,
     checks: once(async () => checksOf(await pulls(), await mainRuns(), await pullRuns())),
     red: once(async () => redSpans(await mainRuns())),
-    jobs: (list) => pool(list, 8, jobs),
+    jobs: (list) => data.jobs(list),
     runsByPull: once(async () => runsByPullOf(await pulls(), await pullRuns())),
-    firstTries: (list) => pool(list, 8, firstTry),
-    commitFiles: (shas) => pool(shas, 8, commitFiles),
-    releases: once(async () => {
-      const rows = await pages(api, `${base}/releases`, 10);
-      return rows
-        .flatMap((row) => {
-          const at = time(row, 'published_at');
-          return at === null || row['draft'] === true || at < (read.since ?? 0) ? [] : [at];
-        })
-        .toSorted((a, b) => a - b);
-    }),
+    firstTries: async (list) => {
+      const again = list.filter(({ attempt }) => attempt > 1).map(({ id }) => ({ id, attempt: 1 }));
+      const before = new Map((await data.attempts(again)).map((row) => [row.run, row]));
+      const tries = list.map((run) => {
+        const { conclusion, endedAt } = before.get(run.id) ?? { conclusion: run.conclusion, endedAt: run.end };
+        return { ...run, attempt: 1, conclusion: outcomeOf(conclusion), end: endedAt ?? run.end };
+      });
+      const jobs = await data.jobs(tries);
+      return tries.map(({ id, conclusion, end }, i) => {
+        const own = jobs[i] ?? [];
+        // やり直した回の end は、GitHub の記録では後の回と混ざることがあるので、ジョブの終わりを見る
+        const ends = before.has(id) ? own.map((job) => job.end) : [];
+        return { conclusion, end: ends.length > 0 ? Math.max(...ends) : end, jobs: own };
+      });
+    },
+    commitFiles: async (shas) =>
+      (await data.commitFiles(shas)).map((files) => files.map(({ name }) => name)),
+    releases: once(async () => (await data.releases()).map(({ publishedAt }) => publishedAt)),
     issues: once(async () =>
-      (await issueRows())
-        .filter((row) => !isPull(row))
-        .map((row) => ({
-          number: num(row, 'number'),
-          created: time(row, 'created_at') ?? 0,
-          outside:
-            str(rec(row['user']), 'login') !== owner &&
-            !['OWNER', 'MEMBER', 'COLLABORATOR'].includes(str(row, 'author_association')),
-        })),
+      (await data.issues()).map(({ number, createdAt, author, association }) => ({
+        number,
+        created: createdAt,
+        outside:
+          author.login !== owner && !['OWNER', 'MEMBER', 'COLLABORATOR'].includes(association),
+      })),
     ),
     comments: once(async () => {
-      const [rows, reviews] = await Promise.all([
-        issueRows(),
-        pages(api, `${base}/pulls/comments?sort=created${query}`, 100),
-      ]);
-      const out = new Map(
-        rows.filter(isPull).map((row) => [num(row, 'number'), num(row, 'comments')] as const),
-      );
-      for (const review of reviews) {
-        const number = Number(str(review, 'pull_request_url').split('/').at(-1));
-        out.set(number, (out.get(number) ?? 0) + 1);
+      const out = new Map((await pulls()).map((pr) => [pr.number, 0]));
+      for (const { number } of await data.comments()) {
+        const had = out.get(number);
+        if (had !== undefined) out.set(number, had + 1);
       }
       return out;
     }),
-    commits: once(async () => {
-      const path = `${base}/commits?sha=${encodeURIComponent(branch)}${query}`;
-      const rows = await pages(api, path, 30);
-      if (rows.length >= 3000) notes.push('コミットは、新しい方から 3,000 個だけ。');
-      return rows.map((row) => str(rec(row['commit']), 'message'));
-    }),
+    commits: once(async () => (await data.commits()).map(({ message }) => message)),
     size: once(async () =>
       options.clone === undefined ? [] : sizeOf(options.clone, categories),
     ),
-    api: (path) => api(`${base}/${path}`),
+    api: (path) => data.api(path),
   };
 }
