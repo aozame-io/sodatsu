@@ -55,6 +55,19 @@ export type RepoOptions = {
   deploys?: 'releases' | { environment: string } | { workflow: string };
   /** 本番の障害に付けるラベル。Issue でも、直した PR でもよい。省くと、既定ブランチの CI で代わりにする */
   incident?: string;
+  /** チームで決めた目標。書いたものだけを見る */
+  goals?: {
+    /** 最初のレビューまでの時間 */
+    reviewHours?: number;
+    /** 最初のコミットから入るまでの時間 */
+    cycleHours?: number;
+    /** PR 1 本の行数 */
+    lines?: number;
+    /** ほかの人のレビューを通すか */
+    reviewed?: boolean;
+    /** 同時に開いておく本数 */
+    openPulls?: number;
+  };
   /** 何のための PR か。上から順に当て、当たらなければ「その他」。7 つまで。省くと、題名の観点で分ける */
   investments?: readonly { name: string; labels?: readonly string[]; title?: RegExp }[];
   /** 見積もりのラベル。1 つ目の括弧が数。省くと `points: 3`、`SP 3`、`estimate/3` など */

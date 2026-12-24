@@ -9,6 +9,7 @@ import { codeChanges } from './codeChanges.ts';
 import { collisions } from './collisions.ts';
 import { cycleTime } from './cycleTime.ts';
 import { delivery } from './delivery.ts';
+import { goals } from './goals.ts';
 import { issues } from './issues.ts';
 import { type LabelGroups, labels } from './labels.ts';
 import { narrowed } from './narrowed.ts';
@@ -38,6 +39,7 @@ export type StandardOptions = {
 
 /** 出す順に並べる。extra のものは、最初は出さない。誤解されやすいもの、人の名前が出るもの、使う人を選ぶもの */
 const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?: true }[] => [
+  { plugin: goals },
   { plugin: output },
   { plugin: velocity },
   { plugin: cycleTime },
@@ -97,6 +99,7 @@ export {
   collisions,
   cycleTime,
   delivery,
+  goals,
   issues,
   labels,
   narrowed,

@@ -13,6 +13,7 @@ export type FakePull = {
   opened: number;
   merged?: number;
   body?: string;
+  draft?: boolean;
   labels?: string[];
   /** 出した人。省くと someone */
   author?: string;
@@ -111,6 +112,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
           .map((p) => ({
             number: p.number,
             title: p.title,
+            draft: p.draft ?? false,
             body: p.body ?? '',
             head: { ref: 'work' },
             labels: (p.labels ?? []).map((label) => ({ name: label })),
