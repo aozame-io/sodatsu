@@ -10,6 +10,7 @@ import { codeChanges } from './codeChanges.ts';
 import { collisions } from './collisions.ts';
 import { cycleTime } from './cycleTime.ts';
 import { delivery } from './delivery.ts';
+import { direct } from './direct.ts';
 import { goals } from './goals.ts';
 import { issues } from './issues.ts';
 import { type LabelGroups, labels } from './labels.ts';
@@ -42,6 +43,7 @@ export type StandardOptions = {
 const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?: true }[] => [
   { plugin: goals },
   { plugin: output },
+  { plugin: direct },
   { plugin: velocity },
   { plugin: cycleTime },
   { plugin: review },
@@ -102,6 +104,7 @@ export {
   collisions,
   cycleTime,
   delivery,
+  direct,
   goals,
   issues,
   labels,

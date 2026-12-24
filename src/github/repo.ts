@@ -8,6 +8,7 @@ import type { JobData, RunData } from '../data/types.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
 import { minutes, type WorkHours } from '../time.ts';
 import type { Api } from './client.ts';
+import { type Landing, landingsOf } from './landed.ts';
 import { type Pull, toPull } from './pulls.ts';
 
 export type Job = JobData;
@@ -115,6 +116,8 @@ export type Repo = {
   issues(): Promise<Issue[]>;
   /** PR の番号ごとの、会話とレビューのコメントの数 */
   comments(): Promise<Map<number, number>>;
+  /** 既定ブランチに入った変更。PR で入ったものと、直接入れたもの。古い順 */
+  landings(): Promise<Landing[]>;
   /** 既定ブランチのコミットの文 */
   commits(): Promise<string[]>;
   /** クローンが無ければ空 */
@@ -336,6 +339,7 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
       }
       return out;
     }),
+    landings: once(async () => landingsOf(await data.commits(), await pulls())),
     commits: once(async () => (await data.commits()).map(({ message }) => message)),
     size: once(async () =>
       options.clone === undefined ? [] : sizeOf(options.clone, categories),
