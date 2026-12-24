@@ -129,6 +129,35 @@ describe('取りこぼし', () => {
     expect(gaps(data.coverage(), 'pulls')).toContain('1 本は、読んでいる途中で落ちた');
   });
 
+  test('GitHub が次のページを教えるときは、番号ではなく、それを辿る', async () => {
+    const issue = (number: number) => ({ number, created_at: ago(number) });
+    const asked: string[] = [];
+    const { data } = await open({}, {}, (api) => async (path) => {
+      if (!path.includes('/issues?')) return api(path);
+      asked.push(path);
+      const second = path.includes('after=abc%3D');
+      // 1 ページ目が 100 件に届かなくても、続きがあると言われたら読む
+      const rows = second ? [issue(3)] : [issue(1), issue(2)];
+      const link = '<https://api.github.com/repositories/9/issues?per_page=100&after=abc%3D>; rel="next"';
+      return readAnswer(path, {
+        status: 200, body: JSON.stringify(rows), header: (name) => (name === 'link' && !second ? link : null),
+      });
+    });
+    expect((await data.issues()).map(({ number }) => number)).toEqual([1, 2, 3]);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toBe('repos/acme/web/issues?per_page=100&after=abc%3D');
+  });
+
+  test('途中のページから先を GitHub が断ったら、読めた分を残して、切れたと言う', async () => {
+    const labels = Array.from({ length: 500 }, (_, i) => ({ name: `${i}` }));
+    const { data } = await open({ more: { labels } }, {}, (api) => async (path) => {
+      if (path.endsWith('/labels?per_page=100&page=4')) throw new ApiError(422, path);
+      return api(path);
+    });
+    expect(await data.labels()).toHaveLength(300);
+    expect(gaps(data.coverage(), 'labels')).toBe('新しい方から 300 件だけ');
+  });
+
   test('since より前は読まず、設定で絞ったと残す', async () => {
     const { data } = await open({ pulls: pulls(30) }, { since: Date.parse(ago(10)) });
     expect(await data.pulls()).toHaveLength(9);

@@ -4,7 +4,7 @@
  */
 import { join } from 'node:path';
 
-import { type Api, ApiError, pool, RateLimitError } from '../github/client.ts';
+import { type Api, ApiError, nextOf, pool, RateLimitError } from '../github/client.ts';
 import { type Json, list, num, rec, str, time } from '../json.ts';
 import { sum } from '../math.ts';
 import { parseWork } from './aiWork.ts';
@@ -254,8 +254,19 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     const rows = new Map<unknown, Json>();
     let total = Infinity;
     let cut = false;
+    const [bare = '', query = ''] = path.split('?');
+    const asked = `${query === '' ? '' : `${query}&`}per_page=${PAGE}`;
+    let next = `${asked}&page=1`;
     for (let page = 1; ; page += 1) {
-      const got = await api(`${base}/${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`);
+      let got: unknown;
+      try {
+        got = await api(`${base}/${bare}?${next}`);
+      } catch (error) {
+        // コメントなどは、300 ページほどで先を断られる。読めた分は残す
+        if (page > 1 && error instanceof ApiError && error.status === 422)
+          return { rows: [...rows.values()], cut: true, total };
+        throw error;
+      }
       if (key !== undefined && page === 1) total = num(rec(got), 'total_count') || Infinity;
       const found = list(key === undefined ? got : rec(got)[key]);
       const kept = found.filter(
@@ -266,7 +277,9 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
         if (rows.size < max || rows.has(name)) rows.set(name, row);
         else cut = true;
       }
-      const more = found.length === PAGE;
+      const link = nextOf(got);
+      next = link ?? `${asked}&page=${page + 1}`;
+      const more = link === undefined ? found.length === PAGE : link !== null;
       if (kept.length < found.length) return { rows: [...rows.values()], cut, total: Infinity };
       if (cut || !more) return { rows: [...rows.values()], cut, total };
       if (rows.size >= max) return { rows: [...rows.values()], cut: true, total };
@@ -276,7 +289,7 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     const { rows, cut, total } = await pages(path, id, listing);
     if (since !== null && listing.at !== undefined)
       gap(data, 'setting', `${new Date(since).toISOString().slice(0, 10)} より後だけ`);
-    if (cut) gap(data, 'limit', `新しい方から ${(listing.max ?? maxRows).toLocaleString('ja-JP')} 件だけ`);
+    if (cut) gap(data, 'limit', `新しい方から ${rows.length.toLocaleString('ja-JP')} 件だけ`);
     else if (total !== Infinity && rows.length < total)
       gap(data, 'limit', `GitHub は ${total} 件と言うが、${rows.length} 件しか返さなかった`);
     return rows;

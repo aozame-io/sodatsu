@@ -8,15 +8,21 @@ GitHub のリポジトリの育ち方を分析して、レポートを書き出�
 
 _sodatsu analyses how your GitHub repositories are developed and writes the report as static files. The report is in Japanese only for now._
 
-> まだ npm に出していない。
+> まだ npm に出していない。npm に `sodatsu` という名前のものがあっても、このツールではない。入れ方は下のとおり、手元で固めて入れる。
 
 ## 使い方
 
 Node 22.18 以上か Bun で動く。GitHub は `gh` で読む。`gh` が無ければ、`GH_TOKEN` か `GITHUB_TOKEN` を使う。
 
+このリポジトリで固めて、使う側のプロジェクトに入れる。
+
 ```sh
-npx sodatsu build --repo acme/web
+bun install && npm pack   # このリポジトリで。sodatsu-0.0.0.tgz ができる
+npm install -D ./sodatsu-0.0.0.tgz   # 使う側のプロジェクトに置いて
+npx --no-install sodatsu build --repo acme/web
 ```
+
+`--no-install` は、入れ忘れていたときに、npm の同じ名前のものを取りに行かないように付ける。
 
 `sodatsu-report/` に次のものができる。
 
@@ -34,7 +40,7 @@ npx sodatsu build --repo acme/web
 レポートを作らずに、GitHub から取ったものをそのまま書き出せる。表計算やほかのツールで、自分の見方で数えるときに使う。
 
 ```sh
-npx sodatsu data --repo acme/web
+npx --no-install sodatsu data --repo acme/web
 ```
 
 `sodatsu-data/<owner>--<name>/` に、種類ごとの JSON Lines（1 行に 1 件）と `manifest.json` ができる。時刻は ISO 8601 の UTC。
@@ -42,7 +48,7 @@ npx sodatsu data --repo acme/web
 | ファイル | 中身 |
 | --- | --- |
 | `pulls.jsonl` | PR。題名、本文、出した人、ラベル、マイルストーン、担当、頼んだレビュアー、ブランチ、フォークからか、変更した行、コミット、ファイル、マージした人、AI の作業の記録 |
-| `runs.jsonl` | CI の実行。きっかけの種類は問わない。`pull` は、結び付いた PR の番号 |
+| `runs.jsonl` | CI の実行。きっかけの種類は問わない。`pull` は、結び付いた PR の番号。force-push で消えたコミットの回などは、結べないので `null` |
 | `attempts.jsonl` | CI をやり直す前の回の結果 |
 | `jobs.jsonl` | CI のジョブ。待ち、時間、落ちた手順、ランナーのラベル |
 | `commits.jsonl` | 既定ブランチのコミット |
@@ -61,8 +67,9 @@ npx sodatsu data --repo acme/web
 
 GitHub の REST から取れないものもある。
 
+- 大きなリポジトリの、古いコメントと、古い「起きたこと」。GitHub は 1 つの一覧で 3 万件ほどしか返さない。CI の実行などは、これより先も読める。
 - 250 個を超える PR のコミットと、3,000 個を超えるファイル。切れた PR の数を `gaps` に書く。
-- 画面だけで Issue に結んだ PR。本文に `Closes #12` と書いたものは、本文から分かる。
+- 画面だけで Issue に結んだ PR の、相手の番号。結んだことは `events` の `connected` で分かる。本文に `Closes #12` と書いたものは、本文から分かる。
 - マージに要る検査の一覧。読むには管理者の権限が要るので、取っていない。
 - 保存の期限が過ぎて消えた CI の実行と、消された PR のブランチの古いコミット。
 
@@ -180,13 +187,13 @@ steps:
   - uses: actions/setup-node@v6
     with:
       node-version: 24
-  - run: npm ci # sodatsu を devDependencies に入れて、版を固定しておく
+  - run: npm ci # sodatsu-0.0.0.tgz をリポジトリに置き、devDependencies に入れておく
   - uses: actions/cache/restore@v6
     with:
       path: .sodatsu-cache
       key: sodatsu-${{ github.run_id }}
       restore-keys: sodatsu-
-  - run: npx sodatsu build --clone . --out sodatsu-report
+  - run: npx --no-install sodatsu build --clone . --out sodatsu-report
     env:
       GH_TOKEN: ${{ github.token }}
   - uses: actions/cache/save@v6
