@@ -138,6 +138,7 @@ describe('CI の時間', () => {
     end,
     conclusion: '',
     failedStep: null,
+    runner: [],
   });
 
   test('何も動いていない時間は、重なったジョブを 2 回数えない', () => {

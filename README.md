@@ -27,7 +27,44 @@ npx sodatsu build --repo acme/web
 | `report.md` | 同じ数字の文章。CI の Summary やチャットに貼る |
 | `summary.json` | 同じ数字の JSON |
 
-閉じた PR、終わった CI のジョブ、コミットが変えたファイルの名前は `.sodatsu-cache/` に控えて、次からは読み直さない。このフォルダと `sodatsu-report/` は `.gitignore` に入れる。
+閉じた PR、終わった CI のジョブ、コミットが変えたファイルの名前は `.sodatsu-cache/` に控えて、次からは読み直さない。このフォルダと `sodatsu-report/`・`sodatsu-data/` は `.gitignore` に入れる。
+
+## データだけを取る
+
+レポートを作らずに、GitHub から取ったものをそのまま書き出せる。表計算やほかのツールで、自分の見方で数えるときに使う。
+
+```sh
+npx sodatsu data --repo acme/web
+```
+
+`sodatsu-data/<owner>--<name>/` に、種類ごとの JSON Lines（1 行に 1 件）と `manifest.json` ができる。時刻は ISO 8601 の UTC。
+
+| ファイル | 中身 |
+| --- | --- |
+| `pulls.jsonl` | PR。題名、本文、出した人、ラベル、マイルストーン、担当、頼んだレビュアー、ブランチ、フォークからか、変更した行、コミット、ファイル、マージした人、AI の作業の記録 |
+| `runs.jsonl` | CI の実行。きっかけの種類は問わない。`pull` は、結び付いた PR の番号 |
+| `attempts.jsonl` | CI をやり直す前の回の結果 |
+| `jobs.jsonl` | CI のジョブ。待ち、時間、落ちた手順、ランナーのラベル |
+| `commits.jsonl` | 既定ブランチのコミット |
+| `commitFiles.jsonl` | そのコミットごとの、変えたファイルと行数 |
+| `issues.jsonl`・`milestones.jsonl`・`labels.jsonl` | Issue、マイルストーン、ラベル |
+| `events.jsonl` | Issue と PR に起きたこと。ラベルを付けた、レビューできる状態にした、担当を変えたなどを、誰がいつしたか |
+| `comments.jsonl` | コメントの、書いた人と時刻。本文は入らない |
+| `reviews.jsonl` | レビューの、書いた人、結果、見たコミット |
+| `releases.jsonl` | 出したリリース |
+| `deployments.jsonl` | GitHub のデプロイの、環境と結果 |
+
+- **省くと読まないもの**: `jobs` と `commitFiles` は、CI の 1 回、コミット 1 つごとに API を呼ぶ。`--with jobs,commitFiles` で読む。要らないものは `--without events,comments` のように外す。
+- **欠けたとき**: 取れなかったものと訳を、`manifest.json` の `gaps` に書く。`kind` は、`setting`（設定で絞った）、`limit`（GitHub か設定の上限で切れた）、`failed`（読めなかった）の 3 つ。`rows` が 0 なら、読んだうえで 1 件も無い。`null` なら読めていないので、ファイルも無い。`limit` か `failed` があれば `complete` は `false` になり、終了コードは 1。
+- **API の回数が尽きたとき**: そこまでに書けたものを残して止まり、いつ戻るかを伝える。同じコマンドをもう一度動かすと、控えたものは読み直さずに続ける。`--wait` を付けると、戻るまで待って続ける。`build` でも使える。
+- **公開しない**: 人の名前、PR の題名と本文、コミットの文が入る。非公開リポジトリは `--internal` を付けないと書き出さない。
+
+GitHub の REST から取れないものもある。
+
+- 250 個を超える PR のコミットと、3,000 個を超えるファイル。切れた PR の数を `gaps` に書く。
+- 画面だけで Issue に結んだ PR。本文に `Closes #12` と書いたものは、本文から分かる。
+- マージに要る検査の一覧。読むには管理者の権限が要るので、取っていない。
+- 保存の期限が過ぎて消えた CI の実行と、消された PR のブランチの古いコミット。
 
 ## 設定
 
@@ -56,6 +93,7 @@ export default defineConfig({
 | `tz` | 時刻を書くときの、UTC からのずれ（時間）。省くと 0 |
 | `since` | この日（`YYYY-MM-DD`）より後だけを見る |
 | `maxPulls` | 読む PR の上限。リポジトリごとに、新しい方から。省くと 5000 |
+| `maxRows` | PR 以外の一覧（CI の実行、コメントなど）の、種類ごとの上限。新しい方から。省くと 20000 |
 | `bucket` | グラフの区切り。`'hour'`・`'day'`・`'week'`。省くと、期間が 7 日までは時間、120 日までは日、その先は週 |
 
 リポジトリごとの設定:
@@ -110,7 +148,7 @@ export const urgentFixes = definePlugin({
 
 設定の `plugins: [...standard(), urgentFixes]` に足すと出る。
 
-- **読めるもの**: `repo.pulls()`・`mainRuns()`・`pullRuns()`・`runsByPull()`・`jobs(runs)`・`firstTries(runs)`・`commitFiles(shas)`・`checks()`・`releases()`・`issues()`・`commits()` など。何度呼んでも、同じものは 1 回しか GitHub から読まない。ほかの REST は `repo.api('contributors')` のように読む。`collect` は普通の関数なので、ほかのサービスや手元のファイルを読んでもよい。
+- **読めるもの**: `repo.pulls()`・`mainRuns()`・`pullRuns()`・`runsByPull()`・`jobs(runs)`・`firstTries(runs)`・`commitFiles(shas)`・`checks()`・`releases()`・`issues()`・`commits()` など。何度呼んでも、同じものは 1 回しか GitHub から読まない。人の名前やレビュー、コメント、デプロイなど、「データだけを取る」の表にあるものは、`repo.data.reviews()` のように同じ名前で読める。取れなかったものは `repo.data.coverage()` で分かる。ほかの REST は `repo.api('contributors')` のように読む。`collect` は普通の関数なので、ほかのサービスや手元のファイルを読んでもよい。
 - **パネル**: `stat`（数字）、`line`（折れ線）、`bars`（棒）、`table`（表）、`text`（文）、`html`（Preact の部品）。`html` は作るときに HTML になり、ブラウザーでは動かない。`summary.json` には題名だけ、`report.md` には何も出ない。
 - **変わった所**: `findings` で文を足せる。`changes()` を使うと、標準と同じ規則で比べる。
 - **落ちたとき**: その節に「取れなかった」と出し、残りは作る。訳はログに書き、終了コードを 1 にする。
@@ -136,6 +174,7 @@ permissions:
   pull-requests: read
   actions: read
   issues: read
+  deployments: read # `sodatsu data` か repo.data.deployments() を使うとき
 steps:
   - uses: actions/checkout@v7
   - uses: actions/setup-node@v6
@@ -158,7 +197,7 @@ steps:
 ```
 
 - できたフォルダの配り方は自由。GitHub Pages に出すなら `actions/upload-pages-artifact` に渡す。Pages は、GitHub Enterprise Cloud の組織で限っているのでなければ、誰でも見られる。
-- 閉じた PR 1 本につき、最初の 1 回だけ API を 2〜3 回呼ぶ。CI のジョブは、1 つのリポジトリで初回に 100 回まで呼ぶ。そのほかに、落ちた回を 150 回まで調べ、1 回につき 1〜2 回と、直したコミット 1 つにつき 1 回呼ぶ（`standard({ without: ['ci-falls'] })` で外せる）。`github.token` は 1 時間に 1,000 回までなので、PR が多いと初回は途中で止まることがある。控えが残っていれば、次の回は続きから読む。
+- 閉じた PR 1 本につき、最初の 1 回だけ API を 3 回呼ぶ。`sodatsu data` では、レビューのためにもう 1 回呼ぶ。CI のジョブは、1 つのリポジトリで初回に 100 回まで呼ぶ。そのほかに、落ちた回を 150 回まで調べ、1 回につき 1〜2 回と、直したコミット 1 つにつき 1 回呼ぶ（`standard({ without: ['ci-falls'] })` で外せる）。`github.token` は 1 時間に 1,000 回までなので、PR が多いと初回は途中で止まることがある。控えが残っていれば、次の回は続きから読む。
 - `github.token` では、ほかの非公開リポジトリを読めない。まとめて見るときは、対象の Contents・Pull requests・Actions・Issues を読める GitHub App のトークンか、fine-grained PAT を `GH_TOKEN` に渡す。
 
 ## 数え方
@@ -172,7 +211,8 @@ steps:
 - **改善項目**: PR 本文の「変更内容 / Changes / What」の節にある、外側の箇条書きの数。節が無ければ 1。
 - **デリバリーの 4 指標**: デプロイの頻度は GitHub のリリースの数。リードタイムは PR の最初のコミットから、マージの後で最初に出たリリースまで。変更の失敗率は、既定ブランチの CI が落ちた割合で代わりにしている。復旧までの時間は、既定ブランチが赤くなってから緑に戻るまで。
 - **DORA の群の目安**: 全期間の数字を、DORA の 2024 年の群の境目に当てる。頻度は毎日・毎週・毎月、リードタイムは 1 日・1 週間・1 か月、失敗率は 5%・20%、復旧は 1 時間・1 日・1 週間。数えた数が 10 に届かなければ、群は書かない。失敗率と復旧は CI の数字なので、本番の障害で測った他所の数字とは、そのまま比べられない。
-- **CI が落ちた割合**: 落ちた回 ÷（通った回＋落ちた回）。取り消しと実行中は数えない。
+- **データが欠けたとき**: 上限で切れたか、読めなかったものがあれば、そのリポジトリのページの注意に書く。
+- **CI が落ちた割合**: 落ちた回 ÷（通った回＋落ちた回）。時間切れと、始められなかった回も、落ちた回に入れる。取り消しと実行中は数えない。
 - **CI の時間**: CI が始まってから終わるまで。一度で通った回だけで測る。落ちた回は途中で終わり、やり直した回は間が空くため。`ci` を省くと、ワークフローごとに 1 回と数える。
 - **ジョブの時間**: 直近とその前から、それぞれ 50 回までを同じ間隔で選んで読む。「待ち」はジョブが始められるようになってから始まるまでで、`needs` で前のジョブを待った分は入らない。「最後に終わった割合」は、そのジョブが CI の終わりを決めた回の割合。
 - **一発で通った PR**: PR の CI が一度も落ちず、マージした後の既定ブランチの CI も落とさなかった PR。CI の回は、コミットの sha で PR に結ぶ。同じコミットが 2 つ以上の PR に入っているときは、走ったときに開いていた PR、それでも決まらなければブランチの名前が同じ PR にする。CI が走らなかった PR は数えない。

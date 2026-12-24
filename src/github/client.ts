@@ -3,24 +3,55 @@ import { execFile } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
-import { type Json, list, rec } from '../json.ts';
+import { rec } from '../json.ts';
 
 /** `repos/acme/web/pulls` のような道を渡すと、答えの JSON が返る */
 export type Api = (path: string) => Promise<unknown>;
 
-const run = promisify(execFile);
-
-async function viaGh(path: string): Promise<unknown> {
-  try {
-    const { stdout } = await run('gh', ['api', path], { maxBuffer: 256 * 1024 * 1024 });
-    return JSON.parse(stdout) as unknown;
-  } catch (error) {
-    const said = String(rec(error)['stderr'] ?? error).trim().slice(0, 200);
-    throw new Error(`gh api ${path}: ${said}`);
+/** GitHub が断った。message には道（リポジトリの名前）が入るので、そのまま公開の場所に書かない */
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, path: string, said = '') {
+    super(`GET ${path}: HTTP ${status}${said === '' ? '' : ` ${said.slice(0, 200)}`}`);
+    this.status = status;
+  }
+}
+/** 回数の上限に当たった。at は、また読めるようになる時刻 */
+export class RateLimitError extends ApiError {
+  readonly at: number;
+  constructor(status: number, path: string, at: number) {
+    super(status, path, 'rate limit');
+    this.at = at;
   }
 }
 
-async function viaFetch(path: string): Promise<unknown> {
+type Answer = { status: number; header: (name: string) => string | null; body: string };
+const run = promisify(execFile);
+
+async function viaGh(path: string): Promise<Answer> {
+  const args = ['api', '--include', path];
+  const said = await run('gh', args, { maxBuffer: 256 * 1024 * 1024 }).then(
+    ({ stdout }) => stdout,
+    (error: unknown) => {
+      // 断られたときも、答えは標準出力に出る。無ければ、つながらなかったなど
+      const stdout = rec(error)['stdout'];
+      if (typeof stdout === 'string' && stdout.startsWith('HTTP/')) return stdout;
+      throw new Error(`gh api ${path}: ${String(rec(error)['stderr'] ?? error).trim().slice(0, 200)}`);
+    },
+  );
+  const [head = ''] = said.split(/\r?\n\r?\n/, 1);
+  const [first = '', ...lines] = head.split(/\r?\n/);
+  const headers = new Map(
+    lines.map((line) => [line.split(':', 1)[0]?.toLowerCase() ?? '', line.slice(line.indexOf(':') + 1).trim()]),
+  );
+  return {
+    status: Number(first.split(' ')[1]),
+    header: (name) => headers.get(name) ?? null,
+    body: said.slice(head.length).trimStart(),
+  };
+}
+
+async function viaFetch(path: string): Promise<Answer> {
   const token = process.env['GH_TOKEN'] ?? process.env['GITHUB_TOKEN'];
   const res = await fetch(`https://api.github.com/${path}`, {
     headers: {
@@ -29,45 +60,68 @@ async function viaFetch(path: string): Promise<unknown> {
       ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
     },
   });
-  if (!res.ok) throw new Error(`GET ${path}: HTTP ${res.status}`);
-  return res.json();
+  return { status: res.status, header: (name) => res.headers.get(name), body: await res.text() };
 }
 
-/** 断られた（4xx）のでなければ、少し待って 2 回まで読み直す */
-export function retrying(api: Api, wait = 1000): Api {
+/** 答えを JSON にするか、断られた訳を投げる */
+export function readAnswer(path: string, { status, header, body }: Answer, now = Date.now()): unknown {
+  if (status >= 200 && status < 300) return body === '' ? null : (JSON.parse(body) as unknown);
+  if (status === 429 || status === 403) {
+    // 短い間に呼びすぎたときは retry-after（秒）、1 時間の回数が尽きたときは reset（1970 年からの秒）が付く
+    const after = header('retry-after');
+    if (after !== null) throw new RateLimitError(status, path, now + Number(after) * 1000);
+    if (header('x-ratelimit-remaining') === '0')
+      throw new RateLimitError(status, path, Number(header('x-ratelimit-reset')) * 1000);
+    if (status === 429 || /rate limit/i.test(body)) throw new RateLimitError(status, path, now + 60_000);
+  }
+  throw new ApiError(status, path, body);
+}
+
+/** これより短い待ちは、断りなく待つ */
+const SHORT = 2 * 60_000;
+
+/**
+ * つながらないときと 5xx は、少し待って 2 回まで読み直す。回数の上限は、すぐ戻るか、wait なら待つ。
+ * ほかの 4xx は、読み直しても同じなので、すぐ投げる
+ */
+export function retrying(
+  api: Api,
+  { pause = 1000, wait = false, now = Date.now, rest = sleep as (ms: number) => Promise<unknown> } = {},
+): Api {
   return async (path) => {
-    for (let attempt = 1; ; attempt += 1) {
+    let failed = 0;
+    let limited = 0;
+    for (;;) {
       try {
         return await api(path);
       } catch (error) {
-        if (attempt === 3 || /HTTP 4\d\d/.test(String(error))) throw error;
-        await sleep(wait * attempt);
+        if (error instanceof RateLimitError) {
+          const left = Math.max(0, error.at - now());
+          limited += 1;
+          if (limited > 5 || (left > SHORT && !wait)) throw error;
+          // 時計のずれの分、少し余計に待つ
+          await rest(left + pause);
+          continue;
+        }
+        failed += 1;
+        const refused = error instanceof ApiError && error.status < 500;
+        if (failed === 3 || refused) throw error;
+        await rest(pause * failed);
       }
     }
   };
 }
 
-export async function connect(): Promise<Api> {
+export async function connect(options: { wait?: boolean } = {}): Promise<Api> {
   const gh = await run('gh', ['--version']).then(
     () => true,
     () => false,
   );
-  return retrying(gh ? viaGh : viaFetch);
+  const ask = gh ? viaGh : viaFetch;
+  return retrying(async (path) => readAnswer(path, await ask(path)), options);
 }
 
-/** per_page=100 でページを順に読む。key は、ワークフローの実行のように配列が包まれているとき */
-export async function pages(api: Api, path: string, max: number, key?: string): Promise<Json[]> {
-  const out: Json[] = [];
-  for (let page = 1; page <= max; page += 1) {
-    const got = await api(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
-    const rows = list(key === undefined ? got : rec(got)[key]);
-    out.push(...rows);
-    if (rows.length < 100) break;
-  }
-  return out;
-}
-
-/** 同時に limit 個まで。順番は入力と同じ */
+/** 同時に limit 個まで。順番は入力と同じ。どれかが落ちたら、新しいものは始めない */
 export async function pool<T, R>(
   items: readonly T[],
   limit: number,
@@ -75,9 +129,22 @@ export async function pool<T, R>(
 ): Promise<R[]> {
   const out = new Array<R>(items.length);
   const queue = items.entries();
+  let stopped = false;
   const worker = async (): Promise<void> => {
-    for (const [index, item] of queue) out[index] = await work(item);
+    for (const [index, item] of queue) {
+      if (stopped) return;
+      try {
+        out[index] = await work(item);
+      } catch (error) {
+        stopped = true;
+        throw error;
+      }
+    }
   };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  // 落ちても、始めていたものは終わるまで待つ。読めた分が控えに残り、次の続きになる
+  const ended = await Promise.allSettled(
+    Array.from({ length: Math.min(limit, items.length) }, worker),
+  );
+  for (const end of ended) if (end.status === 'rejected') throw end.reason;
   return out;
 }
