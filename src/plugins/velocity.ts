@@ -1,55 +1,13 @@
 import { ChartLineIcon } from '@soroe/icons/preact';
 
 import { changes } from '../findings.ts';
-import type { Pull } from '../github/pulls.ts';
-import type { RepoOptions } from '../github/repo.ts';
 import { percent, quantile, sum } from '../math.ts';
 import { byBucket, inside, type Period, type Point, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { BUCKET_MS, floor, short } from '../time.ts';
+import { closesOf } from './issues.ts';
+import { byOwn, CLUES, judge, MOST, PURPOSES, REST, type Verdict } from './purpose.ts';
 import { lines, mergedOf, perRepo } from './shared.ts';
-
-const REST = 'その他';
-/** 観点を、何のための仕事かにまとめる。無いものは REST */
-const PURPOSES: Readonly<Record<string, string>> = {
-  機能: '新しい機能',
-  '見た目・UI': '新しい機能',
-  アクセシビリティ: '新しい機能',
-  多言語: '新しい機能',
-  不具合の直し: '直し',
-  セキュリティ: '直し',
-  速さ: '保守と改善',
-  テスト: '保守と改善',
-  '設定・CI': '保守と改善',
-  整理: '保守と改善',
-  リリース: '保守と改善',
-  計測: '保守と改善',
-  依存関係: '保守と改善',
-  ドキュメント: 'ドキュメント',
-};
-const DEFAULT_NAMES = ['新しい機能', '直し', '保守と改善', 'ドキュメント'];
-/** 色で見分けられるのは、REST を入れて 8 つまで */
-const MOST = 7;
-
-/** 何のための仕事か。設定があれば、上から順に当てる */
-export function purposeOf(
-  pr: Pick<Pull, 'title' | 'labels' | 'viewpoint' | 'kind'>,
-  own: RepoOptions['investments'],
-): string {
-  if (own !== undefined)
-    return (
-      own
-        .slice(0, MOST)
-        .find(
-          ({ labels = [], title }) =>
-            labels.some((label) => pr.labels.includes(label)) || title?.test(pr.title) === true,
-        )?.name ?? REST
-    );
-  const purpose = PURPOSES[pr.viewpoint];
-  if (purpose !== undefined) return purpose;
-  // 題名で決まらないものは、ラベルで決めた種類を使う
-  return pr.kind === '機能' ? '新しい機能' : pr.kind === '直し' ? '直し' : REST;
-}
 
 const POINTS = /^(?:sp|points?|story[ -]?points?|estimate)[\s:/=-]*(\d+(?:\.\d+)?)$/i;
 /** ラベルに書いた見積もり。無ければ null */
@@ -61,7 +19,8 @@ export function pointsOf(labels: readonly string[], pattern: RegExp = POINTS): n
   return null;
 }
 
-type Work = { at: number; purpose: string; lines: number };
+/** by と detail は、見分けた手がかり。分け方を設定で決めていれば無い */
+type Work = { at: number; number: number; purpose: string; lines: number } & Partial<Pick<Verdict, 'by' | 'detail'>>;
 type Data = {
   rows: Work[];
   names: string[];
@@ -96,6 +55,33 @@ function pace(rows: readonly Work[], period: Period): Point[] {
   }));
 }
 
+const SHOWN = 20;
+/** 何を見て分けたか。間違いに気付いて、設定で直せるように */
+function reasons(rows: readonly Work[]): Panel[] {
+  const newest = rows.toSorted((a, b) => b.at - a.at).slice(0, SHOWN);
+  return [
+    {
+      type: 'table',
+      title: '何を見て分けたか（全期間）',
+      head: ['手がかり', 'PR', '割合（%）'],
+      rows: CLUES.flatMap((clue) => {
+        const count = rows.filter(({ by }) => by === clue).length;
+        return count === 0 ? [] : [[clue, count, percent(count, rows.length)]];
+      }),
+    },
+    {
+      type: 'table',
+      title: `新しい ${newest.length} 本の見分け`,
+      head: ['PR', '何のため', '手がかり'],
+      rows: newest.map(({ number, purpose, by = '', detail = '' }) => [
+        `#${number}`,
+        purpose,
+        detail === '' ? by : `${by}（${detail}）`,
+      ]),
+    },
+  ];
+}
+
 export const velocity = definePlugin<Data>({
   name: 'velocity',
   title: '開発の速さと、力の配り方',
@@ -106,11 +92,13 @@ export const velocity = definePlugin<Data>({
     const { investments, points: pattern } = repo.options;
     const merged = mergedOf(await repo.pulls());
     const issues = repo.data.repo.issues ? await repo.data.issues() : [];
-    const own = investments?.slice(0, MOST).map(({ name }) => name) ?? DEFAULT_NAMES;
+    const labelsOf = new Map(issues.map(({ number, labels }) => [number, labels]));
+    const own = investments?.slice(0, MOST).map(({ name }) => name) ?? PURPOSES;
     return {
       rows: merged.map((pr) => ({
         at: pr.merged,
-        purpose: purposeOf(pr, investments),
+        number: pr.number,
+        ...(investments === undefined ? judge(pr, closesOf(pr.body, repo.name).flatMap((number) => labelsOf.get(number) ?? []), repo.categories) : { purpose: byOwn(pr, investments) }),
         lines: lines(pr),
       })),
       names: [...new Set([...own, REST])],
@@ -198,6 +186,7 @@ export const velocity = definePlugin<Data>({
         }),
       },
     );
+    if (rows.some(({ by }) => by !== undefined)) panels.push(...reasons(rows));
     if (spans.length >= 2)
       panels.push({
         type: 'table',
