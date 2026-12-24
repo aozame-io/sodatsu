@@ -199,6 +199,10 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     });
     for (const pr of pulls) created.push(pr.created);
   }
+  // PR を使わない開発なら、コミットで期間を決める。読めなかったことは、注意に出る
+  if (created.length === 0)
+    for (const repo of repos)
+      for (const { committedAt } of await repo.data.commits().catch(() => [])) created.push(committedAt ?? now);
   const first = created.reduce((a, b) => Math.min(a, b), now);
   const period = periodOf(now, config.tz ?? 0, config.bucket ?? pickBucket(first, now));
 
