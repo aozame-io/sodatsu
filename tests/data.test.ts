@@ -148,6 +148,20 @@ describe('取りこぼし', () => {
     expect(asked[1]).toBe('repos/acme/web/issues?per_page=100&after=abc%3D');
   });
 
+  test('300 ページで続きが無いと言われても、詰まっていれば、切れたと言う', async () => {
+    const { data } = await open({}, { maxRows: 50_000 }, () => async (path) => {
+      if (!path.includes('/issues/events')) return {};
+      const page = /page=(\d+)$/.exec(path)?.[1];
+      const rows = Array.from({ length: 100 }, (_, i) => ({ id: Number(page) * 100 + i, created_at: ago(1) }));
+      return readAnswer(path, {
+        status: 200, body: JSON.stringify(rows),
+        header: (name) => (name === 'link' && page !== '300' ? `<https://x/y?per_page=100&page=${Number(page) + 1}>; rel="next"` : null),
+      });
+    });
+    expect(await data.events()).toHaveLength(30_000);
+    expect(gaps(data.coverage(), 'events')).toBe('新しい方から 30,000 件だけ');
+  });
+
   test('途中のページから先を GitHub が断ったら、読めた分を残して、切れたと言う', async () => {
     const labels = Array.from({ length: 500 }, (_, i) => ({ name: `${i}` }));
     const { data } = await open({ more: { labels } }, {}, (api) => async (path) => {
