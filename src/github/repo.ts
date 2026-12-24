@@ -6,10 +6,22 @@ import { promisify } from 'node:util';
 import { type Json, num, rec, str, time } from '../json.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
 import { minutes } from '../time.ts';
-import { type Api, pages } from './client.ts';
+import { type Api, pages, pool } from './client.ts';
+import { type Job, readJobs } from './jobs.ts';
 import { type Pull, readPulls } from './pulls.ts';
 
-export type Run = { sha: string; branch: string; start: number; end: number; conclusion: string };
+export type Run = {
+  id: number;
+  /** ワークフローの名前 */
+  workflow: string;
+  /** 何回目か。やり直すと増え、end だけが新しくなる */
+  attempt: number;
+  sha: string;
+  branch: string;
+  start: number;
+  end: number;
+  conclusion: string;
+};
 /** 既定ブランチが赤かった区間。落ちた回の終わりから、次に通った回の終わりまで。続いていれば null */
 export type Red = { from: number; minutes: number | null };
 export type Issue = { number: number; created: number; outside: boolean };
@@ -51,6 +63,8 @@ export type Repo = {
   /** PR の CI。古い順 */
   pullRuns(): Promise<Run[]>;
   red(): Promise<Red[]>;
+  /** 回ごとのジョブ。1 回につき 1 度 API を呼ぶので、要る回だけを渡す。順番は入力と同じ */
+  jobs(runs: readonly Run[]): Promise<Job[][]>;
   /** リリースを出した時刻。古い順 */
   releases(): Promise<number[]>;
   issues(): Promise<Issue[]>;
@@ -68,9 +82,11 @@ export type Repo = {
 
 export type ReadOptions = { since: number | null; maxPulls: number; cache: string };
 
-const decided = (run: Run): boolean => run.conclusion === 'failure' || run.conclusion === 'success';
+type Result = Pick<Run, 'sha' | 'conclusion'>;
+type PullRun = Pick<Run, 'sha' | 'branch' | 'start' | 'conclusion'>;
+const decided = (run: Result): boolean => run.conclusion === 'failure' || run.conclusion === 'success';
 
-export function redSpans(mainRuns: readonly Run[]): Red[] {
+export function redSpans(mainRuns: readonly Pick<Run, 'start' | 'end' | 'conclusion'>[]): Red[] {
   const out: Red[] = [];
   let from: number | null = null;
   for (const run of mainRuns) {
@@ -88,7 +104,7 @@ export function redSpans(mainRuns: readonly Run[]): Red[] {
  * CI の回を PR に結ぶ。まずコミットの sha で探す。積んだ PR や、ほかの PR を取りこんだ PR には同じコミットが
  * 入っているので、走ったときに開いていたもの、それでも決まらなければブランチが同じものに絞る。
  */
-function pullOf(run: Run, candidates: readonly Pull[]): Pull | undefined {
+function pullOf(run: PullRun, candidates: readonly Pull[]): Pull | undefined {
   const sameBranch = (pr: Pull): boolean => pr.branch === run.branch;
   const open = candidates.filter(
     (pr) => pr.created <= run.start && run.start <= (pr.closed ?? Infinity),
@@ -100,8 +116,8 @@ function pullOf(run: Run, candidates: readonly Pull[]): Pull | undefined {
 
 export function checksOf(
   pulls: readonly Pull[],
-  mainRuns: readonly Run[],
-  pullRuns: readonly Run[],
+  mainRuns: readonly Result[],
+  pullRuns: readonly PullRun[],
 ): Map<number, Checks> {
   const out = new Map<number, Checks>(
     pulls.map((pr) => [pr.number, { fails: null, brokeMain: null }]),
@@ -164,6 +180,9 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
       );
     return rows
       .map((run) => ({
+        id: num(run, 'id'),
+        workflow: str(run, 'name'),
+        attempt: num(run, 'run_attempt'),
         sha: str(run, 'head_sha'),
         branch: str(run, 'head_branch'),
         start: time(run, 'created_at') ?? 0,
@@ -174,13 +193,16 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
   };
   const query = since === null ? '' : `&since=${since}`;
 
+  const cache = join(read.cache, options.repo.replace('/', '__'));
+  const jobsOf = new Map<number, Promise<Job[]>>();
+
   const pulls = once(async () => {
     const got = await readPulls(api, base, {
       humanMergeLabel: options.humanMergeLabel,
       categories,
       since: read.since,
       max: read.maxPulls,
-      cache: join(read.cache, options.repo.replace('/', '__')),
+      cache,
     });
     if (got.cut) notes.push(`PR は、新しい方から ${read.maxPulls} 本だけ。`);
     return got.pulls;
@@ -206,6 +228,12 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
     pullRuns,
     checks: once(async () => checksOf(await pulls(), await mainRuns(), await pullRuns())),
     red: once(async () => redSpans(await mainRuns())),
+    jobs: (list) =>
+      pool(list, 8, (run) => {
+        const got = jobsOf.get(run.id) ?? readJobs(api, base, cache, run);
+        jobsOf.set(run.id, got);
+        return got;
+      }),
     releases: once(async () => {
       const rows = await pages(api, `${base}/releases`, 10);
       return rows

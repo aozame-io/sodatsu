@@ -12,6 +12,8 @@ export type Change = {
   better?: 'up' | 'down';
   /** これより小さい差は、比で大きくても取り上げない（amount のとき） */
   least?: number;
+  /** 何倍から取り上げるか（amount のとき）。既定は 1.5 */
+  ratio?: number;
   /** count の数え方。既定は「本」 */
   counter?: string;
 };
@@ -34,7 +36,7 @@ export function change(c: Change, label: string): Finding | null {
   const big =
     c.kind === 'percent'
       ? Math.abs(diff) >= POINTS
-      : diff !== 0 && high >= low * RATIO && Math.abs(diff) >= (c.least ?? 0);
+      : diff !== 0 && high >= low * (c.ratio ?? RATIO) && Math.abs(diff) >= (c.least ?? 0);
   if (!big) return null;
   const up = diff > 0;
   let tone: Finding['tone'] = 'neutral';
