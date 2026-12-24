@@ -1,0 +1,6 @@
+node_modules
+dist
+*.tgz
+# 控えと、書き出したレポート。リポジトリに入れない
+.sodatsu-cache
+sodatsu-report
