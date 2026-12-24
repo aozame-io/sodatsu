@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import type { Page, Report } from './build.ts';
 import { UsageError } from './errors.ts';
 import { rec } from './json.ts';
+import { digest } from './render/digest.ts';
 import { html } from './render/html.ts';
 import { markdown } from './render/markdown.ts';
 import { stamp } from './time.ts';
@@ -61,6 +62,7 @@ export async function write(report: Report, out: string): Promise<string[]> {
       written.set(fileOf(page), await html(report, page, { home: 'index.html', repos: [] }));
   const all = overview === null ? pages : [overview, ...pages];
   written.set('report.md', all.map((page) => markdown(report, page)).join('\n'));
+  written.set('digest.txt', digest(report, top));
   const names = [...written.keys(), SUMMARY];
   const summary = {
     tool: 'sodatsu',

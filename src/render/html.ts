@@ -220,7 +220,7 @@ function findingsOf(page: Page, all: readonly Page[]): ComponentChild {
     h(
       Muted,
       null,
-      '直近と、その前の同じ長さの期間を、決まった規則で比べたもの。原因までは言っていない。',
+      '直近と、その前の同じ長さの期間を、決まった規則で比べたもの。目標を決めていれば、越えているものも入る。原因までは言っていない。',
     ),
     body,
   );

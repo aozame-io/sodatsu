@@ -230,6 +230,7 @@ describe('複数のリポジトリ', () => {
       'acme--web.html',
       'acme--api.html',
       'report.md',
+      'digest.txt',
       'summary.json',
     ]);
     expect(await readFile(join(out, 'index.html'), 'utf8')).toContain('href="acme--web.html"');
@@ -342,6 +343,8 @@ describe('自作のプラグイン', () => {
     await expect(wrong({ repos: ['acme/web', 'Acme/Web'] })).rejects.toThrow('2 回');
     await expect(wrong({ plugins: [waits, waits] })).rejects.toThrow('2 つある');
     await expect(wrong({ publish: ['typo'] })).rejects.toThrow('typo');
+    await expect(wrong({ digest: { url: 'javascript:alert(1)' } })).rejects.toThrow('digest');
+    await expect(wrong({ digest: { most: 0 } })).rejects.toThrow('digest');
   });
 });
 
@@ -351,7 +354,7 @@ describe('書き出し', () => {
     const both = { 'acme/web': web, 'acme/himitsu': { ...web, private: true } };
     await write((await run(both, { audience: 'internal' })).report, out);
     await write((await run({ 'acme/web': web })).report, out);
-    expect((await readdir(out)).toSorted()).toEqual(['index.html', 'report.md', 'summary.json']);
+    expect((await readdir(out)).toSorted()).toEqual(['digest.txt', 'index.html', 'report.md', 'summary.json']);
     expect(await contents(out)).not.toContain('himitsu');
   });
 

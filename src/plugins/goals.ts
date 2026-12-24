@@ -146,4 +146,19 @@ export const goals = definePlugin<Goals | null>({
       panels.push({ type: 'table', title: 'いま、目標を越えている PR', head: ['PR', '目標', 'いま'], rows: late });
     return panels;
   },
+  findings(data) {
+    if (data === null) return [];
+    const { wanted, open } = data;
+    const late = open.filter((row) => rulesOf(wanted).some((rule) => rule.over(row) !== null));
+    const names = late.slice(0, 5).map(({ number }) => `#${number}`).join('、');
+    const most = wanted.openPulls;
+    return [
+      ...(late.length === 0
+        ? []
+        : [{ tone: 'neutral' as const, text: `目標を越えている、開いた PR が ${late.length} 本ある（${names}${late.length > 5 ? ' ほか' : ''}）。` }]),
+      ...(most === undefined || open.length <= most
+        ? []
+        : [{ tone: 'neutral' as const, text: `開いている PR が ${open.length} 本で、目標の ${most} 本より多い。` }]),
+    ];
+  },
 });

@@ -31,9 +31,30 @@ npx --no-install sodatsu build --repo acme/web
 | `index.html` | レポート。サーバーは要らない。JavaScript を切っていても、指標の一覧は読める。複数のリポジトリなら、まとめのページ |
 | `<owner>--<name>.html` | リポジトリごとのページ（複数のとき） |
 | `report.md` | 同じ数字の文章。CI の Summary やチャットに貼る |
+| `digest.txt` | 変わった所だけの、短い知らせの文面。[知らせる](#知らせる) |
 | `summary.json` | 同じ数字の JSON |
 
 閉じた PR、終わった CI のジョブ、コミットが変えたファイルの名前は `.sodatsu-cache/` に控えて、次からは読み直さない。このフォルダと `sodatsu-report/`・`sodatsu-data/` は `.gitignore` に入れる。
+
+## 知らせる
+
+sodatsu は、知らせの文面を `digest.txt` に書くところまでをする。どこへも送らない。中身は、悪くなった数字、目立つ数字、良くなった数字の順で、比べるだけの数が無いものは載せない。目標（`goals`）を書いていれば、越えている PR の番号も載る。
+
+```js
+digest: { url: 'https://example.com/report/', most: 5 }, // レポートの場所と、載せる数の上限（省くと 8）
+```
+
+送るところは、使う側のワークフローに書く。Slack の Incoming Webhook なら、たとえば次のようになる（この例は Slack へ送って試していない）。`&`・`<`・`>` を置き換えるのは、文面から全員への呼びかけやリンクが作られないようにするため。
+
+```yaml
+- run: |
+    jq -Rs '{text: (gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;"))}' sodatsu-report/digest.txt |
+      curl --fail --silent --show-error -H 'Content-Type: application/json' -d @- "$SLACK_WEBHOOK_URL"
+  env:
+    SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+```
+
+`internal` のレポートの文面には、非公開リポジトリの名前や数字が入る。送り先は、それを見てよい所にする。
 
 ## データだけを取る
 
@@ -102,6 +123,7 @@ export default defineConfig({
 | `maxPulls` | 読む PR の上限。リポジトリごとに、新しい方から。省くと 5000 |
 | `maxRows` | PR 以外の一覧（CI の実行、コメントなど）の、種類ごとの上限。新しい方から。省くと 20000 |
 | `bucket` | グラフの区切り。`'hour'`・`'day'`・`'week'`。省くと、期間が 7 日までは時間、120 日までは日、その先は週 |
+| `digest` | `digest.txt` に書くレポートの場所と、載せる数の上限。[知らせる](#知らせる) |
 
 リポジトリごとの設定:
 
