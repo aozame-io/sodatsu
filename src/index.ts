@@ -30,6 +30,7 @@ export {
   collisions,
   cycleTime,
   delivery,
+  direct,
   goals,
   issues,
   type LabelGroups,

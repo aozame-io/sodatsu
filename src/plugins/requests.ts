@@ -3,6 +3,7 @@ import { LightbulbIcon } from '@soroe/icons/preact';
 import { median, numbers, percent, round1, sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { BUCKET_MS, floor, minutes, short } from '../time.ts';
+import { closesOf } from './issues.ts';
 import { mergedOf, perRepo } from './shared.ts';
 
 type Row = {
@@ -17,8 +18,6 @@ type Data = {
   /** 始まりの時刻が GitHub の外から来た。グラフから時刻が読み取れるので、推移を出さない */
   outside: boolean;
 };
-
-const CLOSES = /(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? +#(\d+)/i;
 
 const toFirst = (row: Row): number | null =>
   row.start === null || row.merges[0] === undefined ? null : minutes(row.start, row.merges[0]);
@@ -36,7 +35,10 @@ export const requests = definePlugin<Data>({
         ? (await repo.issues()).map((issue) => [String(issue.number), issue.created])
         : Object.entries(own.startedAt).map(([id, at]) => [id, Date.parse(at)]),
     );
-    const groups = Map.groupBy(await repo.pulls(), (pr) => (own?.pattern ?? CLOSES).exec(pr.body)?.[1]);
+    // 2 つ以上閉じていれば、始めに書いてあるもの
+    const idOf = (body: string): string | undefined =>
+      own?.pattern === undefined ? closesOf(body, repo.name)[0]?.toString() : own.pattern.exec(body)?.[1];
+    const groups = Map.groupBy(await repo.pulls(), (pr) => idOf(pr.body));
     const rows: Row[] = [];
     for (const [id, pulls] of groups) {
       // Issue の一覧に無い番号は、消えた Issue か、PR を指している

@@ -8,6 +8,7 @@ import type { JobData, RunData } from '../data/types.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
 import { minutes, type WorkHours } from '../time.ts';
 import type { Api } from './client.ts';
+import { type Landing, landingsOf } from './landed.ts';
 import { type Pull, toPull } from './pulls.ts';
 
 export type Job = JobData;
@@ -115,6 +116,8 @@ export type Repo = {
   issues(): Promise<Issue[]>;
   /** PR の番号ごとの、会話とレビューのコメントの数 */
   comments(): Promise<Map<number, number>>;
+  /** 既定ブランチに入った変更。PR で入ったものと、直接入れたもの。古い順 */
+  landings(): Promise<Landing[]>;
   /** 既定ブランチのコミットの文 */
   commits(): Promise<string[]>;
   /** クローンが無ければ空 */
@@ -312,8 +315,8 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
       const jobs = await data.jobs(tries);
       return tries.map(({ id, conclusion, end }, i) => {
         const own = jobs[i] ?? [];
-        // やり直した回の end は、GitHub の記録では後の回と混ざることがあるので、ジョブの終わりを見る
-        const ends = before.has(id) ? own.map((job) => job.end) : [];
+        // 回の end は、GitHub の記録では後から動くことがあるので、ジョブの終わりを見る
+        const ends = own.map((job) => job.end);
         return { conclusion, end: ends.length > 0 ? Math.max(...ends) : end, jobs: own };
       });
     },
@@ -336,6 +339,7 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
       }
       return out;
     }),
+    landings: once(async () => landingsOf(await data.commits(), await pulls())),
     commits: once(async () => (await data.commits()).map(({ message }) => message)),
     size: once(async () =>
       options.clone === undefined ? [] : sizeOf(options.clone, categories),

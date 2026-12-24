@@ -7,7 +7,7 @@ import { FlagIcon } from '@soroe/icons/preact';
 
 import { rowsBy } from '../src/client/timeline.tsx';
 import { LIMITS } from '../src/findings.ts';
-import { build, type Config, definePlugin, standard, write } from '../src/index.ts';
+import { build, type Config, definePlugin, GROUPS, standard, write } from '../src/index.ts';
 import { periodOf } from '../src/period.ts';
 import { HOUR } from '../src/time.ts';
 import { compare, compareAll, metricOf, METRICS, partsOf, titleOf } from '../src/view/metrics.ts';
@@ -132,6 +132,13 @@ describe('設定の view', () => {
       expect(role as string).toBe(id);
       expect(panels).toEqual([...ROLES[id as RoleId].panels]);
     }
+  });
+
+  test('付いてくる指標は、どれもアイコンと、決まった分類を持つ', () => {
+    const lost = standard({ with: 'all' }).filter(
+      ({ icon, group }) => icon === undefined || !(GROUPS as readonly (string | undefined)[]).includes(group),
+    );
+    expect(lost.map(({ name }) => name)).toEqual([]);
   });
 
   test('画面から写した文を貼ると、同じ形になる', () => {

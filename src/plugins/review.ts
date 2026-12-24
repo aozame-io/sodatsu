@@ -150,7 +150,7 @@ export const review = definePlugin<Data>({
         label: 'いちばん多く見た人に集まった割合',
         value: percent(reviewers[0] ?? 0, total),
         unit: '%',
-        hint: `全期間。レビューした人は ${reviewers.length} 人。均等なら ${percent(1, reviewers.length)}%`,
+        hint: `全期間。入らなかった PR のレビューも数える。レビューした人は ${reviewers.length} 人。均等なら ${percent(1, reviewers.length)}%`,
       },
       {
         type: 'table',

@@ -23,6 +23,7 @@ import type {
   IssueData,
   JobData,
   LabelData,
+  MainCommitData,
   MilestoneData,
   PullData,
   ReleaseData,
@@ -54,7 +55,7 @@ export type Data = {
   /** 回ごとの、attempt 回目のジョブ。1 つにつき 1 度 API を呼ぶ。順番は入力と同じ */
   jobs(runs: readonly { id: number; attempt: number; conclusion: string | null }[]): Promise<JobData[][]>;
   /** 既定ブランチのコミット。新しい順 */
-  commits(): Promise<CommitData[]>;
+  commits(): Promise<MainCommitData[]>;
   /** コミットごとの、変えたファイル（3,000 個まで）。1 つにつき 1 度 API を呼ぶ。順番は入力と同じ */
   commitFiles(shas: readonly string[]): Promise<FileData[][]>;
   /** PR は入らない */
@@ -450,7 +451,10 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
       reading('commits', async () => {
         const path = `commits?sha=${encodeURIComponent(repo.defaultBranch)}${after}`;
         if (since !== null) gap('commits', 'setting', `${new Date(since).toISOString().slice(0, 10)} より後だけ`);
-        return (await all('commits', path, 'sha')).map(commitOf);
+        return (await all('commits', path, 'sha')).map((row) => ({
+          ...commitOf(row),
+          parents: names(row['parents'], 'sha'),
+        }));
       }),
     ),
     // PR も混ざって返るので、除く

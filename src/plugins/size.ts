@@ -60,7 +60,7 @@ export const size = definePlugin<Data>({
           total += ordered[next]?.growth ?? 0;
         growth.push({ label: short(at, period.bucket, period.tz), value: total });
       }
-    const panels: Panel[] = [
+    const byPulls: Panel[] = [
       {
         type: 'table',
         title: 'PR の重さ',
@@ -87,6 +87,7 @@ export const size = definePlugin<Data>({
       },
       { type: 'line', title: 'PR で増えた行の積み上げ', unit: '行', points: growth },
     ];
+    const panels = rows.length === 0 ? [] : byPulls;
     if (sizes.length > 0) {
       const linesOf = (name: string): number =>
         sizes.find((row) => row.category === name)?.lines ?? 0;
