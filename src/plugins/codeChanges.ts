@@ -4,24 +4,28 @@ import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 
 import { percent, sum } from '../math.ts';
-import type { Period, Point } from '../period.ts';
+import { inside, type Period, type Point } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { type Category, categoryNames, categoryOf, isCounted } from '../rules.ts';
 import { BUCKET_MS, DAY, floor, short } from '../time.ts';
 import { type Merged, mergedOf, mid, perRepo } from './shared.ts';
 
 export type Fate = { category: string; added: number; rewritten: number };
+/** 1 回の変更で変えた行。fresh は純粋に増えた行、young は入ってすぐの行、old は前からあった行を、消したか書き換えたもの */
+export type Work = { at: number; fresh: number; young: number; old: number };
 
 /**
  * `git log -p -U0` を古い順に読み、行ごとに、いつ入ったかを持って進む。
- * 入ってから window の間に消えたか書き換わった行を、分類ごとに数える。まだ window が過ぎていない行は、分母にも入れない。
+ * fates は、入ってから window の間に消えたか書き換わった行を、分類ごとに数えたもの。まだ window が過ぎていない行は、分母にも入れない。
+ * works は、変えた行を、相手の行の古さで分けたもの。
  */
-export async function fates(
+export async function walk(
   log: AsyncIterable<string>,
   categories: readonly Category[],
   window: number,
   now: number,
-): Promise<Fate[]> {
+): Promise<{ fates: Fate[]; works: Work[] }> {
+  const works: Work[] = [];
   const out = new Map<string, Fate>();
   /** ファイルごとの、行が入った時刻 */
   const files = new Map<string, number[]>();
@@ -44,8 +48,10 @@ export async function fates(
       if (!line.startsWith('\\')) body -= 1;
       continue;
     }
-    if (line.startsWith('commit ')) at = Number(line.slice(7)) * 1000;
-    else if (line.startsWith('diff --git ')) [from, to, shift] = ['', '', 0];
+    if (line.startsWith('commit ')) {
+      at = Number(line.slice(7)) * 1000;
+      works.push({ at, fresh: 0, young: 0, old: 0 });
+    } else if (line.startsWith('diff --git ')) [from, to, shift] = ['', '', 0];
     else if (line.startsWith('rename from ')) from = line.slice(12);
     else if (line.startsWith('rename to ')) {
       files.set(line.slice(10), files.get(from) ?? []);
@@ -64,14 +70,20 @@ export async function fates(
     // 消す行が無いハンクの番号は「その行の後ろ」を指す
     const index = (gone === 0 ? start : start - 1) + shift;
     const tail = lines.splice(index);
-    for (const birth of tail.splice(0, gone))
-      if (birth + window <= now && at - birth < window) row.rewritten += 1;
+    const work = works.at(-1);
+    for (const birth of tail.splice(0, gone)) {
+      const young = at - birth < window;
+      if (work !== undefined) work[young ? 'young' : 'old'] += 1;
+      if (young && birth + window <= now) row.rewritten += 1;
+    }
+    // 消した行の代わりに入った行は、書き直しのほうで数えてある
+    if (work !== undefined) work.fresh += Math.max(0, born - gone);
     for (let i = 0; i < born; i += 1) lines.push(at);
     for (const birth of tail) lines.push(birth);
     shift += born - gone;
     if (at + window <= now) row.added += born;
   }
-  return [...out.values()];
+  return { fates: [...out.values()], works };
 }
 
 /** 履歴が途中までしか無いクローン。古い行が、いま入ったように見えてしまう */
@@ -80,13 +92,13 @@ async function isShallow(clone: string): Promise<boolean> {
   return stdout.trim() === 'true';
 }
 
-async function readFates(clone: string, categories: readonly Category[], window: number, now: number): Promise<Fate[]> {
+async function readHistory(clone: string, categories: readonly Category[], window: number, now: number) {
   const args = ['-C', clone, '-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
   // 既定ブランチから見た 1 回の変更ずつ。PR の途中の書き直しは入らない
   args.push('log', '--first-parent', '-m', '--reverse', '-M', '-U0', '-p', '--no-color', '--no-ext-diff', '--format=commit %ct', 'HEAD');
   const git = spawn('git', args, { stdio: ['ignore', 'pipe', 'inherit'] });
   const done = new Promise<number | null>((resolve, reject) => git.on('close', resolve).on('error', reject));
-  const found = await fates(createInterface({ input: git.stdout, crlfDelay: Infinity }), categories, window, now);
+  const found = await walk(createInterface({ input: git.stdout, crlfDelay: Infinity }), categories, window, now);
   if ((await done) !== 0) throw new Error('git log が失敗した');
   return found;
 }
@@ -111,7 +123,30 @@ export function totals(
 }
 
 type Row = { merged: number; commits: number; after: number; add: Record<string, number>; del: Record<string, number> };
-type Data = { rows: Row[]; commits: number[]; names: string[]; fates: Fate[] | null; shallow: boolean; window: number };
+type Data = { rows: Row[]; commits: number[]; names: string[]; fates: Fate[] | null; works: Work[]; shallow: boolean; window: number };
+
+function breakdown(works: readonly Work[], span: string, { last, prev, label }: Period): Panel {
+  const share = (list: readonly Work[], of: (work: Work) => number): number | null =>
+    percent(sum(list.map(of)), sum(list.map(({ fresh, young, old }) => fresh + young + old)));
+  const kinds: readonly (readonly [name: string, of: (work: Work) => number])[] = [
+    ['新しく増えた行', ({ fresh }) => fresh],
+    [`入って ${span}以内の行の書き直し`, ({ young }) => young],
+    ['それより古い行の書き直し', ({ old }) => old],
+  ];
+  const within = (span: Period['last']): Work[] => works.filter(({ at }) => inside(at, span));
+  return {
+    type: 'table',
+    title: '変えた行の内訳（既定ブランチ）',
+    head: ['何を変えたか', `直近${label}（%）`, 'その前（%）', '全履歴（%）', '全履歴の行'],
+    rows: kinds.map(([name, of]) => [
+      name,
+      share(within(last), of),
+      share(within(prev), of),
+      share(works, of),
+      sum(works.map(of)),
+    ]),
+  };
+}
 
 export const codeChanges = definePlugin<Data>({
   name: 'code-changes',
@@ -135,6 +170,7 @@ export const codeChanges = definePlugin<Data>({
     const window = period.bucket === 'hour' ? DAY : 14 * DAY;
     const { clone } = repo.options;
     const shallow = clone !== undefined && (await isShallow(clone));
+    const history = clone === undefined || shallow ? null : await readHistory(clone, categories, window, period.now);
     return {
       rows: mergedOf(pulls).map((pr) => {
         const mine = pr.commits.filter(({ merge }) => !merge);
@@ -148,12 +184,13 @@ export const codeChanges = definePlugin<Data>({
       }),
       commits: [...own.values()].filter((at) => at !== null),
       names: categoryNames(categories).filter((name) => isCounted(name, categories)),
-      fates: clone === undefined || shallow ? null : await readFates(clone, categories, window, period.now),
+      fates: history?.fates ?? null,
+      works: history?.works ?? [],
       shallow,
       window,
     };
   },
-  panels({ rows, commits, names, fates: found, shallow, window }, { period }) {
+  panels({ rows, commits, names, fates: found, works, shallow, window }, { period }) {
     if (rows.length === 0) return [];
     const total = (of: 'add' | 'del', name: string): number => sum(rows.map((row) => row[of][name] ?? 0));
     const all = (row: Row, of: 'add' | 'del'): number => sum(Object.values(row[of]));
@@ -185,6 +222,7 @@ export const codeChanges = definePlugin<Data>({
         hint: `入った ${added.toLocaleString('ja-JP')} 行のうち。消した行と、書き換えた行。ファイルの中で動かした行も入る`,
       });
     }
+    if (works.some(({ fresh, young, old }) => fresh + young + old > 0)) panels.push(breakdown(works, span, period));
     panels.push(
       {
         type: 'table',
