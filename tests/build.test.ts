@@ -103,6 +103,48 @@ describe('標準の指標', () => {
     expect(second.report.pages).toEqual(first.report.pages);
   });
 
+  test('CI の時間は、一度で通った回だけで測る。ジョブは控えから読む', async () => {
+    const many = (from: number, minutes: number): FakePull[] =>
+      Array.from({ length: 12 }, (_, i) => ({
+        title: '✨ 足す',
+        opened: from + i,
+        merged: from + i - 0.5,
+        minutes,
+      }));
+    const slow: FakePull = { title: '✨ 落ちた', opened: 3, merged: 2, minutes: 600 };
+    const repo: FakeRepo = {
+      pulls: [
+        ...many(26, 6),
+        ...many(2, 9),
+        { ...slow, ci: ['failure'] },
+        { ...slow, rerun: true },
+      ],
+    };
+    const cache = await temp();
+    const first = await run({ 'acme/web': repo }, {}, cache);
+    const page = first.report.pages[0];
+    expect(stat(page, 'PR の CI にかかる時間')).toBe(9);
+    // 空きを待つ 30 秒と、最後の 30 秒
+    expect(stat(page, 'うち、何も動いていない時間')).toBe(60);
+    expect(stat(page, 'ジョブを全部足した時間')).toBe(8);
+    const table = page?.sections
+      .find(({ plugin }) => plugin === 'ci-time')
+      ?.panels.find(({ type }) => type === 'table');
+    expect(table).toMatchObject({
+      rows: [
+        ['CI / 試験', 7, 7, 30, 100, 12],
+        ['CI / 用意', 1, 1, 0, 0, 12],
+      ],
+    });
+    const texts = page?.findings.map(({ text }) => text).join('\n');
+    expect(texts).toContain('PR の CI にかかる時間が、6分から9分に上がった');
+    expect(texts).toContain('ジョブ「CI / 試験」の実行時間が、4分から7分に上がった');
+
+    const jobs = (calls: string[]) => calls.filter((c) => c.includes('/jobs')).length;
+    expect(jobs(first.calls)).toBe(24);
+    expect(jobs((await run({ 'acme/web': repo }, {}, cache)).calls)).toBe(0);
+  });
+
   test('without で外せる', async () => {
     const { report } = await run({ 'acme/web': web }, { plugins: standard({ without: ['people'] }) });
     expect(report.pages[0]?.sections.map((s) => s.plugin)).not.toContain('people');

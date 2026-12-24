@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { idleOf, spread } from '../src/plugins/ciTime.ts';
 import { change } from '../src/findings.ts';
 import { checksOf, redSpans } from '../src/github/repo.ts';
 import type { Pull } from '../src/github/pulls.ts';
@@ -91,6 +92,23 @@ describe('CI', () => {
     expect(checks.get(1)).toEqual({ fails: 1, brokeMain: null });
     expect(checks.get(2)).toEqual({ fails: 0, brokeMain: true });
     expect(checks.get(3)).toEqual({ fails: null, brokeMain: null });
+  });
+});
+
+describe('CI の時間', () => {
+  const job = (start: number, end: number) => ({ name: '', queued: 0, start, end, conclusion: '' });
+
+  test('何も動いていない時間は、重なったジョブを 2 回数えない', () => {
+    expect(idleOf(0, 100, [job(10, 50), job(20, 30), job(60, 90)])).toBe(30);
+    expect(idleOf(0, 100, [])).toBe(100);
+    expect(idleOf(0, 100, [job(0, 120)])).toBe(0);
+  });
+
+  test('回を選ぶときは、端から端まで同じ間隔で取り、同じものを 2 回取らない', () => {
+    const items = Array.from({ length: 51 }, (_, i) => i);
+    const chosen = spread(items, 50);
+    expect([chosen[0], chosen.at(-1), new Set(chosen).size]).toEqual([0, 50, 50]);
+    expect(spread([1, 2], 50)).toEqual([1, 2]);
   });
 });
 
