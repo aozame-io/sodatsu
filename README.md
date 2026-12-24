@@ -137,7 +137,7 @@ plugins: standard({
 | `velocity` | 速さの推移と、何に力を配っているか | 出す |
 | `cycle-time` | 最初のコミットから入るまでの時間と、その段階 | 出す |
 | `review` | レビューの回り方 | 出す |
-| `delivery` | デリバリーの 4 指標 | 出す |
+| `delivery` | デリバリーの 5 指標（DORA） | 出す |
 | `release-contents` | リリースごとの中身と間隔、直後の直し | 出す |
 | `rework` | 直しの割合、CI が落ちた割合、赤かった区間 | 出す |
 | `ci-falls` | CI がどこで落ちて、何をして通ったか | 出す |

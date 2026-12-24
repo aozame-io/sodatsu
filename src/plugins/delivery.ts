@@ -5,6 +5,7 @@ import { median, numbers, percent, quantile, round1 } from '../math.ts';
 import { inside, type Period, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { HOUR, minutes } from '../time.ts';
+import { closesOf } from './issues.ts';
 import { mergedOf, perRepo, wait } from './shared.ts';
 
 type Row = {
@@ -54,7 +55,6 @@ async function deploysOf({ options, data, releases }: Repo): Promise<Pick<Data, 
   return { source, tries, times: times.toSorted((a, b) => a - b) };
 }
 
-const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? +#(\d+)/gi;
 type Trouble = { at: number; end: number | null };
 
 /** 障害の始まりと終わり、障害を直した PR */
@@ -62,9 +62,8 @@ async function troubleOf(repo: Repo, merged: readonly Pull[], label: string) {
   const issues = repo.data.repo.issues
     ? (await repo.data.issues()).filter(({ labels }) => labels.includes(label))
     : [];
-  const numbers = new Set(issues.map(({ number }) => number));
-  const closing = (pr: Pull): boolean =>
-    [...pr.body.matchAll(CLOSES)].some(([, number]) => numbers.has(Number(number)));
+  const own = new Set(issues.map(({ number }) => number));
+  const closing = (pr: Pull): boolean => closesOf(pr.body).some((number) => own.has(number));
   const list: Trouble[] = [
     ...issues.map(({ createdAt, closedAt }) => ({ at: createdAt, end: closedAt })),
     // Issue を閉じる PR は、同じ障害。2 回数えない
