@@ -45,10 +45,16 @@ describe('働く時間', () => {
   test('サイクルタイムに効き、ページにそう書く', async () => {
     // NOW は 2026-06-10（水）の 0 時 UTC、日本の 9 時
     const repo: FakeRepo = { pulls: [{ title: '✨ 足す', opened: 22, merged: 2 }] };
-    const { page, stats } = await read(repo, { repos: [{ repo: 'acme/web', workHours: work }], tz: 9, plugins: [cycleTime] });
+    const config: Partial<Config> = { repos: [{ repo: 'acme/web', workHours: work }], tz: 9, plugins: [cycleTime] };
+    const { page, stats } = await read(repo, { ...config, audience: 'internal' });
     // 火曜の 10 時から 18 時まで
     expect(stats[0]).toEqual(['サイクルタイム', 8]);
     expect(page.notes.join()).toContain('月火水木金の 9 時から 18 時');
+    // 1 人のリポジトリでは、その人の働く時間になる。公開のレポートには書かない
+    const open = await read(repo, config);
+    expect(open.stats).toEqual(stats);
+    expect(open.page.notes.join()).toContain('設定した働く時間だけで数えた');
+    expect(open.page.notes.join()).not.toContain('18 時');
   });
 
   test('逆さまの設定では止まる', async () => {
