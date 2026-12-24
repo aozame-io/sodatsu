@@ -1,11 +1,11 @@
 /**
- * PR に付いているリスクの点（0〜1）を集めて、実際の CI の結果と並べるプラグイン。試作。
+ * PR に付いているリスクの点（0〜1）から、次に見る PR を並べる。点が当たっているかを、実際の CI の結果でも確かめる。試作。
  *
  * 点は作らない。PR のコメントに書いてある点を `read` で読む。点の付け方はチームごとに違うので、読み方は使う人が渡す。
  */
 import { type ComponentChild, h } from 'preact';
 
-import { definePlugin, type Finding, median, percent, type Plugin, sum } from '../src/index.ts';
+import { definePlugin, type Finding, median, percent, type Plugin, type Run, sum } from '../src/index.ts';
 
 type Cell = string | number | null;
 export type Band = '高' | '中' | '低';
@@ -13,9 +13,12 @@ const BANDS: readonly Band[] = ['高', '中', '低'];
 /** 割合を比べてよい、PR の本数の下限。これより少ない段には、比べた文を出さない */
 const ENOUGH = 20;
 
+/** look は、見てほしいこと。無ければ空 */
+export type Reading = { score: number; look: string };
+
 export type RiskOptions = {
   /** コメントの本文から点を読む。点のコメントでなければ null */
-  read: (comment: string) => number | null;
+  read: (comment: string) => Reading | null;
   /** この点以上が「高」と「中」 */
   high: number;
   middle: number;
@@ -36,7 +39,42 @@ export type Scored = {
   /** 入れた後の既定ブランチの CI が落ちたか。結果が無ければ null */
   brokeMain: boolean | null;
 };
-export type RiskData = { scored: Scored[]; missing: number };
+export type Ci = '通った' | '落ちた' | '動いている' | '結果なし';
+export type Open = {
+  number: number;
+  title: string;
+  url: string;
+  draft: boolean;
+  created: number;
+  lines: number;
+  ci: Ci;
+  /** 点が無ければ null */
+  score: number | null;
+  look: string;
+  /** 点のコメントを最後に直した後に、push があったか */
+  stale: boolean;
+};
+export type RiskData = { scored: Scored[]; missing: number; open: Open[] };
+
+/** 先頭のコミットの CI。1 つでも落ちていれば「落ちた」、終わっていないものがあれば「動いている」 */
+export function ciOf(runs: readonly Pick<Run, 'conclusion'>[]): Ci {
+  const has = (conclusion: string): boolean => runs.some((run) => run.conclusion === conclusion);
+  if (has('failure') || has('timed_out')) return '落ちた';
+  if (has('in_progress')) return '動いている';
+  return has('success') ? '通った' : '結果なし';
+}
+
+/** まだ見なくてよい訳。いま見られるなら null */
+export function holdOf({ draft, ci, score }: Pick<Open, 'draft' | 'ci' | 'score'>): string | null {
+  if (draft) return '下書き';
+  if (ci === '落ちた') return 'CI が落ちている';
+  if (ci === '動いている') return 'CI が動いている';
+  return score === null ? '点が無い' : null;
+}
+
+/** 見る順。点の高い順で、同じ点なら先に開いた方 */
+export const inOrder = (open: readonly Open[]): Open[] =>
+  open.toSorted((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.created - b.created);
 
 type Rate = { hit: number; all: number };
 const rate = (values: readonly (boolean | null)[]): Rate => ({
@@ -124,52 +162,104 @@ function dots(prs: readonly Scored[], { high, middle }: RiskOptions, branch: str
   );
 }
 
-function waiting(prs: readonly Scored[]): ComponentChild {
-  const open = prs.filter((pr) => pr.state === 'open').toSorted((a, b) => b.score - a.score);
-  if (open.length === 0) return h('p', null, '点の付いた、開いている PR は無い');
+const waited = (from: number, now: number): string => {
+  const hours = (now - from) / 3_600_000;
+  return hours < 1 ? '1 時間以内' : hours < 48 ? `${Math.floor(hours)} 時間前から` : `${Math.floor(hours / 24)} 日前から`;
+};
+
+function next(all: readonly Open[], bandOf: (score: number) => Band, now: number): ComponentChild {
+  const open = inOrder(all);
+  const link = (pr: Open): ComponentChild => h('a', { href: pr.url }, `#${pr.number} ${pr.title}`);
+  const facts = (pr: Open): string =>
+    [
+      `${pr.lines.toLocaleString('ja-JP')} 行`,
+      waited(pr.created, now),
+      ...(pr.ci === '結果なし' ? ['CI の結果なし'] : []),
+      ...(pr.stale ? ['点を付けた後に push がある'] : []),
+    ].join('、');
+  const mark = (pr: Open): string => (pr.score === null ? '' : `${bandOf(pr.score)} ${pr.score.toFixed(2)} `);
+  const ready = open.filter((pr) => holdOf(pr) === null);
+  const held = open.filter((pr) => holdOf(pr) !== null);
   return h(
-    'ul',
-    { class: 'findings' },
-    open.map((pr) =>
-      h('li', null, h('strong', null, `${pr.band} ${pr.score.toFixed(2)} `), h('a', { href: pr.url }, `#${pr.number} ${pr.title}`), `（${pr.lines.toLocaleString('ja-JP')} 行）`),
-    ),
+    'div',
+    null,
+    ready.length === 0
+      ? h('p', null, 'いま見られる PR は無い')
+      : h(
+          'ol',
+          { class: 'findings' },
+          ready.map((pr) =>
+            h('li', { style: 'margin-block-end:var(--soroe-space-s)' }, h('strong', null, mark(pr)), link(pr), `（${facts(pr)}）`, pr.look === '' ? null : h('div', null, `見てほしいこと: ${pr.look}`)),
+          ),
+        ),
+    held.length === 0
+      ? null
+      : [
+          h('p', null, h('strong', null, 'まだ見なくてよいか、点が無い PR')),
+          h('ul', { class: 'findings' }, held.map((pr) => h('li', null, `${holdOf(pr)}: ${mark(pr)}`, link(pr), `（${facts(pr)}）`))),
+        ],
   );
 }
 
-type Comment = { body?: string; issue_url: string };
+type Comment = { body?: string; issue_url: string; updated_at: string };
+type OpenRow = { number: number; draft?: boolean; head: { sha: string } };
 
-export const prRisk = (options: RiskOptions): Plugin<RiskData> =>
-  definePlugin<RiskData>({
+export function prRisk(options: RiskOptions): Plugin<RiskData> {
+  const bandOf = (score: number): Band => (score >= options.high ? '高' : score >= options.middle ? '中' : '低');
+  return definePlugin<RiskData>({
     name: 'pr-risk',
     title: 'PR のリスク（試作）',
     lead: 'PR のコメントに付いている点を集めたもの。点は後から書き換えられるので、読んだ時点の値。',
     async collect({ repo }) {
-      const scores = new Map<number, number>();
+      const scores = new Map<number, Reading & { at: number }>();
       for (let page = 1; ; page += 1) {
         const rows = (await repo.api(`issues/comments?sort=created&direction=asc&per_page=100&page=${page}`)) as Comment[];
-        for (const { body, issue_url } of rows) {
-          const score = options.read(body ?? '');
+        for (const { body, issue_url, updated_at } of rows) {
+          const got = options.read(body ?? '');
           // 同じ PR に 2 つあれば、新しい方
-          if (score !== null) scores.set(Number(issue_url.split('/').at(-1)), score);
+          if (got !== null) scores.set(Number(issue_url.split('/').at(-1)), { ...got, at: Date.parse(updated_at) });
         }
         if (rows.length < 100) break;
       }
       const [pulls, checks] = [await repo.pulls(), await repo.checks()];
       const first = Math.min(...scores.keys());
       const scored = pulls.flatMap((pr): Scored[] => {
-        const score = scores.get(pr.number);
+        const score = scores.get(pr.number)?.score;
         if (score === undefined) return [];
         const { number, title, state, merged } = pr;
         const { fails, brokeMain } = checks.get(number) ?? { fails: null, brokeMain: null };
-        const band = score >= options.high ? '高' : score >= options.middle ? '中' : '低';
         const url = `https://github.com/${repo.name}/pull/${number}`;
-        return [{ number, title, url, state, merged, score, band, lines: pr.netAdditions + pr.netDeletions, fails, brokeMain }];
+        return [{ number, title, url, state, merged, score, band: bandOf(score), lines: pr.netAdditions + pr.netDeletions, fails, brokeMain }];
       });
       // 点を付け始める前の PR は、付け忘れに数えない
       const missing = pulls.filter((pr) => pr.number >= first && pr.state !== 'closed' && !scores.has(pr.number));
-      return { scored, missing: missing.length };
+
+      const byNumber = new Map(pulls.map((pr) => [pr.number, pr]));
+      const runs = await repo.pullRuns();
+      const rows = (await repo.api('pulls?state=open&per_page=100')) as OpenRow[];
+      const open = rows.flatMap(({ number, draft, head }): Open[] => {
+        const pr = byNumber.get(number);
+        if (pr === undefined) return [];
+        const own = runs.filter((run) => run.sha === head.sha);
+        const got = scores.get(number);
+        return [
+          {
+            number,
+            title: pr.title,
+            url: `https://github.com/${repo.name}/pull/${number}`,
+            draft: draft === true,
+            created: pr.created,
+            lines: pr.netAdditions + pr.netDeletions,
+            ci: ciOf(own),
+            score: got?.score ?? null,
+            look: got?.look ?? '',
+            stale: got !== undefined && own.some((run) => run.start > got.at),
+          },
+        ];
+      });
+      return { scored, missing: missing.length, open };
     },
-    panels({ scored, missing }, { repo, period }) {
+    panels({ scored, missing, open }, { repo, period }) {
       const merged = mergedOnly(scored);
       const middle = median(scored.map((pr) => pr.score));
       const highs = inBand(merged, '高');
@@ -178,10 +268,14 @@ export const prRisk = (options: RiskOptions): Plugin<RiskData> =>
         value: scored.filter((pr) => Math.min(9, Math.floor(pr.score * 10 + 1e-9)) === i).length,
       }));
       return [
+        { type: 'html', title: '次に見る PR', node: next(open, bandOf, period.now) },
+        {
+          type: 'text',
+          text: 'CI が通っていて点の付いた PR を、点の高い順に並べた。同じ点なら、先に開いた方が上。このレポートを作った時点のもので、その後の push は入っていない。',
+        },
         { type: 'stat', label: '点の付いた PR', value: scored.length, unit: '本', hint: `付け始めてから、付いていないのは ${missing} 本` },
         { type: 'stat', label: '「高」でマージした PR', value: highs.length, unit: '本', hint: `点の付いたマージ済み ${merged.length} 本のうち` },
         { type: 'stat', label: '点の中央値', value: middle === null ? null : middle.toFixed(2), hint: '0〜1。開いている PR も含む' },
-        { type: 'html', title: 'いま開いている PR（点の高い順）', node: waiting(scored) },
         { type: 'html', title: `点と、入れた後の ${repo.branch} の CI`, node: dots(merged, options, repo.branch, period.tz) },
         {
           type: 'table',
@@ -209,3 +303,4 @@ export const prRisk = (options: RiskOptions): Plugin<RiskData> =>
       { type: 'text', text: `合わせて ${sum(all.map(({ data }) => data.scored.length))} 本。点の付け方がリポジトリで違うと、段は比べられない。` },
     ],
   });
+}
