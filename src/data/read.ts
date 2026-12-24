@@ -593,6 +593,7 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
       reading('results', async () => {
         const { results: from = {}, download } = options;
         const note = (kind: Gap['kind'], text: string): void => gap('results', kind, text);
+        if (options.results === undefined) note('setting', '設定の results に場所を書いていない');
         const listing = { key: 'artifacts', at: 'created_at' };
         // 名前が 1 つに決まっていれば、GitHub に絞ってもらう。ほかの成果物が何万個もあることがある
         const name = typeof from.artifacts === 'string' ? `?name=${encodeURIComponent(from.artifacts)}` : '';
