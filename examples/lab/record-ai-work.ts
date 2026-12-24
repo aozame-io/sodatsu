@@ -21,13 +21,15 @@ export type State = {
   mark: number | null;
   /** 人の許可を待っている */
   waiting: boolean;
+  /** 動いている道具の数。コミットも道具として動くので、0 ならフックが届いていない */
+  running: number;
   model: string | null;
   /** まだコミットに書いていない分（モデルごとのミリ秒） */
   spent: Spent;
   /** コミットの文に書いて、コミットが済むのを待っている分 */
   pending: Spent;
 };
-export const EMPTY: State = { mark: null, waiting: false, model: null, spent: {}, pending: {} };
+export const EMPTY: State = { mark: null, waiting: false, running: 0, model: null, spent: {}, pending: {} };
 /** モデルの名前が分からないうちの分 */
 const NAMELESS = '';
 
@@ -44,20 +46,22 @@ export function onHook(before: State, event: string, model: string | null, now: 
   switch (event) {
     // 前の番が終わりを告げずに切れていたら、最後に数えた所までにする
     case 'UserPromptSubmit':
-      return { ...state, mark: now, waiting: false };
+      return { ...state, mark: now, waiting: false, running: 0 };
     case 'PreToolUse':
     case 'PostToolUse':
-    case 'PostToolUseFailure':
-      return state.mark === null ? { ...state, mark: now } : count(state, now);
+    case 'PostToolUseFailure': {
+      const running = event === 'PreToolUse' ? state.running + 1 : Math.max(0, state.running - 1);
+      return { ...(state.mark === null ? { ...state, mark: now } : count(state, now)), running };
+    }
     // 次の出来事までは、人が答えるのを待った時間とみなして数えない。その道具が動いた時間も落ちる
     case 'PermissionRequest':
       return { ...count(state, now), waiting: true };
     case 'Stop':
     case 'StopFailure':
     case 'Interrupt':
-      return { ...count(state, now), mark: null, waiting: false };
+      return { ...count(state, now), mark: null, waiting: false, running: 0 };
     case 'SessionEnd':
-      return { ...state, mark: null, waiting: false };
+      return { ...state, mark: null, waiting: false, running: 0 };
     default:
       return state;
   }
@@ -65,7 +69,8 @@ export function onHook(before: State, event: string, model: string | null, now: 
 
 /** コミットの文に書く行と、その後の状態 */
 export function onPrepare(before: State, tool: string, now: number): { lines: string[]; state: State } {
-  const state = count(before, now);
+  // 道具が動いていないのにコミットが来たら、フックが途中で届かなくなっている。空いた間を、作業の時間にしない
+  const state = before.running > 0 ? count(before, now) : before;
   // 名前が後から分かった分は、その名前に足す
   const spent: Spent = {};
   for (const [key, ms] of Object.entries(state.spent)) {

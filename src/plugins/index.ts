@@ -1,5 +1,6 @@
 import type { Plugin } from '../plugin.ts';
 import { agentPulls } from './agentPulls.ts';
+import { ciFalls } from './ciFalls.ts';
 import { ciTime } from './ciTime.ts';
 import { delivery } from './delivery.ts';
 import { outcome } from './outcome.ts';
@@ -13,6 +14,7 @@ const all: readonly Plugin[] = [
   output,
   delivery,
   rework,
+  ciFalls,
   ciTime,
   agentPulls,
   size,
@@ -29,4 +31,4 @@ export const standard = ({ without = [] }: { without?: readonly string[] } = {})
 /** 名前ではなく中身で見る。標準と同じ名前を付けた自作のものは、標準として扱わない */
 export const isStandard = (plugin: Plugin): boolean => known.has(plugin);
 
-export { agentPulls, ciTime, delivery, outcome, output, people, requests, rework, size };
+export { agentPulls, ciFalls, ciTime, delivery, outcome, output, people, requests, rework, size };

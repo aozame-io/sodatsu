@@ -98,19 +98,22 @@ describe('時間の測り方', () => {
     expect(total(play([['UserPromptSubmit', 0], ['PostToolUse', 20], ['SessionEnd', 9000]]))).toBe(20);
   });
   test('途中でモデルを替えたら、分けて書く', () => {
-    const state = play([['UserPromptSubmit', 0], ['PreToolUse', 10, 'a'], ['PostToolUse', 15, 'b']]);
+    const state = play([['UserPromptSubmit', 0], ['PreToolUse', 10, 'a'], ['PostToolUse', 15, 'b'], ['PreToolUse', 15, 'b']]);
     expect(onPrepare(state, 't', 20 * S).lines).toEqual(['tool=t; model=a; active=10s', 'tool=t; model=b; active=10s']);
   });
   test('コミットした分だけを引く。やめたコミットの分は次に回る', () => {
-    const start = play([['UserPromptSubmit', 0, 'a']]);
+    const start = play([['UserPromptSubmit', 0, 'a'], ['PreToolUse', 0]]);
     const stopped = onPrepare(start, 't', 10 * S).state;
     const { lines, state } = onPrepare(stopped, 't', 25 * S);
     expect(lines).toEqual(['tool=t; model=a; active=25s']);
-    const later = onHook(state, 'PostToolUse', 'a', 27 * S);
+    const later = onHook(onHook(state, 'PostToolUse', 'a', 27 * S), 'PreToolUse', 'a', 27 * S);
     expect(onPrepare(onCommitted(later), 't', 30 * S).lines).toEqual(['tool=t; model=a; active=5s']);
   });
   test('フックが動いていなければ、時間を書かない', () => {
     expect(onPrepare(EMPTY, 't', 0).lines).toEqual(['tool=t']);
+    // 途中で届かなくなったら、それまでに測った分だけ
+    const lost = play([['UserPromptSubmit', 0, 'a'], ['PreToolUse', 5], ['PostToolUse', 10]]);
+    expect(onPrepare(lost, 't', 9000 * S).lines).toEqual(['tool=t; model=a; active=10s']);
   });
 });
 
