@@ -215,6 +215,19 @@ describe('レポート', () => {
     expect(stat(page, 'テストの時間の合計')).toMatchObject({ value: 4 });
   });
 
+  test('見出しは、通った行がいちばん多い成果物。一部だけ走らせたものは、表に並べる', async () => {
+    const part = `${lcov(10)}\nSF:b\n${Array.from({ length: 50 }, (_, i) => `DA:${i},0`).join('\n')}\nend_of_record`;
+    const page = await report(
+      setUp([
+        { hours: 9, run: 1, name: 'results-edge', files: { 'lcov.info': part } },
+        { hours: 9, run: 1, name: 'results', files: { 'lcov.info': lcov(90) } },
+      ]),
+      { artifacts: /^results/ },
+    );
+    expect(stat(page, 'カバレッジ（行）')).toMatchObject({ value: 90 });
+    expect(table(page, '成果物ごと')).toEqual([['results', 90, 100, null], ['results-edge', 6.7, 150, null]]);
+  });
+
   test('消えた成果物も、前に読んでいれば使う。読めなかったものは、数を伝える', async () => {
     const cache = await temp();
     const good = { hours: 9, run: 1, files: { 'a.xml': junit({ い: 'ok' }) } };

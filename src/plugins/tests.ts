@@ -21,7 +21,7 @@ type Data = {
   /** 読んだ回の数。ブランチは問わない */
   read: number;
   runs: Run[];
-  /** 成果物の名前ごと。行の多い順 */
+  /** 成果物の名前ごと。通った行の多い順。一部の環境でだけ走らせたものは、行が多くても割合が低い */
   coverage: { source: string; points: Coverage[] }[];
   flaky: { name: string; commits: number; runs: number }[];
   slow: { name: string; seconds: number; runs: number }[];
@@ -125,7 +125,7 @@ export const tests = definePlugin<Data>({
       runs: [...runs.values()].map(runOf).toSorted((a, b) => a.at - b.at),
       coverage: [...Map.groupBy(covered, ({ source }) => source)]
         .map(([source, points]) => ({ source, points: points.map(({ at, lines, branches }) => ({ at, lines, branches })) }))
-        .toSorted((a, b) => (b.points.at(-1)?.lines.total ?? 0) - (a.points.at(-1)?.lines.total ?? 0)),
+        .toSorted((a, b) => (b.points.at(-1)?.lines.covered ?? 0) - (a.points.at(-1)?.lines.covered ?? 0)),
       flaky: flakyOf(all),
       slow: slowOf(recent.length > 0 ? recent : ran),
     };
@@ -143,7 +143,7 @@ export const tests = definePlugin<Data>({
         label: 'カバレッジ（行）',
         value: rate(covered.lines),
         unit: '%',
-        hint: `${where}最後の回。${covered.lines.covered.toLocaleString('ja-JP')} / ${covered.lines.total.toLocaleString('ja-JP')} 行${
+        hint: `${where}最後の回${coverage.length > 1 ? `の ${largest.source || '手元のフォルダ'}` : ''}。${covered.lines.covered.toLocaleString('ja-JP')} / ${covered.lines.total.toLocaleString('ja-JP')} 行${
           covered.branches === null ? '' : `、分岐は ${rate(covered.branches)}%`
         }`,
         compare: { prev: before === undefined ? null : rate(before.lines), better: 'up' },
