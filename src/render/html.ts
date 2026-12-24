@@ -37,7 +37,7 @@ const FONTS =
 const PAGE_CSS = `
 :root{--soroe-font:"Geist","Noto Sans JP",system-ui,sans-serif}
 body{margin:0}
-[data-section]{scroll-margin-top:var(--soroe-space-3xl)}
+[data-section]{scroll-margin-top:calc(var(--soroe-control-xl) + var(--soroe-space-l))}
 .js #report{display:none}
 .chart svg{width:100%;height:auto;display:block}.chart text{font-family:var(--soroe-font);font-size:11px;fill:var(--soroe-text-muted)}
 /* 狭い画面で縮めると、目盛りの字が読めない。縮めずに横へ送り、新しい右端から見せる */
