@@ -1,3 +1,5 @@
+import { HistoryIcon } from '@soroe/icons/preact';
+
 import { changes } from '../findings.ts';
 import { median, numbers, percent, quantile, round1, sum } from '../math.ts';
 import { byBucket, inside, type Span } from '../period.ts';
@@ -56,6 +58,8 @@ const stage = (rows: readonly Row[], name: Stage): number[] => numbers(rows.map(
 export const cycleTime = definePlugin<Row[]>({
   name: 'cycle-time',
   title: 'サイクルタイム',
+  icon: HistoryIcon,
+  group: '速さ',
   lead: '最初のコミットから、PR が入るまで。どの段階で時間がかかっているかを見る。',
   async collect({ repo, period }) {
     const hours = hoursOf(repo, period);

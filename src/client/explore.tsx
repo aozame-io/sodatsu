@@ -1,5 +1,5 @@
 /** さがす: 条件で絞って、残りの PR と比べる。気になった 1 本まで降りられる。 */
-import { Button, Card, SegmentedControl, Select, Stack } from '@soroe/ui/preact';
+import { Button, Card, Grid, Muted, SegmentedControl, Select, Stack, Table } from '@soroe/ui/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { median, round1 } from '../math.ts';
@@ -106,13 +106,11 @@ function Scatter({ pulls, chosen }: { pulls: readonly PullRow[]; chosen: Readonl
           ))}
         </svg>
       </div>
-      <p class="readout">
-        {near === null ? (
-          <span class="muted">横が行数、縦がマージ待ち。目盛りは 10 倍ずつ。点を押すと PR が開く</span>
-        ) : (
-          `${show(near.lines)}行・待ち ${long(near.wait)}: ${near.title}`
-        )}
-      </p>
+      <Muted>
+        {near === null
+          ? '横が行数、縦がマージ待ち。目盛りは 10 倍ずつ。点を押すと PR が開く'
+          : `${show(near.lines)}行・待ち ${long(near.wait)}: ${near.title}`}
+      </Muted>
       <div class="key">
         <span>
           <i class="mark" />
@@ -155,15 +153,15 @@ export function Explore() {
   );
   const set = (part: Partial<Filter>): void => setFilter({ ...filter, ...part });
   const line = (name: string, a: number | null, b: number | null, put: (v: number) => string) => (
-    <>
-      <span>{name}</span>
-      <span class="big digits">{a === null ? '—' : put(a)}</span>
-      <span class="rest digits">{b === null ? '—' : put(b)}</span>
-    </>
+    <tr>
+      <th scope="row">{name}</th>
+      <td>{a === null ? '—' : put(a)}</td>
+      <td>{b === null ? '—' : put(b)}</td>
+    </tr>
   );
   return (
     <Stack gap="xl">
-      <div class="chips">
+      <Stack row gap="m">
         {ASKS.map((ask) => (
           <Button
             key={ask.title}
@@ -175,7 +173,7 @@ export function Explore() {
             {ask.title}
           </Button>
         ))}
-      </div>
+      </Stack>
       <Stack gap="m">
         <SegmentedControl
           label="重さ"
@@ -188,7 +186,7 @@ export function Explore() {
           selected={filter.weight}
           onSelect={(weight) => set({ weight })}
         />
-        <div class="filters">
+        <Grid column="s">
           <Select aria-label="種類" value={filter.viewpoint} onChange={(e) => set({ viewpoint: e.currentTarget.value })}>
             <option value="">どの種類も</option>
             {viewpoints.map(([name, list]) => (
@@ -207,17 +205,23 @@ export function Explore() {
             <option value="last">直近{spanName(view.hours)}</option>
             <option value="prev">その前の{spanName(view.hours)}</option>
           </Select>
-        </div>
+        </Grid>
       </Stack>
       <Card title={`選んだ ${picked.length} 本`}>
-        <div class="against">
-          <span />
-          <span class="muted">選んだ PR</span>
-          <span class="muted">残り {rest.length} 本</span>
-          {line('一発で通った', mine.pass, other.pass, (v) => `${show(v)}%`)}
-          {line('マージ待ち（中央値）', mine.wait, other.wait, long)}
-          {line('行数（中央値）', mine.lines, other.lines, (v) => `${show(v)}行`)}
-        </div>
+        <Table label="選んだ PR と、残りの PR">
+          <thead>
+            <tr>
+              <th scope="col">中央値</th>
+              <th scope="col">選んだ PR</th>
+              <th scope="col">残り {rest.length} 本</th>
+            </tr>
+          </thead>
+          <tbody>
+          {line('一発で通った割合', mine.pass, other.pass, (v) => `${show(v)}%`)}
+          {line('マージ待ち', mine.wait, other.wait, long)}
+          {line('行数', mine.lines, other.lines, (v) => `${show(v)}行`)}
+          </tbody>
+        </Table>
       </Card>
       <Scatter pulls={rows.pulls} chosen={chosen} />
       <Stack gap="s">

@@ -1,3 +1,5 @@
+import { StarIcon } from '@soroe/icons/preact';
+
 import { list, num, rec } from '../json.ts';
 import { sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
@@ -24,6 +26,8 @@ async function downloads(name: string, created: number, now: number): Promise<nu
 export const outcome = definePlugin<Data>({
   name: 'outcome',
   title: 'アウトカム',
+  icon: StarIcon,
+  group: 'Issue と反応',
   async collect({ repo, period }) {
     const { npm } = repo.options;
     return {

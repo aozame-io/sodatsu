@@ -34,11 +34,17 @@ console.log(command === 'api' ? await answer() : 'gh 0.0.0');
   await Bun.write(
     join(project, 'sodatsu.config.ts'),
     `import { defineConfig, definePlugin, standard } from 'sodatsu';
+import { FlagIcon } from 'sodatsu/icons';
+import { Badge, h } from 'sodatsu/ui';
 
 const count = definePlugin({
   name: 'count',
+  icon: FlagIcon,
   collect: async ({ repo }) => (await repo.pulls()).length,
-  panels: (value: number) => [{ type: 'stat', label: '自作の本数', value }],
+  panels: (value: number) => [
+    { type: 'stat', label: '自作の本数', value },
+    { type: 'html', title: '部品', node: h(Badge, { children: '自作の札' }) },
+  ],
 });
 export default defineConfig({
   repos: ['acme/web'],
@@ -50,9 +56,9 @@ export default defineConfig({
   const env = { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}` };
   await $`npx --no-install sodatsu build --out report`.cwd(project).env(env);
   const html = await readFile(join(project, 'report/index.html'), 'utf8');
-  if (!html.includes('自作の本数') || !html.includes('soroe-stat'))
+  if (!html.includes('自作の本数') || !html.includes('soroe-stat') || !/soroe-badge[^>]*>自作の札/.test(html))
     throw new Error('自作のパネルか、Soroe UI の部品が出ていない');
-  if (!/<script type="module">.{10000}/s.test(html) || !html.includes('.slide{'))
+  if (!/<script type="module">.{10000}/s.test(html) || !html.includes('.scatter{'))
     throw new Error('触れる見せ方の、プログラムかスタイルが入っていない');
   await $`npx --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
   // 記録のコマンドは、入れたものからも動く

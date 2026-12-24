@@ -2,14 +2,31 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { Card, Grid, Heading, Link, Muted, Notice, Stack, Stat, Table, UiProvider } from '@soroe/ui/preact';
+import {
+  AppLayout,
+  Badge,
+  Card,
+  DataList,
+  Disclosure,
+  Grid,
+  Heading,
+  ja,
+  Link,
+  List,
+  Muted,
+  Notice,
+  Stack,
+  Stat,
+  Table,
+  UiProvider,
+} from '@soroe/ui/preact';
 import { type ComponentChild, h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 
 import type { Page, Report, Section } from '../build.ts';
 import { ENOUGH } from '../findings.ts';
 import type { Period } from '../period.ts';
-import type { Cell, Finding, Panel } from '../plugin.ts';
+import { type Cell, type Finding, GROUPS, OTHER, type Panel } from '../plugin.ts';
 import { stamp } from '../time.ts';
 import { bars, escape, legend, line, rows, stacked } from './charts.ts';
 import { client } from './client.ts';
@@ -19,10 +36,12 @@ const FONTS =
   'https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;family=Noto+Sans+JP:wght@400..700&amp;display=swap';
 const PAGE_CSS = `
 :root{--soroe-font:"Geist","Noto Sans JP",system-ui,sans-serif}
-body{margin:0;font:var(--soroe-text-m)/1.6 var(--soroe-font);color:var(--soroe-text);background:var(--soroe-bg)}
+body{margin:0}
+[data-section]{scroll-margin-top:calc(var(--soroe-control-xl) + var(--soroe-space-l))}
 .js #report{display:none}
-.whole{max-width:1000px;margin:0 auto;padding:var(--soroe-space-xl) var(--soroe-space-l) var(--soroe-space-3xl)}
 .chart svg{width:100%;height:auto;display:block}.chart text{font-family:var(--soroe-font);font-size:11px;fill:var(--soroe-text-muted)}
+/* 狭い画面で縮めると、目盛りの字が読めない。縮めずに横へ送り、新しい右端から見せる */
+@media(max-width:640px){.chart{overflow-x:auto;direction:rtl}.chart>*{direction:ltr}.chart svg{min-width:620px}.chart text{font-size:14px}}
 .grid{stroke:var(--soroe-border)}.bar,.dot{fill:var(--soroe-accent)}.dot{stroke:var(--soroe-surface);stroke-width:2;opacity:0}g:hover>.dot{opacity:1}
 .hit{fill:transparent}g:hover>.hit{fill:var(--soroe-surface-hover)}.line{fill:none;stroke:var(--soroe-accent);stroke-width:2;stroke-linejoin:round}
 :root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--rest:#9a9a9a}
@@ -32,7 +51,6 @@ body{margin:0;font:var(--soroe-text-m)/1.6 var(--soroe-font);color:var(--soroe-t
 .hbars{display:grid;grid-template-columns:max-content 1fr max-content;gap:var(--soroe-space-xs) var(--soroe-space-m);align-items:center;font-size:var(--soroe-text-s)}
 .hbars i{display:block;block-size:var(--soroe-space-m);border-radius:0 var(--soroe-radius-s) var(--soroe-radius-s) 0;background:var(--soroe-accent);min-inline-size:2px}
 .hbars div:nth-child(3n),.num{font-variant-numeric:tabular-nums;text-align:end}
-.findings{margin:0;padding-inline-start:1.2em}
 #tip{position:fixed;pointer-events:none;background:var(--soroe-text);color:var(--soroe-bg);font-size:var(--soroe-text-s);padding:var(--soroe-space-2xs) var(--soroe-space-s);border-radius:var(--soroe-radius-s);display:none;z-index:9}
 @media print{.soroe-card,.soroe-stat{break-inside:avoid}}`;
 const TIP_JS = `const tip=document.getElementById('tip');document.addEventListener('pointermove',(e)=>{const g=e.target.closest&&e.target.closest('[data-tip]');if(!g){tip.style.display='none';return}tip.textContent=g.dataset.tip;tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY-32)+'px'});`;
@@ -148,21 +166,57 @@ function panelsOf(panels: readonly Panel[], period: Period): ComponentChild[] {
   return out;
 }
 
+/** 節の場所。目次と「変わった所」から飛ぶ。プラグインの名前は、ほかの id と重ならないように頭に付ける */
+export const anchorOf = (plugin: string): string => `section-${plugin}`;
+
 const sectionOf = (section: Section, period: Period): ComponentChild =>
   h(
     'section',
-    // 画面の「組む」が、この節を写して使う
-    { 'data-section': section.plugin, 'data-title': section.title },
+    {
+      id: anchorOf(section.plugin),
+      // 画面の「組む」が、この節を写して使う
+      'data-section': section.plugin,
+      'data-title': section.title,
+      'data-group': section.group,
+    },
     h(
       Stack,
       { gap: 'm' },
-      h(Heading, { level: 2 }, section.title),
+      h(Heading, { level: 2 }, section.icon === null ? null : [h(section.icon, null), ' '], section.title),
       section.lead === '' ? null : h(Muted, null, section.lead),
       section.failed
         ? h(Notice, { tone: 'warning', title: '取れなかった', children: '集めている途中で落ちた。訳は、作ったときのログにある。' })
         : panelsOf(section.panels, period),
     ),
   );
+
+/** 分類ごとの並び。GROUPS の順で、知らない分類はその後ろ */
+export function byGroup<T extends { group: string }>(items: readonly T[]): [string, T[]][] {
+  const place = (name: string): number =>
+    name === OTHER ? GROUPS.length + 1 : (GROUPS as readonly string[]).indexOf(name) + 1 || GROUPS.length;
+  return [...Map.groupBy(items, ({ group }) => group)].toSorted(([a], [b]) => place(a) - place(b));
+}
+
+/** これより少なければ、目次は出さない */
+const CONTENTS = 4;
+/** 節が多いので、分類ごとの目次から飛べるようにする */
+const contentsOf = (sections: readonly Section[]): ComponentChild =>
+  sections.length < CONTENTS
+    ? null
+    : h(Disclosure, {
+        title: `目次（${sections.length}）`,
+        level: 2,
+        children: h(DataList, {
+          items: byGroup(sections).map(([name, list]) => ({
+            name,
+            value: h(
+              Stack,
+              { row: true, gap: 'l' },
+              list.map(({ plugin, title }) => h(Link, { href: `#${anchorOf(plugin)}` }, title)),
+            ),
+          })),
+        }),
+      });
 
 /** まとめのページでは、リポジトリごとに分ける。変わった数字の無いリポジトリは、rest にまとめる */
 export function byRepo(page: Page, all: readonly Page[]) {
@@ -197,20 +251,40 @@ export const MARK: Record<Finding['tone'], string> = {
   thin: '数が足りない',
 };
 
-const listOf = (findings: readonly Finding[]): ComponentChild =>
-  h(
-    'ul',
-    { class: 'findings' },
-    findings.map(({ tone, text }) => h('li', null, h('strong', null, `${MARK[tone]}: `), text)),
-  );
+const TONE = { good: 'success', bad: 'danger', neutral: 'neutral', thin: 'neutral' } as const;
 
-function findingsOf(page: Page, all: readonly Page[]): ComponentChild {
+/** 変わった所の一覧。言った節が分かれば、そこへのリンクを付ける */
+const listOf = (findings: readonly Finding[], sectionOf: (finding: Finding) => Place | null): ComponentChild =>
+  h(List<{ id: string; finding: Finding }>, {
+    label: '変わった所',
+    items: findings.map((finding, i) => ({ id: String(i), finding })),
+    children: ({ finding }) => {
+      const place = sectionOf(finding);
+      return [
+        h(Badge, { tone: TONE[finding.tone], children: MARK[finding.tone] }),
+        h('span', null, finding.text, ' ', place === null ? null : h(Link, { href: place.href }, place.title)),
+      ];
+    },
+  });
+type Place = { href: string; title: string };
+
+function findingsOf(page: Page, all: readonly Page[], links: Links): ComponentChild {
   const { groups, rest } = byRepo(page, all);
-  let body: ComponentChild = listOf(page.findings);
+  const placeOf =
+    (sections: readonly Section[], file = '') =>
+    ({ plugin }: Finding): Place | null => {
+      const section = sections.find((one) => one.plugin === plugin);
+      return section === undefined ? null : { href: `${file}#${anchorOf(section.plugin)}`, title: section.title };
+    };
+  let body: ComponentChild = listOf(page.findings, placeOf(page.sections));
   if (page.findings.length === 0) body = h(Muted, null, '大きく変わった数字は無い。');
   else if (page.repo === null)
     body = [
-      ...groups.flatMap(({ repo, findings }) => [h(Heading, { level: 3 }, repo), listOf(findings)]),
+      ...groups.flatMap(({ repo, findings }) => {
+        const file = links.repos.find(({ name }) => name === repo)?.href;
+        const sections = file === undefined ? [] : (all.find((one) => one.repo === repo)?.sections ?? []);
+        return [h(Heading, { level: 3 }, repo), listOf(findings, placeOf(sections, file))];
+      }),
       rest === '' ? null : h(Muted, null, rest),
     ];
   return h(
@@ -232,39 +306,48 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
   const { period } = report;
   const title = titleOf(page, report.pages);
   const lead = `${stamp(period.now, period.tz)} 時点。「直近」は ${period.label}。グラフの 1 本は${period.bucketLabel}。${readingOf(page)}`;
-  const nav = [
-    ...(links.home === null ? [] : [h(Link, { href: links.home }, 'まとめに戻る')]),
-    ...links.repos.map(({ name, href }) => h(Link, { href }, name)),
-  ];
   const body = h(
     UiProvider,
-    { locale: 'ja-JP', theme: 'system' },
+    { locale: 'ja-JP', theme: 'system', words: { ja } },
     h('div', { id: 'tip' }),
-    h(
-      'main',
-      { class: 'whole' },
-      h(
-        Stack,
-        { gap: 'xl' },
+    h(AppLayout, {
+      title: page.repo?.split('/')[1] ?? 'まとめ',
+      width: 'l',
+      ...(links.home === null ? {} : { back: { href: links.home, label: 'まとめ' } }),
+      // 画面の「全部」が、この中身を移して見せる
+      children: h(
+        'div',
+        { class: 'whole' },
         h(
           Stack,
-          { gap: 's' },
-          h(Heading, { level: 1 }, title),
-          h(Muted, null, lead),
-          nav.length === 0 ? null : h('nav', { 'aria-label': 'リポジトリ' }, nav.flatMap((link) => [link, ' '])),
+          { gap: 'xl' },
+          h(
+            Stack,
+            { gap: 's' },
+            h(Heading, { level: 1 }, title),
+            h(Muted, null, lead),
+            links.repos.length === 0
+              ? null
+              : h(
+                  'nav',
+                  { 'aria-label': 'リポジトリ' },
+                  h(Stack, { row: true, gap: 'l' }, links.repos.map(({ name, href }) => h(Link, { href }, name))),
+                ),
+          ),
+          findingsOf(page, report.pages, links),
+          contentsOf(page.sections),
+          page.sections.map((section) => sectionOf(section, period)),
+          page.notes.length === 0
+            ? null
+            : h(Notice, {
+                tone: 'info',
+                title: '読むときの注意',
+                children: h('ul', null, page.notes.map((note) => h('li', null, note))),
+              }),
+          h(Muted, null, h(Link, { href: HOW }, '数え方（sodatsu の README）')),
         ),
-        findingsOf(page, report.pages),
-        page.sections.map((section) => sectionOf(section, period)),
-        page.notes.length === 0
-          ? null
-          : h(Notice, {
-              tone: 'info',
-              title: '読むときの注意',
-              children: h('ul', null, page.notes.map((note) => h('li', null, note))),
-            }),
-        h(Muted, null, h(Link, { href: HOW }, '数え方（sodatsu の README）')),
       ),
-    ),
+    }),
   );
   const { screen } = page;
   const { script, style } = screen === null ? { script: '', style: '' } : await client();

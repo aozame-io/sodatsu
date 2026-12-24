@@ -1,3 +1,5 @@
+import { RulerIcon } from '@soroe/icons/preact';
+
 import type { Size } from '../github/repo.ts';
 import { median, percent, sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
@@ -21,6 +23,8 @@ const WEIGHTS: readonly Weight[] = ['小', '中', '大'];
 export const size = definePlugin<Data>({
   name: 'size',
   title: '規模と重さ',
+  icon: RulerIcon,
+  group: '量と大きさ',
   lead: '重さは、数える行（生成物など、数えない種類を除く）とファイル数で決める。',
   async collect({ repo }) {
     const checks = await repo.checks();

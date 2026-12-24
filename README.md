@@ -192,7 +192,7 @@ plugins: standard({
 
 | 名前 | 見せ方 | 公開のレポート |
 | --- | --- | --- |
-| `digest` | めくる。変わったことを、大きい順に 1 枚ずつ | 出る |
+| `digest` | めくる。変わったことを、分類ごとに 1 枚ずつ | 出る |
 | `board` | 組む。見たい数字だけを自分で並べる | 出る |
 | `timeline` | たどる。いつ何が入り、いつ壊れていたか | 出ない |
 | `explore` | さがす。PR を絞り込む、散らばりを見る | 出ない |
@@ -216,6 +216,7 @@ export default defineConfig({
 | 名前 | 中身 |
 | --- | --- |
 | `pages` | 出す見せ方と、その順番。省くと出せるもの全部 |
+| `role` | 見る人の立場。`'solo'`（1 人で AI と作る）・`'team'`（小さなチーム）・`'oss'`（オープンソースを保守する）・`'ci'`（品質と CI を見る）。「めくる」で先に出る分類と、「組む」の最初の形が変わる。数字は変わらない。省くと、どこにも寄せない。画面の「見る人に合わせる」でも選べる |
 | `hours` | 開いたときの「直近」の長さ（時間）。同じ長さの、その前と比べる |
 | `limits` | どれだけ動いたら「変わった」とするか。`points`（割合の差）、`ratio`（何倍か）、`count`（比べるのに要る数） |
 | `goals` | 「組む」の数字に引く線。越えたら（割合は下回ったら）印を付ける。例: `{ firstPass: 80, ciTime: 5 }`。PR ごとに守れたかを数える、リポジトリの設定の `goals` とは別 |
@@ -231,12 +232,15 @@ export default defineConfig({
 
 ```ts
 import { definePlugin, median } from 'sodatsu';
+import { ZapIcon } from 'sodatsu/icons';
 
 const HOUR = 3_600_000;
 
 export const urgentFixes = definePlugin({
   name: 'urgent-fixes',
   title: '急ぎの直し',
+  icon: ZapIcon,           // 見出しと、パネルを選ぶ一覧に付く。省ける
+  group: 'CI と品質',      // パネルを選ぶときの分類。自分の言葉でもよい。省ける
 
   // リポジトリごとに 1 回呼ばれる。返した値が、下に渡る
   async collect({ repo }) {
@@ -267,6 +271,7 @@ export const urgentFixes = definePlugin({
 
 - **読めるもの**: `repo.pulls()`・`mainRuns()`・`pullRuns()`・`runsByPull()`・`jobs(runs)`・`firstTries(runs)`・`commitFiles(shas)`・`checks()`・`releases()`・`issues()`・`commits()` など。何度呼んでも、同じものは 1 回しか GitHub から読まない。人の名前やレビュー、コメント、デプロイなど、「データだけを取る」の表にあるものは、`repo.data.reviews()` のように同じ名前で読める。取れなかったものは `repo.data.coverage()` で分かる。ほかの REST は `repo.api('contributors')` のように読む。`collect` は普通の関数なので、ほかのサービスや手元のファイルを読んでもよい。
 - **パネル**: `stat`（数字）、`line`（折れ線）、`bars`（棒）、`stacked`（積み上げの棒）、`table`（表）、`text`（文）、`html`（Preact の部品）。`html` は作るときに HTML になり、ブラウザーでは動かない。`summary.json` には題名だけ、`report.md` には何も出ない。
+- **見た目をそろえる**: アイコンは `sodatsu/icons`、`html` のパネルを組む部品と `h` は `sodatsu/ui` から読む。中身は [Soroe](https://github.com/aozame-io/soroe) の `@soroe/icons` と `@soroe/ui` で、レポートと同じ版になる。
 - **変わった所**: `findings` で文を足せる。`changes()` を使うと、標準と同じ規則で比べる。
 - **落ちたとき**: その節に「取れなかった」と出し、残りは作る。訳はログに書き、終了コードを 1 にする。
 

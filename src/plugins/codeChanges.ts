@@ -1,4 +1,6 @@
 /** コミットの数と、変えた行。入れてすぐ書き直された行は、手元のクローンの履歴を順に当てて数える。 */
+import { CodeIcon } from '@soroe/icons/preact';
+
 import { execFile, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
@@ -151,6 +153,8 @@ function breakdown(works: readonly Work[], span: string, { last, prev, label }: 
 export const codeChanges = definePlugin<Data>({
   name: 'code-changes',
   title: 'コミットと変更した行',
+  icon: CodeIcon,
+  group: '量と大きさ',
   lead: '多いほど良いという数字ではない。生成物などの、数えない種類は除く。',
   async collect({ repo, period }) {
     const { categories } = repo;

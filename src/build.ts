@@ -1,11 +1,13 @@
 /** 設定からレポートの中身を組む。ファイルには書かない。 */
+import type { Icon } from '@soroe/icons/preact';
+
 import { type Coverage, DATASETS } from './data/types.ts';
 import { UsageError } from './errors.ts';
 import { type Api, connect, RateLimitError } from './github/client.ts';
 import { openRepo, type Repo, type RepoOptions } from './github/repo.ts';
 import { percent } from './math.ts';
 import { type Period, periodOf } from './period.ts';
-import type { Finding, Panel, Plugin, ViewContext } from './plugin.ts';
+import { type Finding, OTHER, type Panel, type Plugin, type ViewContext } from './plugin.ts';
 import { isStandard, standard } from './plugins/index.ts';
 import type { Digest } from './render/digest.ts';
 import { type Bucket, pickBucket, stamp } from './time.ts';
@@ -46,6 +48,8 @@ export const defineConfig = (config: Config): Config => config;
 export type Section = {
   plugin: string;
   title: string;
+  icon: Icon | null;
+  group: string;
   lead: string;
   panels: readonly Panel[];
   /** 集めている途中で落ちた */
@@ -227,6 +231,8 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     const section = (panels: readonly Panel[], failed = false): Section => ({
       plugin: plugin.name,
       title: plugin.title ?? plugin.name,
+      icon: plugin.icon ?? null,
+      group: plugin.group ?? OTHER,
       lead: plugin.lead ?? '',
       panels,
       failed,
@@ -243,7 +249,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
         const panels = plugin.panels?.(data, context) ?? [];
         const findings = plugin.findings?.(data, context) ?? [];
         if (panels.length > 0) target.sections.push(section(panels));
-        target.findings.push(...findings);
+        target.findings.push(...findings.map((finding) => ({ ...finding, plugin: plugin.name })));
         all.push({ repo: repo.name, data });
       } catch (error) {
         // 残りの指標も同じ所で落ちる。欠けだらけのレポートを書かずに止まる
@@ -271,7 +277,9 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       const target = pages[i] as Page;
       try {
         const rows = await rowsOf(repo, now, period.tz);
-        target.screen = screenOf(rows, period, view, choices, target.findings, target.notes.length);
+        const { findings, sections, notes } = target;
+        const own = { ...choices, shown: sections.map(({ plugin }) => plugin) };
+        target.screen = screenOf(rows, period, readView(config.view ?? {}, own), own, findings, sections, notes.length);
       } catch (error) {
         if (error instanceof RateLimitError) throw limited(at(error));
         target.notes.push('PR か CI を読めなかったので、全部の指標だけを出している。');

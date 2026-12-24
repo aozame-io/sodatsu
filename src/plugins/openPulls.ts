@@ -1,4 +1,6 @@
 /** 開いたままの PR の数と、ほかの PR の上に積んだ PR。 */
+import { InboxIcon } from '@soroe/icons/preact';
+
 import type { Pull } from '../github/pulls.ts';
 import type { Point } from '../period.ts';
 import { definePlugin } from '../plugin.ts';
@@ -37,6 +39,8 @@ type Data = { pulls: Pick<Pull, 'created' | 'closed'>[]; stack: Stacked[]; open:
 export const openPulls = definePlugin<Data>({
   name: 'open-pulls',
   title: '溜まっている PR',
+  icon: InboxIcon,
+  group: 'レビューと PR',
   async collect({ repo }) {
     const pulls = await repo.pulls();
     return {

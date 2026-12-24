@@ -1,5 +1,5 @@
 /** 見せ方が一緒に使う部品。 */
-import { Badge, Button, Drawer, Link, Stack } from '@soroe/ui/preact';
+import { Badge, Button, Drawer, Link, List, Meter, Muted, Stack } from '@soroe/ui/preact';
 import { createContext } from 'preact';
 import { useContext, useState } from 'preact/hooks';
 
@@ -96,28 +96,40 @@ export function HalfBars({ metric }: { metric: Metric }) {
         <span>その前の{spanName(view.hours)}</span>
         <span>直近{spanName(view.hours)}</span>
       </div>
-      <p class="readout">
-        {picked === null ? <span class="muted">棒を押すと数字が出る</span> : words(picked)}
-      </p>
+      <Muted>{picked === null ? '棒を押すと数字が出る' : words(picked)}</Muted>
     </div>
   );
 }
 
+/** 押すと、画面の中で PR の一生が開く。新しいタブで開けば GitHub へ行く */
+export function PullLink({ pull }: { pull: PullRow }) {
+  const { screen, openPull } = useApp();
+  return (
+    <Link
+      href={`https://github.com/${screen.repo}/pull/${pull.number}`}
+      onClick={(e: MouseEvent) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        openPull(pull);
+      }}
+    >
+      {pull.title}
+    </Link>
+  );
+}
+
 export function PullList({ items, max = 3 }: { items: readonly { pull: PullRow; note: string }[]; max?: number }) {
-  const { openPull } = useApp();
   const [shown, setShown] = useState(max);
   return (
     <div>
-      <ul class="pulls">
-        {items.slice(0, shown).map(({ pull, note }) => (
-          <li key={pull.number}>
-            <button type="button" class="pull" onClick={() => openPull(pull)}>
-              <span class="name">{pull.title}</span>
-              <span class="note">{note}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <List label="PR" items={items.slice(0, shown).map((item) => ({ id: String(item.pull.number), ...item }))}>
+        {({ pull, note }) => (
+          <div class="item">
+            <PullLink pull={pull} />
+            <Muted>{note}</Muted>
+          </div>
+        )}
+      </List>
       {items.length > shown ? (
         <Button quiet onClick={() => setShown(shown + 10)}>
           もっと見る（あと {items.length - shown} 本）
@@ -163,18 +175,15 @@ export function PullDrawer({ pull }: { pull: PullRow | null }) {
               </Badge>
             )}
           </Stack>
-          <div class="life">
+          <Stack gap="m">
             {steps.map(({ name, minutes }) => (
-              <div class="row" key={name}>
+              <div key={name}>
                 <span>{name}</span>
-                <div class="track">
-                  <i style={{ width: `${(minutes / max) * 100}%` }} />
-                </div>
-                <span class="digits">{long(minutes)}</span>
+                <Meter label={name} value={minutes} max={max} text={long(minutes)} />
               </div>
             ))}
-            {pull.released === null ? <p class="muted">まだリリースに入っていない</p> : null}
-          </div>
+            {pull.released === null ? <Muted>まだリリースに入っていない</Muted> : null}
+          </Stack>
           {runs.length === 0 ? null : (
             <p>
               PR の CI は {runs.length} 回:{' '}
