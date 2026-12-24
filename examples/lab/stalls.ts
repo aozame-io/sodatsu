@@ -87,13 +87,15 @@ export const stalls = definePlugin<Data>({
       return { ...gap, open: waiting.length, reason: top?.[0] ?? '' };
     });
     const stuck: Data['stuck'] = [];
+    // コンフリクトは、今のものしか分からない
+    const conflicted = new Set(
+      (await repo.data.pulls()).filter(({ mergeable }) => mergeable === 'dirty').map(({ number }) => number),
+    );
     for (const pr of pulls.filter(({ state }) => state === 'open')) {
       const moved = Math.max(pr.created, ...pr.commits.flatMap(({ at }) => at ?? []), ...runsOf(pr, runs).map(({ end }) => end));
       const slots = new Set(signs.filter((at) => at > moved).map((at) => Math.floor(at / unit))).size;
       if (slots < 3) continue;
-      // コンフリクトは、今のものしか分からない
-      const { mergeable_state: mergeable } = (await repo.api(`pulls/${pr.number}`)) as { mergeable_state?: string };
-      const why = mergeable === 'dirty' ? 'コンフリクト' : (cut.get(pr)?.at(-1)?.state ?? '');
+      const why = conflicted.has(pr.number) ? 'コンフリクト' : (cut.get(pr)?.at(-1)?.state ?? '');
       stuck.push([`#${pr.number}`, why, slots]);
     }
     const per = Object.fromEntries(

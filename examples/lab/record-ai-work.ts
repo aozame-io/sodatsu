@@ -13,7 +13,8 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { formatWork } from './ai-work.ts';
+// 部品の入っていない場所でも動くように、このファイルだけを読む
+import { formatWork } from '../../src/data/aiWork.ts';
 
 type Spent = Record<string, number>;
 export type State = {

@@ -4,8 +4,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { fairGap, formatWork, modelName, originOf, parseWork, secondsOf, worksOf } from '../examples/lab/ai-work.ts';
+import { fairGap, modelName, originOf, secondsOf, worksOf } from '../examples/lab/ai-work.ts';
 import { EMPTY, onCommitted, onHook, onPrepare, type State } from '../examples/lab/record-ai-work.ts';
+import { formatWork, parseWork } from '../src/data/aiWork.ts';
 import type { Pull, PullCommit } from '../src/index.ts';
 
 const commit = (message: string, merge = false): PullCommit => ({ sha: '', at: 0, merge, message });
