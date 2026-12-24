@@ -2,6 +2,20 @@
 
 標準の指標に入れるか決めていないもの。`bun src/cli.ts build --config examples/lab.config.ts` で動く。
 
+| ファイル | 見るもの |
+| --- | --- |
+| `first-pass.ts` | 一発で通らなかった PR が、どこで落ちて、何をして通ったか |
+| `collisions.ts` | 同時に開いている PR の数と一発の割合、一緒に触られやすいファイル |
+| `stalls.ts` | マージの停滞と、PR が何に時間を使ったか |
+| `open-pulls.ts` | 溜まっている PR の推移と、積み重なり |
+| `ai-work.ts` | AI の作業時間・モデル・ツール（下の節） |
+| `changes.ts` | コミットの数、種類ごとの行、すぐ書き直された行（`clone` が要る。履歴を全部取っておく） |
+| `releases.ts` | リリースごとの中身と間隔、直後の直し。Releases が無ければタグで数える |
+| `issues.ts` | Issue から直るまで、開き直し、マイルストーン。使っていなければ出ない |
+| `groups.ts` | ラベルごと（`byLabel`）、出した人ごと（`authors`。1 人なら出ない）。`narrowed` は、ほかのプラグインを条件に合う PR だけで動かす |
+
+soroe の行の書き直しまで見るには、`SOROE_CLONE=<クローン>` を付ける。
+
 ## AI の作業の記録
 
 AI がコミットの末尾に 1 行書き、`ai-work.ts` が PR ごとにまとめる。
