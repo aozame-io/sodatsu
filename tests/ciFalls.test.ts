@@ -88,7 +88,9 @@ describe('force-push で消えたコミット', () => {
     expect(table(page, '何をして通ったか').map(([what]) => what)).toEqual([
       'コミットを作り直した（force-push なので、直した所は分からない）',
     ]);
-    expect(page.notes).toEqual([]);
+    expect(page.notes).toEqual([
+      'PR の CI 2 回のうち 1 回（50%）は、コミットが PR に残っていない（force-push など）ので、走ったときに開いていた同じブランチの PR のものとした。',
+    ]);
   });
 
   test('同じコミットのまま通ったなら、やり直しただけ', async () => {

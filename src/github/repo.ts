@@ -6,7 +6,6 @@ import { promisify } from 'node:util';
 import { type Data, openData } from '../data/read.ts';
 import type { JobData, RunData } from '../data/types.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
-import { sum } from '../math.ts';
 import { minutes } from '../time.ts';
 import type { Api } from './client.ts';
 import { type Pull, toPull } from './pulls.ts';
@@ -76,8 +75,8 @@ export type Repo = {
   jobs(runs: readonly Run[]): Promise<Job[][]>;
   /** PR の番号ごとの CI。古い順。どの PR の回か決まらないものは入らない */
   runsByPull(): Promise<Map<number, Run[]>>;
-  /** どの PR のものか決まらず、runsByPull と checks に入らない CI の数 */
-  unlinked(): Promise<{ count: number; total: number }>;
+  /** PR の CI を、何で PR に結んだか。none は、どの PR のものか決まらず、runsByPull と checks に入らない回 */
+  linked(): Promise<{ total: number; sha: number; branch: number; none: number }>;
   /** 回ごとの、やり直す前の結果。1 回につき 1〜2 度 API を呼ぶ。順番は入力と同じ */
   firstTries(runs: readonly Run[]): Promise<FirstTry[]>;
   /** コミットごとの、変えたファイルの名前。1 つにつき 1 度 API を呼ぶ。順番は入力と同じ */
@@ -143,21 +142,30 @@ export function pullOf<P extends Linkable>(run: PullRun, candidates: readonly P[
   return open.find(sameBranch) ?? open[0];
 }
 
-export function runsByPullOf<R extends PullRun>(
-  pulls: readonly Linkable[],
-  pullRuns: readonly R[],
-): Map<number, R[]> {
+/** 結んだ手がかり。sha のほうが確か */
+export type LinkedBy = 'sha' | 'branch';
+type Link<R> = { run: R; pull: number; by: LinkedBy };
+
+/** PR に結べた回だけを、入力の順で返す。sha が PR に残っている回は、ブランチでは結ばない */
+export function linksOf<R extends PullRun>(pulls: readonly Linkable[], pullRuns: readonly R[]): Link<R>[] {
   const having = new Map<string, Linkable[]>();
   for (const pr of pulls)
     for (const sha of pr.shas) having.set(sha, [...(having.get(sha) ?? []), pr]);
   const named = Map.groupBy(pulls, ({ branch }) => branch);
-  const out = new Map<number, R[]>();
-  for (const run of pullRuns) {
+  return pullRuns.flatMap((run): Link<R>[] => {
     const known = having.get(run.sha);
-    const pr =
-      known === undefined ? byBranch(run, named.get(run.branch) ?? []) : pullOf(run, known);
-    if (pr !== undefined) out.set(pr.number, [...(out.get(pr.number) ?? []), run]);
-  }
+    const by = known === undefined ? 'branch' : 'sha';
+    const pr = known === undefined ? byBranch(run, named.get(run.branch) ?? []) : pullOf(run, known);
+    return pr === undefined ? [] : [{ run, pull: pr.number, by }];
+  });
+}
+
+export function runsByPullOf<R extends PullRun>(
+  pulls: readonly Linkable[],
+  pullRuns: readonly R[],
+): Map<number, R[]> {
+  const out = new Map<number, R[]>();
+  for (const { run, pull } of linksOf(pulls, pullRuns)) out.set(pull, [...(out.get(pull) ?? []), run]);
   return out;
 }
 
@@ -257,9 +265,11 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
     red: once(async () => redSpans(await mainRuns())),
     jobs: (list) => data.jobs(list),
     runsByPull,
-    unlinked: once(async () => {
+    linked: once(async () => {
       const total = (await pullRuns()).length;
-      return { count: total - sum([...(await runsByPull()).values()].map((own) => own.length)), total };
+      const links = linksOf(await pulls(), await pullRuns());
+      const sha = links.filter(({ by }) => by === 'sha').length;
+      return { total, sha, branch: links.length - sha, none: total - links.length };
     }),
     firstTries: async (list) => {
       const again = list.filter(({ attempt }) => attempt > 1).map(({ id }) => ({ id, attempt: 1 }));

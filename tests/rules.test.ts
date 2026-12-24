@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { idleOf, spread } from '../src/plugins/ciTime.ts';
 import { change } from '../src/findings.ts';
-import { checksOf, redSpans } from '../src/github/repo.ts';
+import { checksOf, linksOf, redSpans } from '../src/github/repo.ts';
 import type { Pull } from '../src/github/pulls.ts';
 import { median, percent, quantile } from '../src/math.ts';
 import {
@@ -134,6 +134,26 @@ describe('CI', () => {
     // 同じブランチから 2 本開いていれば、決めない
     const two = checksOf([pull(1, ['x'], [0, 9], 'b'), pull(2, ['y'], [0, 9], 'b')], [], [run('gone', 5, 'failure')]);
     expect([...two.values()].map(({ fails }) => fails)).toEqual([null, null]);
+  });
+
+  test('コミットが PR に残っていれば、同じブランチの別の PR が開いていても、コミットのほうに結ぶ', () => {
+    const by = (pulls: Pull[], ...runs: ReturnType<typeof run>[]) =>
+      linksOf(pulls, runs).map((link) => [link.pull, link.by]);
+    // b を使い回した。1 のコミットの回と、2 の消えたコミットの回
+    const reused = [pull(1, ['x'], [0, 10], 'b'), pull(2, ['y'], [12, null], 'b')];
+    expect(by(reused, run('x', 5, 'success'), run('y', 15, 'success'), run('gone', 15, 'success'))).toEqual([
+      [1, 'sha'],
+      [2, 'sha'],
+      [2, 'branch'],
+    ]);
+    // x は 1 のもの。走ったときに b から開いていたのは 2 でも、ブランチでは結ばない
+    expect(by([pull(1, ['x'], [0, 30], 'c'), pull(2, ['y'], [0, 30], 'b')], run('x', 5, 'success'))).toEqual([[1, 'sha']]);
+    expect(by(reused, run('x', 15, 'success', 'c'))).toEqual([]);
+    // 同じ名前のブランチが、うちとフォークの両方から開いている
+    const forks = [pull(1, ['x'], [0, 30], 'main', 'one/b'), pull(2, ['y'], [0, 30], 'main', 'two/b')];
+    expect(by(forks, run('gone', 5, 'success', 'main', 'two/b'), run('gone', 5, 'success', 'main', 'a/b'))).toEqual([
+      [2, 'branch'],
+    ]);
   });
 
   test('走ったときの PR を読んでいなければ、同じコミットの別の PR には付けない', () => {

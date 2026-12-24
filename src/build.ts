@@ -106,13 +106,18 @@ export const missing = (coverage: readonly Coverage[]): string[] =>
     gaps.filter(({ kind }) => kind !== 'setting').map(({ text }) => `${DATASETS[data]}: ${text}。`),
   );
 
-/** どの PR のものか分からない CI があれば、その割合を注意に書く */
+/** コミットで PR に結べなかった CI があれば、その割合を注意に書く */
 async function loose(repo: Repo): Promise<string[]> {
   // CI を読めなかったことは、missing が書く
-  const { count, total } = await repo.unlinked().catch(() => ({ count: 0, total: 0 }));
-  if (count === 0) return [];
+  const { total, branch, none } = await repo.linked().catch(() => ({ total: 0, branch: 0, none: 0 }));
+  const share = (count: number): string => `PR の CI ${total} 回のうち ${count} 回（${percent(count, total)}%）は、`;
   return [
-    `PR の CI ${total} 回のうち ${count} 回（${percent(count, total)}%）は、どの PR のものか分からないので、PR ごとの数字（一発で通った PR など）に入れていない。`,
+    ...(branch === 0
+      ? []
+      : [`${share(branch)}コミットが PR に残っていない（force-push など）ので、走ったときに開いていた同じブランチの PR のものとした。`]),
+    ...(none === 0
+      ? []
+      : [`${share(none)}どの PR のものか分からないので、PR ごとの数字（一発で通った PR など）に入れていない。`]),
   ];
 }
 
