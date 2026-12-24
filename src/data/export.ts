@@ -91,6 +91,7 @@ function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
     reviews: () => data.reviews(),
     releases: () => data.releases(),
     deployments: () => data.deployments(),
+    results: () => data.results(),
   };
 }
 

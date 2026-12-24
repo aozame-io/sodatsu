@@ -4,12 +4,13 @@
  */
 import { join } from 'node:path';
 
-import { type Api, ApiError, nextOf, pool, RateLimitError } from '../github/client.ts';
+import { type Api, ApiError, type Download, nextOf, pool, RateLimitError } from '../github/client.ts';
 import { type Json, list, num, rec, str, time } from '../json.ts';
 import { sum } from '../math.ts';
 import { HOUR } from '../time.ts';
 import { parseWork } from './aiWork.ts';
 import { cached } from './cache.ts';
+import { artifacts, folder } from './results.ts';
 import type {
   Account,
   AttemptData,
@@ -29,9 +30,16 @@ import type {
   PullData,
   ReleaseData,
   RepoData,
+  ResultData,
   ReviewData,
   RunData,
 } from './types.ts';
+
+/**
+ * CI が残したファイルの場所。artifacts は GitHub Actions の成果物の名前（正規表現でもよい）。
+ * folder は手元のフォルダで、中に 1 回ずつ、コミットの sha か時刻（ISO 8601）を名前にしたフォルダを置く
+ */
+export type ResultsFrom = { artifacts?: string | RegExp; folder?: string };
 
 export type DataOptions = {
   repo: string;
@@ -43,6 +51,10 @@ export type DataOptions = {
   maxRows?: number;
   /** 控えのフォルダ */
   cache: string;
+  /** CI が残したテスト結果とカバレッジの場所 */
+  results?: ResultsFrom;
+  /** 成果物を読む。省くと、成果物は読めない */
+  download?: Download;
 };
 
 export type Data = {
@@ -71,6 +83,8 @@ export type Data = {
   /** 出したものだけ。古い順 */
   releases(): Promise<ReleaseData[]>;
   deployments(): Promise<DeploymentData[]>;
+  /** テスト結果とカバレッジ。古い順。設定に場所を書いていなければ空 */
+  results(): Promise<ResultData[]>;
   /** ここまでに読んだものの、数と、取れなかったもの */
   coverage(): Coverage[];
   /** GitHub の REST を読む。道は `repos/<owner>/<name>/` から後ろ */
@@ -470,6 +484,17 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
   );
 
   const after = since === null ? '' : `&since=${new Date(since).toISOString()}`;
+  const commits = once(() =>
+    reading('commits', async () => {
+      const path = `commits?sha=${encodeURIComponent(repo.defaultBranch)}${after}`;
+      if (since !== null) gap('commits', 'setting', `${new Date(since).toISOString().slice(0, 10)} より後だけ`);
+      return (await all('commits', path, 'sha')).map((row) => ({
+        ...commitOf(row),
+        parents: names(row['parents'], 'sha'),
+      }));
+    }),
+  );
+
   const conversation = 'issues/comments?sort=created&direction=desc';
   const inline = 'pulls/comments?sort=created&direction=desc';
   const commentOf =
@@ -489,16 +514,7 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     attempts,
     jobs,
     commitFiles,
-    commits: once(() =>
-      reading('commits', async () => {
-        const path = `commits?sha=${encodeURIComponent(repo.defaultBranch)}${after}`;
-        if (since !== null) gap('commits', 'setting', `${new Date(since).toISOString().slice(0, 10)} より後だけ`);
-        return (await all('commits', path, 'sha')).map((row) => ({
-          ...commitOf(row),
-          parents: names(row['parents'], 'sha'),
-        }));
-      }),
-    ),
+    commits,
     // PR も混ざって返るので、除く
     issues: simple(
       'issues',
@@ -613,6 +629,32 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
             ];
           })
           .toSorted((a, b) => a.publishedAt - b.publishedAt);
+      }),
+    ),
+    results: once(() =>
+      reading('results', async () => {
+        const { results: from = {}, download } = options;
+        const note = (kind: Gap['kind'], text: string): void => gap('results', kind, text);
+        if (options.results === undefined) note('setting', '設定の results に場所を書いていない');
+        const listing = { key: 'artifacts', at: 'created_at' };
+        // 名前が 1 つに決まっていれば、GitHub に絞ってもらう。ほかの成果物が何万個もあることがある
+        const name = typeof from.artifacts === 'string' ? `?name=${encodeURIComponent(from.artifacts)}` : '';
+        const [stored, local] = [
+          from.artifacts === undefined
+            ? []
+            : await artifacts(await all('results', `actions/artifacts${name}`, 'id', listing), from.artifacts, {
+                cache,
+                gap: note,
+                download: (id) => {
+                  if (download === undefined) throw new Error('成果物を読む手段が無い');
+                  return download(`${base}/actions/artifacts/${id}/zip`);
+                },
+              }),
+          from.folder === undefined ? [] : await folder(from.folder, commits, note),
+        ];
+        return [...stored, ...local]
+          .filter(({ createdAt }) => createdAt >= (since ?? 0))
+          .toSorted((a, b) => a.createdAt - b.createdAt);
       }),
     ),
     deployments: once(() =>

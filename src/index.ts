@@ -2,7 +2,7 @@ export { build, type BuildOptions, type Config, defineConfig, type Page, type Re
 export { change, type Change, changes } from './findings.ts';
 export type { Pull, PullCommit } from './github/pulls.ts';
 export { type AiWork, formatWork, parseWork } from './data/aiWork.ts';
-export type { Data } from './data/read.ts';
+export type { Data, ResultsFrom } from './data/read.ts';
 export type * from './data/types.ts';
 export type { Checks, FirstTry, Issue, Job, Red, Repo, RepoOptions, Run, Size } from './github/repo.ts';
 export { median, percent, quantile, round1, sum } from './math.ts';
@@ -48,6 +48,7 @@ export {
   stalls,
   standard,
   type StandardOptions,
+  tests,
   velocity,
 } from './plugins/index.ts';
 export { type Category, defaultCategories } from './rules.ts';

@@ -3,11 +3,11 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { type Data, openData } from '../data/read.ts';
+import { type Data, openData, type ResultsFrom } from '../data/read.ts';
 import type { JobData, RunData } from '../data/types.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
 import { minutes, type WorkHours } from '../time.ts';
-import type { Api } from './client.ts';
+import type { Api, Download } from './client.ts';
 import { type Landing, landingsOf } from './landed.ts';
 import { type Pull, toPull } from './pulls.ts';
 
@@ -52,6 +52,8 @@ export type RepoOptions = {
   /** ダウンロード数を足す npm のパッケージ */
   npm?: string;
   categories?: readonly Category[];
+  /** CI が出すテスト結果（JUnit）とカバレッジ（LCOV、Cobertura、Istanbul）の場所。省くと読まない */
+  results?: ResultsFrom;
   /**
    * 何をデプロイとみなすか。省くとリリース（'releases'）。environment は GitHub のデプロイの環境の名前、
    * workflow はデプロイのワークフローのファイル名（`deploy.yml`）
@@ -131,7 +133,7 @@ export type Repo = {
   notes: string[];
 };
 
-export type ReadOptions = { since: number | null; maxPulls: number; maxRows?: number; cache: string };
+export type ReadOptions = { since: number | null; maxPulls: number; maxRows?: number; cache: string; download?: Download };
 
 type Result = Pick<Run, 'sha' | 'conclusion'>;
 /** CI の回を結ぶのに見るもの */
@@ -270,6 +272,7 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
     ...read,
     repo: options.repo,
     cache: join(read.cache, options.repo.replace('/', '__')),
+    ...(options.results === undefined ? {} : { results: options.results }),
   });
   const { defaultBranch: branch, owner } = data.repo;
   const categories = options.categories ?? defaultCategories;
