@@ -5,6 +5,7 @@
     "": {
       "name": "sodatsu",
       "dependencies": {
+        "@soroe/icons": "0.1.0-alpha.8",
         "@soroe/ui": "0.1.0-alpha.8",
         "preact": "11.3.0",
         "preact-render-to-string": "6.8.4",
@@ -16,6 +17,8 @@
     },
   },
   "packages": {
+    "@soroe/icons": ["@soroe/icons@0.1.0-alpha.8", "", { "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-cZhj4rCxPddh4YhAvqXYaRb5Cs9l8dE2mBYr95DL2hrupQBvuIM0Hypj9/iLlU/3GRlRH3dwcMqEVACAndc/FQ=="],
+
     "@soroe/ui": ["@soroe/ui@0.1.0-alpha.8", "", { "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-k3BrSrKM1j8K9HG7WKZeK4c7AxrmtHUBygzn0P76orMFcQvWpa16mbshnylkgXrO9BEropL+2Zx/O/gvwj4OKg=="],
 
     "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],

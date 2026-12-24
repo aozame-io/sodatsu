@@ -1,3 +1,5 @@
+import { LogInIcon } from '@soroe/icons/preact';
+
 import { changes } from '../findings.ts';
 import type { Landing } from '../github/landed.ts';
 import { median, percent, round1, sum } from '../math.ts';
@@ -47,6 +49,8 @@ const directly = (rows: readonly Row[]): number | null => percent(only(rows, tru
 export const direct = definePlugin<Data>({
   name: 'direct',
   title: 'PR を使わずに入れた変更',
+  icon: LogInIcon,
+  group: 'レビューと PR',
   lead: 'PR を通すほうが良い、という数字ではない。PR の数字に入っていない分が、どれだけあるかを見る。',
   async collect({ repo }) {
     const pulls = await repo.pulls();

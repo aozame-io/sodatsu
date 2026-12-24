@@ -2,7 +2,7 @@
  * 画面に渡すもの。公開向けでは、数えた後の数字だけを渡す。PR の題名と 1 本ごとの時刻は、
  * ページのどこかに入っていれば誰でも読めるので、出さないだけでなく、入れない。
  */
-import type { Finding } from '../plugin.ts';
+import { type Finding, OTHER } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
 import type { Period } from '../period.ts';
 import type { Bucket } from '../time.ts';
@@ -20,8 +20,8 @@ export type Screen = Counted & {
   choices: Choices & { windows: readonly number[] };
   /** 種類ごとの、一発で通った割合。全期間 */
   viewpoints: { name: string; value: number | null; count: number }[];
-  /** 画面の数字に無い「変わった所」。自作のプラグインのものも入る */
-  findings: Finding[];
+  /** 画面の数字に無い「変わった所」。自作のプラグインのものも入る。group は、言ったプラグインの分類 */
+  findings: (Finding & { group: string })[];
   /** 読むときの注意の数 */
   notes: number;
   /** 公開向けなら null */
@@ -43,6 +43,7 @@ export const choicesOf = (period: Period, rows: boolean, plugins: readonly strin
   min: rows ? 1 : PUBLIC_MIN,
   rows,
   plugins,
+  shown: plugins,
 });
 
 export function screenOf(
@@ -51,6 +52,7 @@ export function screenOf(
   view: View,
   choices: Choices,
   findings: readonly Finding[],
+  sections: readonly { plugin: string; group: string }[],
   notes: number,
 ): Screen {
   const windows = [...new Set([...WINDOWS[period.bucket], view.hours])]
@@ -77,9 +79,12 @@ export function screenOf(
     viewpoints: [...Map.groupBy(rows.pulls, (pr) => pr.viewpoint)]
       .map(([name, pulls]) => ({ name, ...share(pulls.map((pr) => pr.firstPass)) }))
       .toSorted((a, b) => (a.value ?? 0) - (b.value ?? 0)),
-    findings: findings.filter(
-      ({ tone, text }) => tone !== 'thin' && !own.some((title) => text.startsWith(`${title}が、`)),
-    ),
+    findings: findings
+      .filter(({ tone, text }) => tone !== 'thin' && !own.some((title) => text.startsWith(`${title}が、`)))
+      .map((finding) => ({
+        ...finding,
+        group: sections.find(({ plugin }) => plugin === finding.plugin)?.group ?? OTHER,
+      })),
     notes,
     rows: choices.rows ? rows : null,
   };

@@ -5,6 +5,8 @@
  *   夜や休みのように、何も起きていない区切りは停滞に数えない
  * - 停滞は、開いている PR があるのに、動いていた区切りが 2 つ以上続けてマージ無しだった所
  */
+import { PauseIcon } from '@soroe/icons/preact';
+
 import type { Pull } from '../github/pulls.ts';
 import type { Red, Run } from '../github/repo.ts';
 import { percent, round1, sum } from '../math.ts';
@@ -66,6 +68,8 @@ const lengthIn = (list: readonly Piece[], state: StallState, from = 0, to = Infi
 export const stalls = definePlugin<Data>({
   name: 'stalls',
   title: 'マージの停滞',
+  icon: PauseIcon,
+  group: '速さ',
   lead: 'PR が開いてから入るまでの時間を、CI の記録から分かる状態に分ける。レビュー待ちとマージ待ちは、記録だけでは分けられない。',
   async collect({ repo, period }) {
     const [pulls, runs, mainRuns, red] = [

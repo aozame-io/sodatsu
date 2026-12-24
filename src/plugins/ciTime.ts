@@ -1,3 +1,5 @@
+import { ClockIcon } from '@soroe/icons/preact';
+
 import { type Change, changes } from '../findings.ts';
 import type { Job, Repo, Run } from '../github/repo.ts';
 import { median, percent, quantile, round1, sum } from '../math.ts';
@@ -128,6 +130,8 @@ function trend(runs: readonly Timed[], { bucket, tz }: Period) {
 export const ciTime = definePlugin<Data>({
   name: 'ci-time',
   title: 'CI の時間',
+  icon: ClockIcon,
+  group: 'CI と品質',
   lead: '一度で通った回だけで測る。落ちた回は途中で終わり、やり直した回は間が空くので除く。',
   async collect({ repo, period }) {
     const pulls = measurable(await repo.pullRuns());

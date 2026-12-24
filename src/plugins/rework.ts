@@ -1,3 +1,5 @@
+import { RepeatIcon } from '@soroe/icons/preact';
+
 import type { Red, Run } from '../github/repo.ts';
 import { median, numbers, percent, round1 } from '../math.ts';
 import { perBucket } from '../period.ts';
@@ -17,6 +19,8 @@ const show = (value: number | null): string => value?.toLocaleString('ja-JP') ??
 export const rework = definePlugin<Data>({
   name: 'rework',
   title: 'やり直し',
+  icon: RepeatIcon,
+  group: 'CI と品質',
   async collect({ repo }) {
     const merged = mergedOf(await repo.pulls());
     return {

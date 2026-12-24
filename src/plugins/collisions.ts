@@ -1,4 +1,6 @@
 /** 同時に開いている PR どうしのぶつかり。取りこみの手間と、一緒に触られやすいファイル。 */
+import { LayersIcon } from '@soroe/icons/preact';
+
 import { median, percent, sum } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { categoryOf, isCounted } from '../rules.ts';
@@ -24,6 +26,8 @@ const BANDS: readonly (readonly [label: string, from: number, to: number])[] = [
 export const collisions = definePlugin<Data>({
   name: 'collisions',
   title: '同時に進む PR',
+  icon: LayersIcon,
+  group: 'レビューと PR',
   lead: '開いたときに、ほかの PR が何本開いていたか。開いている長さに引きずられないように、開いた瞬間で数える。',
   async collect({ repo }) {
     const pulls = await repo.pulls();

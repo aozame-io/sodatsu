@@ -1,3 +1,5 @@
+import { AppsIcon } from '@soroe/icons/preact';
+
 import { changes, ENOUGH } from '../findings.ts';
 import { median, percent, round1, sum } from '../math.ts';
 import { inside, perBucket } from '../period.ts';
@@ -25,6 +27,8 @@ function mostly(all: readonly { repo: string; data: Data }[]): Panel[] {
 export const output = definePlugin<Data>({
   name: 'output',
   title: 'アウトプット',
+  icon: AppsIcon,
+  group: '量と大きさ',
   async collect({ repo }) {
     const [pulls, releases, commits] = [
       await repo.pulls(),

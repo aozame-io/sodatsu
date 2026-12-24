@@ -1,10 +1,27 @@
 /** 組む: 見る人がパネルを選んで並べる。画面で変えた形は、そのまま設定ファイルになる。 */
 import {
+  ChartBarIcon,
+  EllipsisIcon,
+  HashIcon,
+  ListIcon,
+  PlusIcon,
+  ResetIcon,
+  SettingsIcon,
+  SlidersIcon,
+} from '@soroe/icons/preact';
+import {
   Button,
+  CommandPalette,
   Dashboard,
   Drawer,
   Empty,
   FormField,
+  List,
+  Menu,
+  MenuItem,
+  MenuSeparator,
+  Meter,
+  Muted,
   Notice,
   NumberField,
   SettingRow,
@@ -14,9 +31,11 @@ import {
   TextArea,
   useToast,
 } from '@soroe/ui/preact';
+import type { VNode } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { ENOUGH } from '../findings.ts';
+import { GROUPS } from '../plugin.ts';
 import {
   compare,
   compareAll,
@@ -33,13 +52,13 @@ import {
   type PanelId,
   type PanelPlace,
   panelsOf,
-  PRESETS,
   readView,
   type View,
   viewText,
 } from '../view/view.ts';
-import { copyOf, titleOfSection } from './whole.tsx';
+import { copyOf, groupOfSection, leadOfSection, SectionIcon, titleOfSection } from './whole.tsx';
 
+const SUMMARY = 'まとめ';
 const isMetric = (id: string): id is MetricId => METRICS.some((m) => m.id === id);
 const chartOf = (id: PanelId): MetricId | null => {
   const name = id.split(':')[0] ?? '';
@@ -55,6 +74,31 @@ function titleOf(id: PanelId, branch: string): string {
   return { changes: '変わった所', falls: '直近で落ちた PR', viewpoints: '種類ごとの、一発で通った割合' }[
     id as 'changes' | 'falls' | 'viewpoints'
   ];
+}
+
+const ORDER: readonly string[] = [SUMMARY, ...GROUPS];
+/** 分類の並ぶ順。自分で付けた分類は、付いてくるものの後ろ */
+const placeOf = (group: string): number => (ORDER.includes(group) ? ORDER.indexOf(group) : ORDER.length);
+/** 一覧での分類とアイコンと、探すための言葉 */
+function aboutOf(id: PanelId): { group: string; icon: VNode; description: string; keywords: string } {
+  const plugin = pluginOf(id);
+  if (plugin !== null)
+    return {
+      group: groupOfSection(plugin),
+      icon: <SectionIcon plugin={plugin} />,
+      description: '表とグラフ',
+      keywords: `${plugin} ${leadOfSection(plugin) ?? ''}`,
+    };
+  const chart = chartOf(id);
+  const metric = metricOf(chart ?? (isMetric(id) ? id : 'firstPass'));
+  if (chart !== null || isMetric(id))
+    return {
+      group: metric.group,
+      icon: chart === null ? <HashIcon /> : <ChartBarIcon />,
+      description: chart === null ? '数字 1 つ' : '棒グラフ',
+      keywords: `${id} ${metric.how}`,
+    };
+  return { group: id === 'changes' ? SUMMARY : metric.group, icon: <ListIcon />, description: '一覧', keywords: id };
 }
 
 function MetricPanel({ id }: { id: MetricId }) {
@@ -92,20 +136,22 @@ function Changes() {
   const moved = compareAll(screen, view.hours, view.limits).filter(
     ({ finding }) => finding !== null && finding.tone !== 'thin',
   );
-  if (moved.length === 0) return <p class="muted">大きく変わった数字は無い</p>;
+  if (moved.length === 0) return <Muted>大きく変わった数字は無い</Muted>;
   return (
-    <ul class="changes">
-      {moved.map(({ metric, finding, last, prev }) => (
-        <li key={metric.id}>
-          {finding === null ? null : <ToneBadge tone={finding.tone} />}{' '}
-          {nameOf(metric, screen.branch)}{' '}
-          <span class="digits">
-            {show(prev.value ?? 0)} → {show(last.value ?? 0)}
-            {metric.unit}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <List label="変わった所" items={moved.map((item) => ({ id: item.metric.id, ...item }))}>
+      {({ metric, finding, last, prev }) => (
+        <div class="item">
+          <span>{nameOf(metric, screen.branch)}</span>
+          <Stack row gap="m">
+            <span class="digits">
+              {show(prev.value ?? 0)} → {show(last.value ?? 0)}
+              {metric.unit}
+            </span>
+            {finding === null ? null : <ToneBadge tone={finding.tone} />}
+          </Stack>
+        </div>
+      )}
+    </List>
   );
 }
 
@@ -113,16 +159,13 @@ function Viewpoints() {
   const groups = useApp().screen.viewpoints.filter(({ count }) => count >= ENOUGH);
   return (
     <Stack gap="s">
-      <div class="points">
-        {groups.map(({ name, value }) => (
-          <>
-            <span>{name}</span>
-            <i style={{ width: `${value ?? 0}%` }} />
-            <span class="digits">{show(value ?? 0)}%</span>
-          </>
-        ))}
-      </div>
-      <p class="muted">全期間。{ENOUGH}本以上ある種類だけ</p>
+      {groups.map(({ name, value }) => (
+        <div key={name}>
+          <span>{name}</span>
+          <Meter label={name} value={value ?? 0} max={100} text={`${show(value ?? 0)}%`} />
+        </div>
+      ))}
+      <Muted>全期間。{ENOUGH}本以上ある種類だけ</Muted>
     </Stack>
   );
 }
@@ -135,7 +178,7 @@ function Section({ plugin }: { plugin: string }) {
   return (
     <Stack gap="s">
       <div ref={box} />
-      <p class="muted">直近は{spanName(screen.choices.hours)}。上で選んだ長さは効かない</p>
+      <Muted>直近は{spanName(screen.choices.hours)}。上で選んだ長さは効かない</Muted>
     </Stack>
   );
 }
@@ -277,16 +320,28 @@ export function BoardView() {
         ...(height === undefined ? {} : { height }),
       })),
     });
-  const missing = panelsOf(screen.choices).filter((id) => !view.panels.some((p) => p.id === id));
+  const missing = panelsOf({ ...screen.choices, plugins: screen.choices.shown })
+    .filter((id) => !view.panels.some((p) => p.id === id))
+    .map((id) => ({ id, title: titleOf(id, screen.branch), ...aboutOf(id) }));
   return (
     <Stack gap="l">
       <Stack row gap="m">
         <Button tone={editing ? 'primary' : 'neutral'} onClick={() => setEditing(!editing)}>
           {editing ? '並べ終わった' : '並べ替える'}
         </Button>
-        <Button opens="add-panel">パネルを足す</Button>
-        <Button opens="limits">境目と目標</Button>
-        <Button opens="config">設定ファイル</Button>
+        <Button opens="add-panel">
+          <PlusIcon /> パネルを足す
+        </Button>
+        <Menu label="ほかの操作" icon={<EllipsisIcon />}>
+          <MenuItem title="境目と目標" icon={<SlidersIcon />} opens="limits" />
+          <MenuItem title="設定ファイル" icon={<SettingsIcon />} opens="config" />
+          {changed ? (
+            <>
+              <MenuSeparator />
+              <MenuItem title="最初の形に戻す" icon={<ResetIcon />} onClick={() => change(initial, '最初の形に戻した')} />
+            </>
+          ) : null}
+        </Menu>
       </Stack>
       {editing ? <Notice>左上のつまみで並べ替えて、× で外す。広い画面なら、右下の角で大きさも変えられる。</Notice> : null}
       <Dashboard
@@ -298,36 +353,30 @@ export function BoardView() {
       >
         {({ id }) => <Panel id={id} />}
       </Dashboard>
-      <div class="chips">
-        <span class="muted">用意した形</span>
-        {PRESETS.map((preset) => (
-          <Button key={preset.id} quiet onClick={() => change({ ...view, ...preset.view }, `「${preset.title}」の形にした`)}>
-            {preset.title}
-          </Button>
-        ))}
-        {changed ? (
-          <Button quiet onClick={() => change(initial, '最初の形に戻した')}>
-            最初の形に戻す
-          </Button>
-        ) : null}
-      </div>
-      <p class="muted">変えた形は、この端末だけに残る。用意した形の目標の数字は、例として入れたもの。</p>
+      <Muted>変えた形は、この端末だけに残る。</Muted>
 
-      <Drawer id="add-panel" side="bottom" title="パネルを足す" closeLabel="閉じる">
-        <div>
-          {missing.length === 0 ? <p>全部のパネルが出ている</p> : null}
-          {missing.map((id) => (
-            <SettingRow key={id} title={titleOf(id, screen.branch)}>
-              <Button
-                aria-label={`${titleOf(id, screen.branch)}を足す`}
-                onClick={() => save([...view.panels, { id, ...(isMetric(id) ? {} : { width: pluginOf(id) === null ? 2 : 4 }) }])}
-              >
-                足す
-              </Button>
-            </SettingRow>
-          ))}
-        </div>
-      </Drawer>
+      <CommandPalette
+        id="add-panel"
+        title="パネルを足す"
+        searchLabel="名前や中身で探す"
+        commands={missing
+          .toSorted((x, y) => placeOf(x.group) - placeOf(y.group))
+          .map((panel) => ({
+            ...panel,
+            onRun: () =>
+              change(
+                {
+                  ...view,
+                  panels: [
+                    ...view.panels,
+                    { id: panel.id, ...(isMetric(panel.id) ? {} : { width: pluginOf(panel.id) === null ? 2 : 4 }) },
+                  ],
+                },
+                `「${panel.title}」を最後に足した`,
+              ),
+          }))}
+        countText={(count) => (count === 0 ? '合うパネルが無い' : `${count}個`)}
+      />
       <Drawer id="limits" side="bottom" title="境目と目標" closeLabel="閉じる">
         <Stack gap="xl">
           <Limits />

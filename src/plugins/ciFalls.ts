@@ -1,3 +1,5 @@
+import { CircleXIcon } from '@soroe/icons/preact';
+
 import { changes } from '../findings.ts';
 import type { Pull } from '../github/pulls.ts';
 import type { FirstTry, Run } from '../github/repo.ts';
@@ -73,6 +75,8 @@ const bySteps = (falls: readonly Fall[]): [string, Fall[]][] =>
 export const ciFalls = definePlugin<Data>({
   name: 'ci-falls',
   title: 'CI が落ちてから通るまで',
+  icon: CircleXIcon,
+  group: 'CI と品質',
   lead: 'PR の CI がどこで落ちて、何をして通ったか。',
   async collect({ repo }) {
     const pulls = await repo.pulls();
