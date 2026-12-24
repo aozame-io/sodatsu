@@ -205,6 +205,7 @@ const LONGEST = 6 * HOUR;
 const MAX_SETTLED = 300;
 /** ジョブが動かないまま終わった回。かかった時間は無い */
 const IDLE: ReadonlySet<string | null> = new Set(['skipped', 'action_required', 'startup_failure', 'stale']);
+const isUsed = ({ event }: RunData): boolean => event === 'push' || event.startsWith('pull_request');
 /** ジョブの控えの形の版 */
 const JOBS = '4';
 
@@ -388,7 +389,10 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
   const settled = async (runs: RunData[]): Promise<RunData[]> => {
     const odd = runs.filter(({ startedAt, endedAt }) => endedAt !== null && endedAt - startedAt > LONGEST);
     const ends = new Map<number, number>();
-    await pool(odd.filter(({ conclusion }) => !IDLE.has(conclusion)).slice(-MAX_SETTLED), 8, async ({ id, attempt }) => {
+    const worked = odd.filter(({ conclusion }) => !IDLE.has(conclusion)).toReversed();
+    // 指標に使う PR と push の回を先に読む。定期の回などは後
+    const [used, rest] = [worked.filter(isUsed), worked.filter((run) => !isUsed(run))];
+    await pool([...used, ...rest].slice(0, MAX_SETTLED), 8, async ({ id, attempt }) => {
       try {
         const jobs = await cached(jobsFile(id, attempt), JOBS, async () => (await readJobs(id, attempt)).rows);
         if (jobs.length > 0) ends.set(id, Math.max(...jobs.map(({ end }) => end)));
@@ -397,8 +401,8 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
         if (!(error instanceof ApiError) || ![404, 410].includes(error.status)) throw error;
       }
     });
-    const lost = odd.filter(({ id, conclusion }) => !ends.has(id) && !IDLE.has(conclusion)).length;
-    if (lost > 0) gap('runs', 'limit', `古い ${lost.toLocaleString('ja-JP')} 回は、終わりの時刻が GitHub に残っていないので、かかった時間に入れていない`);
+    const lost = worked.filter(({ id }) => !ends.has(id)).length;
+    if (lost > 0) gap('runs', 'limit', `古い ${lost.toLocaleString('ja-JP')} 回は、GitHub の記録で終わりの時刻がずれていて直せなかった（直すのは ${MAX_SETTLED} 回まで）ので、かかった時間に入れていない`);
     const wrong = new Set(odd);
     return runs.map((run) => (wrong.has(run) ? { ...run, endedAt: ends.get(run.id) ?? null } : run));
   };

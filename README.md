@@ -318,7 +318,7 @@ steps:
 ```
 
 - できたフォルダの配り方は自由。GitHub Pages に出すなら `actions/upload-pages-artifact` に渡す。Pages は、GitHub Enterprise Cloud の組織で限っているのでなければ、誰でも見られる。
-- 閉じた PR 1 本につき、最初の 1 回だけ API を 4 回呼ぶ。うち 1 回はレビューで、`standard({ without: ['cycle-time', 'review'] })` で外せる。CI のジョブは、1 つのリポジトリで初回に 100 回まで呼ぶ。Issue を使っていれば、起きたことの一覧を 100 件につき 1 回、`maxRows` まで読む（`without: ['issues']` で外せる）。そのほかに、落ちた回を 150 回まで調べ、1 回につき 1〜2 回と、直したコミット 1 つにつき 1 回呼ぶ（`standard({ without: ['ci-falls'] })` で外せる）。何か月か前の CI は、GitHub の記録で終わりの時刻がずれているので、300 回までジョブを読んで直す。`github.token` は 1 時間に 1,000 回までなので、PR が多いと初回は途中で止まることがある。控えが残っていれば、次の回は続きから読む。
+- 閉じた PR 1 本につき、最初の 1 回だけ API を 4 回呼ぶ。うち 1 回はレビューで、`standard({ without: ['cycle-time', 'review'] })` で外せる。CI のジョブは、1 つのリポジトリで初回に 100 回まで呼ぶ。Issue を使っていれば、起きたことの一覧を 100 件につき 1 回、`maxRows` まで読む（`without: ['issues']` で外せる）。そのほかに、落ちた回を 150 回まで調べ、1 回につき 1〜2 回と、直したコミット 1 つにつき 1 回呼ぶ（`standard({ without: ['ci-falls'] })` で外せる）。何か月か前の CI は、GitHub の記録で終わりの時刻がずれているので、PR と push の回から先に、300 回までジョブを読んで直す。`github.token` は 1 時間に 1,000 回までなので、PR が多いと初回は途中で止まることがある。控えが残っていれば、次の回は続きから読む。
 - `github.token` では、ほかの非公開リポジトリを読めない。まとめて見るときは、対象の Contents・Pull requests・Actions・Issues を読める GitHub App のトークンか、fine-grained PAT を `GH_TOKEN` に渡す。
 
 ## 数え方
