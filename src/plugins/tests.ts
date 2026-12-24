@@ -1,3 +1,5 @@
+import { FlaskIcon } from '@soroe/icons/preact';
+
 import type { Ratio, ResultData, TestData } from '../data/types.ts';
 import { change, LIMITS } from '../findings.ts';
 import { median, percent, round1, sum } from '../math.ts';
@@ -101,6 +103,8 @@ const trend = <T extends { at: number }>(rows: readonly T[], period: Period, val
 export const tests = definePlugin<Data>({
   name: 'tests',
   title: 'テストとカバレッジ',
+  icon: FlaskIcon,
+  group: 'CI と品質',
   lead: 'カバレッジは、テストが通った行の割合。高くても、結果を正しく確かめているとは限らない。',
   async collect({ repo, period }) {
     const all = (await repo.data.results())
