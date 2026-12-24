@@ -34,6 +34,8 @@ export type Pull = {
   byHuman: boolean;
   /** 出したブランチの名前。使い回されるので、これだけでは PR を決められない */
   branch: string;
+  /** そのブランチがあるリポジトリ。消えたフォークなら null */
+  headRepo: string | null;
   /** 入れる先のブランチ。ほかの PR の上に積んでいれば、その PR のブランチ */
   base: string;
   created: number;
@@ -85,6 +87,7 @@ export function toPull(pull: PullData, { categories, humanMergeLabel }: PullRule
         ? pull.mergedBy?.bot === false
         : labels.includes(humanMergeLabel),
     branch: pull.headBranch,
+    headRepo: pull.headRepo,
     base: pull.baseBranch,
     created: pull.createdAt,
     closed: pull.closedAt,

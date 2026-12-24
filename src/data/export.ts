@@ -50,6 +50,7 @@ function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
       const linkable = pulls.map((pr) => ({
         number: pr.number,
         branch: pr.headBranch,
+        headRepo: pr.headRepo,
         created: pr.createdAt,
         closed: pr.closedAt,
         shas: pr.commits.map(({ sha }) => sha),

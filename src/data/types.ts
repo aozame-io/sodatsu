@@ -55,6 +55,8 @@ export type PullData = {
   requestedReviewers: string[];
   requestedTeams: string[];
   headBranch: string;
+  /** 出した側のリポジトリ（`owner/name`）。フォークが消えていれば null */
+  headRepo: string | null;
   headSha: string;
   /** フォークから出した。フォークが消えていれば null */
   fork: boolean | null;
@@ -93,6 +95,8 @@ export type RunData = {
   attempt: number;
   sha: string;
   branch: string;
+  /** そのブランチがあるリポジトリ（`owner/name`）。フォークが消えていれば null */
+  headRepo: string | null;
   /** success・failure・cancelled・timed_out・action_required など。終わっていなければ null */
   conclusion: string | null;
   createdAt: number;

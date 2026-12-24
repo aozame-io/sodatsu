@@ -48,7 +48,7 @@ function rows(got: Page, title: string): readonly (readonly (string | number | n
 
 const M = 60_000;
 const run = (start: number, end: number, conclusion: string): Run => ({
-  id: 0, workflow: 'CI', attempt: 1, sha: '', branch: 'b', start: start * M, end: end * M, conclusion,
+  id: 0, workflow: 'CI', attempt: 1, sha: '', branch: 'b', headRepo: 'acme/web', start: start * M, end: end * M, conclusion,
 });
 const pull = (over: Partial<Pull>): Pull =>
   ({ number: 1, state: 'open', branch: 'b', base: 'main', created: 0, closed: null, merged: null, ...over }) as Pull;

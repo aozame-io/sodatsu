@@ -71,9 +71,10 @@ describe('数え方', () => {
 });
 
 describe('CI', () => {
-  const run = (sha: string, start: number, conclusion: string, branch = 'b') => ({
+  const run = (sha: string, start: number, conclusion: string, branch = 'b', headRepo: string | null = 'a/b') => ({
     sha,
     branch,
+    headRepo,
     start,
     end: start + 1,
     conclusion,
@@ -87,9 +88,9 @@ describe('CI', () => {
     ]);
   });
 
-  const pull = (number: number, shas: string[], span: [number, number | null], branch = `b${number}`) => {
+  const pull = (number: number, shas: string[], span: [number, number | null], branch = `b${number}`, headRepo = 'a/b') => {
     const [created, closed] = span;
-    return { number, shas, branch, created, closed, merged: closed, mergeSha: `m${number}` } as Pull;
+    return { number, shas, branch, headRepo, created, closed, merged: closed, mergeSha: `m${number}` } as Pull;
   };
 
   test('CI の回は、コミットの sha で PR に結ぶ', () => {
@@ -119,6 +120,20 @@ describe('CI', () => {
     expect(checksOf(pulls, [], runs).get(2)?.fails).toBe(0);
     const own = checksOf(pulls, [], [run('x', 5, 'failure', 'b2')]);
     expect([own.get(1)?.fails, own.get(2)?.fails]).toEqual([null, 1]);
+  });
+
+  test('force-push で消えたコミットの回は、走ったときに同じブランチから開いていた PR に結ぶ', () => {
+    const pulls = [pull(1, ['x'], [0, 10], 'b'), pull(2, ['y'], [20, null], 'b'), pull(3, ['z'], [20, null], 'b', 'fork/b')];
+    const linked = (...runs: ReturnType<typeof run>[]) =>
+      [...checksOf(pulls, [], runs)].filter(([, { fails }]) => fails === 1).map(([number]) => number);
+    expect(linked(run('gone', 5, 'failure'))).toEqual([1]);
+    expect(linked(run('gone', 25, 'failure'))).toEqual([2]);
+    expect(linked(run('gone', 25, 'failure', 'b', 'fork/b'))).toEqual([3]);
+    // 開いている PR が無い、別のフォーク、別のブランチ
+    expect(linked(run('gone', 15, 'failure'), run('gone', 25, 'failure', 'b', 'other/b'), run('gone', 25, 'failure', 'c'))).toEqual([]);
+    // 同じブランチから 2 本開いていれば、決めない
+    const two = checksOf([pull(1, ['x'], [0, 9], 'b'), pull(2, ['y'], [0, 9], 'b')], [], [run('gone', 5, 'failure')]);
+    expect([...two.values()].map(({ fails }) => fails)).toEqual([null, null]);
   });
 
   test('走ったときの PR を読んでいなければ、同じコミットの別の PR には付けない', () => {
