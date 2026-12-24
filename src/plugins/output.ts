@@ -1,7 +1,7 @@
-import { changes } from '../findings.ts';
-import { median, percent, round1 } from '../math.ts';
+import { changes, ENOUGH } from '../findings.ts';
+import { median, percent, round1, sum } from '../math.ts';
 import { inside, perBucket } from '../period.ts';
-import { definePlugin } from '../plugin.ts';
+import { definePlugin, type Panel } from '../plugin.ts';
 import { HOUR } from '../time.ts';
 import { lines, mergedOf, perRepo } from './shared.ts';
 
@@ -12,6 +12,15 @@ type Data = { rows: Row[]; open: number; days: number; releases: number; commits
 
 const total = (all: readonly Data[], of: (data: Data) => number): number =>
   all.reduce((s, data) => s + of(data), 0);
+
+/** 全体の数字は PR を全部合わせて出すので、1 つのリポジトリに寄っていれば、その数字とほぼ同じになる */
+function mostly(all: readonly { repo: string; data: Data }[]): Panel[] {
+  const merged = sum(all.map(({ data }) => data.rows.length));
+  const top = all.toSorted((a, b) => b.data.rows.length - a.data.rows.length)[0];
+  if (top === undefined || merged < ENOUGH || top.data.rows.length < merged * 0.8) return [];
+  const text = `マージした PR ${merged} 本のうち ${top.data.rows.length} 本が ${top.repo} なので、このページの「全体」は、ほぼ ${top.repo} の数字。`;
+  return [{ type: 'text', text }];
+}
 
 export const output = definePlugin<Data>({
   name: 'output',
@@ -40,14 +49,15 @@ export const output = definePlugin<Data>({
   },
   panels({ rows, open, days, releases, commits }, { repo, period }) {
     const count = (kind: string): number => rows.filter((row) => row.kind === kind).length;
-    const perDay = days === 0 ? 0 : (round1(rows.length / days) ?? 0);
+    // 始めて数時間のリポジトリを 1 日に引き延ばすと、大きすぎる数字になる
+    const perDay = days < 1 ? '' : `1 日あたり ${round1(rows.length / days)} 本。`;
     return [
       {
         type: 'stat',
         label: 'マージした PR',
         value: rows.length,
         unit: '本',
-        hint: `機能 ${count('機能')}、直し ${count('直し')}。1 日あたり ${perDay} 本。開いたままは ${open} 本`,
+        hint: `機能 ${count('機能')}、直し ${count('直し')}。${perDay}開いたままは ${open} 本`,
       },
       {
         type: 'stat',
@@ -81,15 +91,16 @@ export const output = definePlugin<Data>({
     ];
   },
   overview: (all) => [
-    perRepo('アウトプット', ['マージした PR', '直しの割合（%）', 'リリース', '行数の中央値'], all, (d) => {
+    perRepo('全期間', ['マージした PR', '直しの割合（%）', 'リリース', '行数の中央値'], all, (d) => {
       const rows = d.flatMap((data) => data.rows);
       return [
         rows.length,
-        percent(rows.filter((row) => row.kind === '直し').length, rows.length),
+        [percent(rows.filter((row) => row.kind === '直し').length, rows.length), rows.length],
         total(d, (data) => data.releases),
-        round(median(rows.map((row) => row.lines))),
+        [round(median(rows.map((row) => row.lines))), rows.length],
       ];
     }),
+    ...mostly(all),
   ],
   findings({ rows }, { period }) {
     const side = (span: typeof period.last) => {

@@ -41,7 +41,8 @@ export type Section = {
 export type Page = {
   /** `owner/name`。まとめのページは null */
   repo: string | null;
-  findings: Finding[];
+  /** まとめのページでは、どのリポジトリのものかが付く */
+  findings: (Finding & { repo?: string })[];
   sections: Section[];
   notes: string[];
 };
@@ -176,7 +177,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       overview.findings.push(
         ...findings
           .filter(({ tone }) => tone !== 'thin')
-          .map(({ text, tone }) => ({ tone, text: `${repo}: ${text}` })),
+          .map((finding) => (repo === null ? finding : { ...finding, repo })),
       );
   return { audience, period, overview, pages, dropped, failures };
 }

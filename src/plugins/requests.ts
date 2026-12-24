@@ -96,10 +96,11 @@ export const requests = definePlugin<Data>({
   overview(all) {
     if (all.every(({ data }) => data.rows.length === 0)) return [];
     return [
-      perRepo('頼みごと（全期間）', ['件数', '最初のマージまで（時間）'], all, (data) => {
+      perRepo('全期間', ['件数', '最初のマージまで（時間）'], all, (data) => {
         const rows = data.flatMap((d) => d.rows);
-        const middle = median(numbers(rows.map(toFirst)));
-        return [rows.length, middle === null ? null : round1(middle / 60)];
+        const first = numbers(rows.map(toFirst));
+        const middle = median(first);
+        return [rows.length, [middle === null ? null : round1(middle / 60), first.length]];
       }),
     ];
   },

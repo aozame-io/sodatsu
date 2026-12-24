@@ -44,7 +44,8 @@ export function bars(points: readonly Point[], unit: string): string {
   const y = (value: number): number => TOP + (H - TOP - BOTTOM) * (1 - value / max);
   const marks = points.map((point, index) => {
     const height = H - BOTTOM - y(point.value);
-    const width = Math.max(1, step - 2);
+    // 区切りが 1 つか 2 つのとき、画面いっぱいの板にしない
+    const width = Math.min(48, Math.max(1, step - 2));
     const r = Math.min(4, width / 2, height);
     const x = left + index * step + 1;
     const base = String(H - BOTTOM);
