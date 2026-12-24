@@ -1,3 +1,5 @@
+import { TruckIcon } from '@soroe/icons/preact';
+
 import type { Pull } from '../github/pulls.ts';
 import type { Repo, Run } from '../github/repo.ts';
 import { changes, ENOUGH } from '../findings.ts';
@@ -167,6 +169,8 @@ function levels(data: Data, { now }: Period) {
 export const delivery = definePlugin<Data>({
   name: 'delivery',
   title: 'デリバリーの 5 指標（DORA）',
+  icon: TruckIcon,
+  group: 'リリース',
   lead: '直近と、その前の同じ長さの期間を比べる。',
   async collect({ repo }) {
     const pulls = await repo.pulls();

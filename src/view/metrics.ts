@@ -2,7 +2,7 @@
 import { type Change, change, type Limits, type Side } from '../findings.ts';
 import { median, percent, round1 } from '../math.ts';
 import { inside, type Span } from '../period.ts';
-import type { Finding } from '../plugin.ts';
+import type { Finding, GROUPS } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
 import { DAY, HOUR } from '../time.ts';
 import type { PullRow, Rows } from './rows.ts';
@@ -12,6 +12,10 @@ export type Metric = {
   id: MetricId;
   /** レポートの「変わった所」と同じ名前。{branch} は既定ブランチの名前になる */
   title: string;
+  /** 分類。同じ分類の変化は、「めくる」で 1 枚にまとめる */
+  group: (typeof GROUPS)[number];
+  /** くわしい数字のある、標準のプラグインの名前 */
+  plugin: string;
   /** 数え方の 1 文 */
   how: string;
   unit: string;
@@ -54,6 +58,8 @@ export const METRICS: readonly Metric[] = [
   {
     id: 'firstPass',
     title: '一発で通った PR の割合',
+    group: 'CI と品質',
+    plugin: 'agent-pulls',
     how: 'CI が一度も落ちず、入れた後の既定ブランチも落とさなかった PR の割合',
     unit: '%',
     counter: '本',
@@ -71,6 +77,8 @@ export const METRICS: readonly Metric[] = [
   {
     id: 'ciTime',
     title: 'PR の CI にかかる時間',
+    group: 'CI と品質',
+    plugin: 'ci-time',
     how: 'CI が始まってから終わるまでの中央値。一度で通った回だけ',
     unit: '分',
     counter: '回',
@@ -97,6 +105,8 @@ export const METRICS: readonly Metric[] = [
   {
     id: 'wait',
     title: 'マージ待ち',
+    group: '速さ',
+    plugin: 'stalls',
     how: 'PR を開いてからマージまでの中央値',
     unit: '分',
     counter: '本',
@@ -110,6 +120,8 @@ export const METRICS: readonly Metric[] = [
   {
     id: 'lines',
     title: 'PR 1 本の行数（中央値）',
+    group: '量と大きさ',
+    plugin: 'size',
     how: '足した行と消した行の合計の中央値。生成物は除く',
     unit: '行',
     counter: '本',
@@ -123,6 +135,8 @@ export const METRICS: readonly Metric[] = [
   {
     id: 'mainFail',
     title: '{branch} の CI が落ちた割合',
+    group: 'CI と品質',
+    plugin: 'rework',
     how: 'PR を入れた後などの、既定ブランチの CI が落ちた割合',
     unit: '%',
     counter: '回',
@@ -147,6 +161,8 @@ export const METRICS: readonly Metric[] = [
   {
     id: 'lead',
     title: '変更のリードタイム',
+    group: '速さ',
+    plugin: 'delivery',
     how: '最初のコミットから、次のリリースまでの中央値。リリース待ちの PR は入らない',
     unit: '時間',
     counter: '本',
@@ -171,6 +187,8 @@ export const METRICS: readonly Metric[] = [
   {
     id: 'merged',
     title: 'マージした PR',
+    group: '量と大きさ',
+    plugin: 'output',
     how: '既定ブランチに入った PR の本数',
     unit: '本',
     counter: '本',

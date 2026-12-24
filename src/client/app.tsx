@@ -1,26 +1,31 @@
 /** 見せ方を、同じデータで切り替える画面。 */
+import { CopyIcon, FileTextIcon, HistoryIcon, LayoutIcon, SearchIcon, UsersIcon } from '@soroe/icons/preact';
 import {
   AppLayout,
   BottomNav,
+  Button,
   Heading,
   ja,
+  Muted,
   NavList,
   SegmentedControl,
   Stack,
   Toasts,
   UiProvider,
 } from '@soroe/ui/preact';
-import { type ComponentChildren, render } from 'preact';
+import { type ComponentChildren, render, type VNode } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { clock, date, spanName } from '../view/metrics.ts';
 import type { PullRow } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
+import { ROLES } from '../view/roles.ts';
 import { type PageId, readView, type View } from '../view/view.ts';
 import { BoardView } from './board.tsx';
 import { Digest } from './digest.tsx';
 import { Explore } from './explore.tsx';
 import { AppContext, PullDrawer, showPull } from './parts.tsx';
+import { ROLE_DRAWER, RoleDrawer } from './roles.tsx';
 import { TimelineView } from './timeline.tsx';
 import { Tip, Whole } from './whole.tsx';
 
@@ -29,49 +34,54 @@ const screen = JSON.parse(document.getElementById('screen')?.textContent ?? '{}'
   home: string | null;
 };
 
-const Icon = ({ children }: { children: ComponentChildren }) => (
-  <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    {children}
-  </svg>
-);
-type About = { title: string; lead: string; icon: ComponentChildren; body: () => ComponentChildren; windows: boolean };
+type About = {
+  title: string;
+  lead: string;
+  icon: VNode;
+  body: (hash: string) => ComponentChildren;
+  /** 「直近」の長さと、見る人を選べる */
+  tuned: boolean;
+};
 const PAGES: Record<PageId, About> = {
   digest: {
     title: 'めくる',
-    lead: '変わったことを、大きい順に 1 枚ずつ',
-    icon: <path d="M5 6h10v13H5zM9 3h10v13" />,
+    lead: '変わったことを、分類ごとに 1 枚ずつ',
+    icon: <CopyIcon />,
     body: () => <Digest />,
-    windows: true,
+    tuned: true,
   },
   board: {
     title: '組む',
     lead: '見たい数字だけを、自分で並べる',
-    icon: <path d="M4 4h7v7H4zM14 4h6v4h-6zM14 11h6v9h-6zM4 14h7v6H4z" />,
+    icon: <LayoutIcon />,
     body: () => <BoardView />,
-    windows: true,
+    tuned: true,
   },
   timeline: {
     title: 'たどる',
     lead: 'いつ何が入って、いつ壊れていたか',
-    icon: <path d="M7 4v16M7 7h11M7 12h7M7 17h10" />,
+    icon: <HistoryIcon />,
     body: () => <TimelineView />,
-    windows: false,
+    tuned: false,
   },
   explore: {
     title: 'さがす',
     lead: '条件で絞って、残りの PR と比べる',
-    icon: <path d="M4 20V4M4 20h16M9 15h.01M13 10h.01M17 6h.01M15 15h.01" />,
+    icon: <SearchIcon />,
     body: () => <Explore />,
-    windows: false,
+    tuned: false,
   },
   report: {
     title: '全部',
     lead: '',
-    icon: <path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4" />,
-    body: () => <Whole />,
-    windows: false,
+    icon: <FileTextIcon />,
+    body: (hash) => <Whole hash={hash} />,
+    tuned: false,
   },
 };
+
+/** 「全部」の中の節を指すリンク */
+const isSection = (hash: string): boolean => hash.startsWith('#section-');
 
 const KEY = `sodatsu:view:${screen.repo}`;
 function kept(): View {
@@ -97,7 +107,7 @@ function App() {
   useEffect(() => {
     const go = (): void => {
       setHash(location.hash);
-      scrollTo(0, 0);
+      if (!isSection(location.hash)) scrollTo(0, 0);
     };
     addEventListener('hashchange', go);
     const watch = new MutationObserver(() => setTheme(themeNow()));
@@ -126,12 +136,15 @@ function App() {
     }),
     [view],
   );
-  const page = view.pages.find((id) => `#${id}` === hash) ?? view.pages[0] ?? 'report';
-  const { title, lead, body, windows } = PAGES[page];
+  const page =
+    (isSection(hash) && view.pages.includes('report') ? 'report' : view.pages.find((id) => `#${id}` === hash)) ??
+    view.pages[0] ??
+    'report';
+  const { title, lead, body, tuned } = PAGES[page];
   const links = view.pages.map((id) => ({
     title: PAGES[id].title,
     href: `#${id}`,
-    icon: <Icon>{PAGES[id].icon}</Icon>,
+    icon: PAGES[id].icon,
     current: id === page,
   }));
   return (
@@ -141,7 +154,7 @@ function App() {
           <AppLayout
             title={screen.repo.split('/')[1]}
             {...(screen.home === null ? {} : { back: { href: screen.home, label: 'まとめ' } })}
-            actions={<span class="muted">{`${date(screen.now, screen.tz)} ${clock(screen.now, screen.tz)} 時点`}</span>}
+            actions={<Muted>{`${date(screen.now, screen.tz)} ${clock(screen.now, screen.tz)} 時点`}</Muted>}
             {...(links.length < 2
               ? {}
               : {
@@ -152,23 +165,29 @@ function App() {
           >
             <Stack gap="xl">
               {page === 'report' ? null : (
-                <div>
+                <Stack gap="s">
                   <Heading level={1}>{title}</Heading>
-                  <p class="muted">{lead}</p>
-                </div>
+                  <Muted>{lead}</Muted>
+                </Stack>
               )}
-              {windows ? (
-                <SegmentedControl
-                  label="直近の長さ"
-                  items={screen.choices.windows.map((hours) => ({ id: String(hours), title: spanName(hours) }))}
-                  selected={String(view.hours)}
-                  onSelect={(hours) => app.setView({ ...view, hours: Number(hours) })}
-                />
+              {tuned ? (
+                <Stack row gap="m" align="between">
+                  <SegmentedControl
+                    label="直近の長さ"
+                    items={screen.choices.windows.map((hours) => ({ id: String(hours), title: spanName(hours) }))}
+                    selected={String(view.hours)}
+                    onSelect={(hours) => app.setView({ ...view, hours: Number(hours) })}
+                  />
+                  <Button opens={ROLE_DRAWER}>
+                    <UsersIcon /> {view.role === null ? '見る人に合わせる' : ROLES[view.role].title}
+                  </Button>
+                </Stack>
               ) : null}
-              <div key={page}>{body()}</div>
+              <div key={page}>{body(hash)}</div>
             </Stack>
           </AppLayout>
           <Tip />
+          <RoleDrawer />
           {screen.rows === null ? null : <PullDrawer pull={pull} />}
         </AppContext.Provider>
       </Toasts>

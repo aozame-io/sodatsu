@@ -1,3 +1,5 @@
+import { CheckCheckIcon } from '@soroe/icons/preact';
+
 import { changes, ENOUGH } from '../findings.ts';
 import { numbers, percent, sum } from '../math.ts';
 import { inside, type Span } from '../period.ts';
@@ -39,6 +41,8 @@ function byViewpoint(rows: readonly Row[]) {
 export const agentPulls = definePlugin<Row[]>({
   name: 'agent-pulls',
   title: 'PR の通り方',
+  icon: CheckCheckIcon,
+  group: 'CI と品質',
   lead: '量ではなく、受け入れられた仕事で見る数字。AI のエージェントが出す PR の研究で使われているものに合わせた。',
   async collect({ repo }) {
     const pulls = (await repo.pulls()).filter((pr) => pr.state !== 'open');

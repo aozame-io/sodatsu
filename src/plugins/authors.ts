@@ -1,4 +1,6 @@
 /** PR を出した人ごとの待ち。人の名前が出るので、公開のレポートには publish に書いたときだけ出す。 */
+import { UserIcon } from '@soroe/icons/preact';
+
 import { median, round1 } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { HOUR } from '../time.ts';
@@ -11,6 +13,8 @@ type Data = { authors: Author[]; bots: number };
 export const authors = definePlugin<Data>({
   name: 'authors',
   title: 'PR を出した人ごとの待ち',
+  icon: UserIcon,
+  group: '人と AI',
   lead: '人を比べる表ではない。並びは名前の順。誰の PR が長く待たされているかを見つけるためのもの。',
   async collect({ repo }) {
     const all = await repo.pulls();

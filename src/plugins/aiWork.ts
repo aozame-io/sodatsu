@@ -1,4 +1,6 @@
 /** AI の作業の時間・モデル・ツール。記録（AI-Work の行）の読み書きは src/data/aiWork.ts、測るのは src/record.ts。 */
+import { ComponentIcon, SparklesIcon } from '@soroe/icons/preact';
+
 import { type AiWork, parseWork } from '../data/aiWork.ts';
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
@@ -166,6 +168,8 @@ export const aiWork = (labels: AiLabels = {}): Plugin<Row[]> =>
   ship<Row[]>({
     name: 'ai-work',
     title: 'AI の作業',
+    icon: SparklesIcon,
+    group: '人と AI',
     lead: '時間は、測って記録したものだけ。記録の無い PR を、コミットの間隔からの推定で埋めることはしない。',
     collect: ({ repo, period }) => rowsOf(repo, period, labels),
     panels(rows) {
@@ -221,6 +225,8 @@ export const aiModels = (labels: AiLabels = {}): Plugin<Row[]> =>
   ship<Row[]>({
     name: 'ai-models',
     title: 'AI のモデルごと',
+    icon: ComponentIcon,
+    group: '人と AI',
     lead: 'モデルの良し悪しの表ではない。使った時期も、任せた仕事も違う。',
     collect: ({ repo, period }) => rowsOf(repo, period, labels),
     panels(rows) {

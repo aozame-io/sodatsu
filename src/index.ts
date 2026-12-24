@@ -11,6 +11,7 @@ export {
   type CollectContext,
   definePlugin,
   type Finding,
+  GROUPS,
   type OverviewContext,
   type Panel,
   type Plugin,
@@ -51,5 +52,6 @@ export {
   velocity,
 } from './plugins/index.ts';
 export { type Category, defaultCategories } from './rules.ts';
+export type { RoleId } from './view/roles.ts';
 export type { PageId, PanelId, PanelPlace, ViewConfig } from './view/view.ts';
 export { write } from './write.ts';
