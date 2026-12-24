@@ -5,7 +5,7 @@
  */
 import { type ComponentChild, h } from 'preact';
 
-import { definePlugin, type Finding, median, percent, type Plugin, type Pull, type Run, sum } from '../src/index.ts';
+import { definePlugin, type Finding, median, percent, type Plugin, sum } from '../src/index.ts';
 
 type Cell = string | number | null;
 export type Band = '高' | '中' | '低';
@@ -37,26 +37,6 @@ export type Scored = {
   brokeMain: boolean | null;
 };
 export type RiskData = { scored: Scored[]; missing: number };
-
-/**
- * PR ごとの、CI が落ちた回数。同じコミットが 2 つ以上の PR に入ることがあるので、その回が走ったときに開いていた PR に結ぶ。
- * それでも 2 つ以上あれば、先に出した方。結果の出た回が無い PR は入らない
- */
-export function failsOf(
-  pulls: readonly Pick<Pull, 'number' | 'shas' | 'created' | 'merged'>[],
-  runs: readonly Pick<Run, 'sha' | 'start' | 'conclusion'>[],
-): Map<number, number> {
-  const out = new Map<number, number>();
-  for (const { sha, start, conclusion } of runs) {
-    if (conclusion !== 'success' && conclusion !== 'failure') continue;
-    // PR を開いた時刻と、最初の回の時刻は、秒の単位で前後する
-    const pr = pulls.find(
-      (p) => p.shas.includes(sha) && p.created <= start + 60_000 && start <= (p.merged ?? Infinity),
-    );
-    if (pr !== undefined) out.set(pr.number, (out.get(pr.number) ?? 0) + (conclusion === 'failure' ? 1 : 0));
-  }
-  return out;
-}
 
 type Rate = { hit: number; all: number };
 const rate = (values: readonly (boolean | null)[]): Rate => ({
@@ -175,15 +155,15 @@ export const prRisk = (options: RiskOptions): Plugin<RiskData> =>
         if (rows.length < 100) break;
       }
       const [pulls, checks] = [await repo.pulls(), await repo.checks()];
-      const fails = failsOf(pulls, await repo.pullRuns());
       const first = Math.min(...scores.keys());
       const scored = pulls.flatMap((pr): Scored[] => {
         const score = scores.get(pr.number);
         if (score === undefined) return [];
         const { number, title, state, merged } = pr;
+        const { fails, brokeMain } = checks.get(number) ?? { fails: null, brokeMain: null };
         const band = score >= options.high ? '高' : score >= options.middle ? '中' : '低';
         const url = `https://github.com/${repo.name}/pull/${number}`;
-        return [{ number, title, url, state, merged, score, band, lines: pr.netAdditions + pr.netDeletions, fails: fails.get(number) ?? null, brokeMain: checks.get(number)?.brokeMain ?? null }];
+        return [{ number, title, url, state, merged, score, band, lines: pr.netAdditions + pr.netDeletions, fails, brokeMain }];
       });
       // 点を付け始める前の PR は、付け忘れに数えない
       const missing = pulls.filter((pr) => pr.number >= first && pr.state !== 'closed' && !scores.has(pr.number));
