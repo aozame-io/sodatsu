@@ -1,13 +1,14 @@
 /** リリースごとの中身と間隔、直後に入った直し。GitHub の Releases を正とし、無ければタグで代わりにする。 */
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
-import { median, percent, round1, sum } from '../math.ts';
+import { median, numbers, percent, round1, sum } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { DAY, HOUR } from '../time.ts';
 import { dayOf, lines, type Merged, mergedOf, mid } from './shared.ts';
 
 type Release = { tag: string; at: number; pre: boolean; notes: number; downloads: number | null };
-type Row = Release & { pulls: number; features: number; fixes: number; lines: number; early: number | null };
+/** 中身は、その間の PR を全部は読んでいなければ null。0 本と見分けるため */
+type Row = Release & Record<'pulls' | 'features' | 'fixes' | 'lines' | 'early', number | null>;
 type Data = { source: 'Releases' | 'タグ' | null; unread: number; rows: Row[]; window: number; near: Pull['kind'][]; far: Pull['kind'][] };
 
 /** タグには時刻が無いので、指すコミットの時刻を使う。既定ブランチに無いコミットは 1 つにつき 1 回 API を呼ぶので、その数の上限 */
@@ -65,7 +66,10 @@ export const releaseContents = definePlugin<Data>({
   async collect({ repo, period }) {
     const { source, unread, list } = await readReleases(repo);
     const ordered = list.toSorted((a, b) => a.at - b.at);
-    const merged = mergedOf(await repo.pulls());
+    const pulls = await repo.pulls();
+    const merged = mergedOf(pulls);
+    const cut = repo.data.coverage().some(({ data, gaps }) => data === 'pulls' && gaps.some(({ kind }) => kind !== 'failed'));
+    const readFrom = cut ? Math.min(...pulls.map(({ created }) => created)) : 0;
     const window = period.bucket === 'hour' ? 3 * HOUR : 3 * DAY;
     const after = (pr: Merged): boolean => ordered.some(({ at }) => pr.merged > at && pr.merged <= at + window);
     const since = ordered[0]?.at ?? Infinity;
@@ -79,16 +83,17 @@ export const releaseContents = definePlugin<Data>({
       rows: ordered.map((release, i) => {
         const from = ordered[i - 1]?.at ?? 0;
         const mine = merged.filter((pr) => pr.merged > from && pr.merged <= release.at);
+        const known = from >= readFrom;
         const next = Math.min(release.at + window, ordered[i + 1]?.at ?? Infinity);
         return {
           ...release,
-          pulls: mine.length,
-          features: mine.filter(({ kind }) => kind === '機能').length,
-          fixes: mine.filter(({ kind }) => kind === '直し').length,
-          lines: sum(mine.map(lines)),
+          pulls: known ? mine.length : null,
+          features: known ? mine.filter(({ kind }) => kind === '機能').length : null,
+          fixes: known ? mine.filter(({ kind }) => kind === '直し').length : null,
+          lines: known ? sum(mine.map(lines)) : null,
           // 窓がまだ終わっていなければ、数えきれていない
           early:
-            next > period.now
+            next > period.now || release.at < readFrom
               ? null
               : merged.filter((pr) => pr.kind === '直し' && pr.merged > release.at && pr.merged <= next).length,
         };
@@ -99,6 +104,8 @@ export const releaseContents = definePlugin<Data>({
     if (source === null) return [];
     const inHours = period.bucket === 'hour';
     const steps = rows.slice(1).map((row, i) => (row.at - (rows[i]?.at ?? 0)) / (inHours ? HOUR : DAY));
+    const perRelease = numbers(rows.map((row) => row.pulls));
+    const partial = perRelease.length < rows.length;
     const downloads = rows.some((row) => row.downloads !== null);
     const span = inHours ? `${window / HOUR} 時間` : `${window / DAY} 日`;
     const fixes = (kinds: readonly Pull['kind'][]): number | null =>
@@ -112,7 +119,7 @@ export const releaseContents = definePlugin<Data>({
         hint: `${source === 'Releases' ? 'GitHub の Releases で' : `Releases が無いので、タグで${unread === 0 ? '' : `（時刻を読んでいないもの ${unread} 個は入れずに）`}`}数えた。うちプレリリース ${rows.filter(({ pre }) => pre).length} 回`,
       },
       { type: 'stat', label: 'リリースの間隔', value: round1(median(steps)), unit: inHours ? '時間' : '日', hint: '中央値' },
-      { type: 'stat', label: 'リリース 1 回の PR', value: mid(rows.map((row) => row.pulls)), unit: '本', hint: '中央値' },
+      { type: 'stat', label: 'リリース 1 回の PR', value: mid(perRelease), unit: '本', hint: partial ? `中央値。PR を全部読んだ ${perRelease.length} 回から` : '中央値' },
       {
         type: 'stat',
         label: `出してから ${span}の、直しの割合`,

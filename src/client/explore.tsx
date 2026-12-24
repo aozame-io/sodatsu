@@ -2,12 +2,12 @@
 import { Button, Card, SegmentedControl, Select, Stack } from '@soroe/ui/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { median, round1 } from '../../src/math.ts';
-import { inside } from '../../src/period.ts';
-import { share } from '../../src/plugins/shared.ts';
-import { fell, long, show, spans } from './metrics.ts';
-import { PullList, useApp } from './parts.tsx';
-import type { PullRow } from './rows.ts';
+import { median, round1 } from '../math.ts';
+import { inside } from '../period.ts';
+import { share } from '../plugins/shared.ts';
+import { fell, long, show, spanName, spans } from '../view/metrics.ts';
+import { PullList, useApp, useRows } from './parts.tsx';
+import type { PullRow } from '../view/rows.ts';
 
 type Filter = { viewpoint: string; weight: string; result: string; when: string };
 type Order = 'wait' | 'lines' | 'fails' | 'new';
@@ -113,7 +113,7 @@ function Scatter({ pulls, chosen }: { pulls: readonly PullRow[]; chosen: Readonl
           `${show(near.lines)}行・待ち ${long(near.wait)}: ${near.title}`
         )}
       </p>
-      <div class="legend">
+      <div class="key">
         <span>
           <i class="mark" />
           一発で通った
@@ -135,10 +135,11 @@ const measure = (pulls: readonly PullRow[]) => ({
 });
 
 export function Explore() {
-  const { rows, view } = useApp();
+  const { view } = useApp();
+  const rows = useRows();
   const [filter, setFilter] = useState<Filter>({ ...ALL, weight: '大' });
   const [order, setOrder] = useState<Order>('wait');
-  const span = spans(rows, view.hours);
+  const span = spans(rows.now, view.hours);
   const picked = rows.pulls.filter(
     (pr) =>
       (filter.viewpoint === '' || pr.viewpoint === filter.viewpoint) &&
@@ -156,8 +157,8 @@ export function Explore() {
   const line = (name: string, a: number | null, b: number | null, put: (v: number) => string) => (
     <>
       <span>{name}</span>
-      <span class="big num">{a === null ? '—' : put(a)}</span>
-      <span class="rest num">{b === null ? '—' : put(b)}</span>
+      <span class="big digits">{a === null ? '—' : put(a)}</span>
+      <span class="rest digits">{b === null ? '—' : put(b)}</span>
     </>
   );
   return (
@@ -203,8 +204,8 @@ export function Explore() {
           </Select>
           <Select aria-label="期間" value={filter.when} onChange={(e) => set({ when: e.currentTarget.value })}>
             <option value="">全期間</option>
-            <option value="last">直近{view.hours}時間</option>
-            <option value="prev">その前の{view.hours}時間</option>
+            <option value="last">直近{spanName(view.hours)}</option>
+            <option value="prev">その前の{spanName(view.hours)}</option>
           </Select>
         </div>
       </Stack>

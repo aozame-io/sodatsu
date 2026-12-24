@@ -7,7 +7,11 @@ import { percent } from './math.ts';
 import { type Period, periodOf } from './period.ts';
 import type { Finding, Panel, Plugin, ViewContext } from './plugin.ts';
 import { isStandard, standard } from './plugins/index.ts';
+import type { Digest } from './render/digest.ts';
 import { type Bucket, pickBucket, stamp } from './time.ts';
+import { rowsOf } from './view/rows.ts';
+import { choicesOf, type Screen, screenOf } from './view/screen.ts';
+import { readView, type ViewConfig } from './view/view.ts';
 
 export type Config = {
   /**
@@ -31,6 +35,10 @@ export type Config = {
   maxRows?: number;
   /** グラフの区切り。省くと、期間の長さから決める */
   bucket?: Bucket;
+  /** リポジトリのページの見せ方。`{ pages: ['report'] }` なら、全部の指標を並べただけの 1 枚になる */
+  view?: ViewConfig;
+  /** digest.txt（変わった所だけの、短い知らせの文面）の中身 */
+  digest?: Digest;
 };
 
 export const defineConfig = (config: Config): Config => config;
@@ -50,6 +58,8 @@ export type Page = {
   findings: (Finding & { repo?: string })[];
   sections: Section[];
   notes: string[];
+  /** 触れる見せ方に渡すもの。まとめのページと、全部の指標だけのページでは null */
+  screen: Screen | null;
 };
 export type Report = {
   audience: 'public' | 'internal';
@@ -61,6 +71,7 @@ export type Report = {
   dropped: string[];
   /** 落ちたプラグインの、名前と訳。レポートには訳を書かない */
   failures: { plugin: string; error: string }[];
+  digest: Digest;
 };
 
 export type BuildOptions = {
@@ -81,6 +92,10 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   });
   if (new Set(repos.map(({ repo }) => repo.toLowerCase())).size < repos.length)
     throw new UsageError('repos に同じリポジトリが 2 回ある');
+  repos.forEach(({ workHours }, i) => {
+    if (workHours !== undefined && !(workHours.from >= 0 && workHours.from < workHours.to && workHours.to <= 24))
+      throw new UsageError(`repos の ${i + 1} 番目の workHours は、0 から 24 の間で、from を to より前にする`);
+  });
   const names = plugins.map(({ name }) => name);
   const twice = names.find((name, i) => names.indexOf(name) !== i);
   if (twice !== undefined) throw new UsageError(`プラグインの名前「${twice}」が 2 つある`);
@@ -90,6 +105,11 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   if (config.tz !== undefined && !Number.isFinite(config.tz)) throw new UsageError('tz は数字で');
   if (config.since !== undefined && Number.isNaN(Date.parse(config.since)))
     throw new UsageError('since は YYYY-MM-DD で');
+  const { url, most } = config.digest ?? {};
+  if (url !== undefined && !/^https?:$/.test(URL.parse(url)?.protocol ?? ''))
+    throw new UsageError('digest の url は、http か https で始まる URL で');
+  if (most !== undefined && !(Number.isInteger(most) && most > 0))
+    throw new UsageError('digest の most は、1 以上の整数で');
   return repos;
 }
 
@@ -118,6 +138,14 @@ async function loose(repo: Repo): Promise<string[]> {
       : [`${share(none)}どの PR のものか分からないので、PR ごとの数字（一発で通った PR など）に入れていない。`]),
   ];
 }
+
+/** 働く時間だけで数えていれば、そう書く。ほかのレポートの数字と、そのまま比べられない */
+const worked = ({ options: { workHours } }: Repo): string[] =>
+  workHours === undefined
+    ? []
+    : [
+        `サイクルタイム、レビュー、目標の時間は、働く時間（${(workHours.days ?? [1, 2, 3, 4, 5]).map((day) => '日月火水木金土'[day]).join('')}の ${workHours.from} 時から ${workHours.to} 時）だけで数えた。`,
+      ];
 
 type Opened = { repos: Repo[]; now: number; audience: 'public' | 'internal'; at: (error: RateLimitError) => string };
 
@@ -174,8 +202,17 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const first = created.reduce((a, b) => Math.min(a, b), now);
   const period = periodOf(now, config.tz ?? 0, config.bucket ?? pickBucket(first, now));
 
+  const choices = choicesOf(period, audience === 'internal', used.map(({ name }) => name));
+  const view = (() => {
+    try {
+      return readView(config.view ?? {}, choices);
+    } catch (error) {
+      throw new UsageError(`設定の view が読めない。${(error as Error).message}`);
+    }
+  })();
+
   const failures: Report['failures'] = [];
-  const page = (repo: string | null): Page => ({ repo, findings: [], sections: [], notes: [] });
+  const page = (repo: string | null): Page => ({ repo, findings: [], sections: [], notes: [], screen: null });
   const pages = repos.map((repo) => page(repo.name));
   const overview = repos.length > 1 ? page(null) : null;
 
@@ -221,7 +258,18 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   }
 
   for (const [i, repo] of repos.entries())
-    pages[i]?.notes.push(...repo.notes, ...(await loose(repo)), ...missing(repo.data.coverage()));
+    pages[i]?.notes.push(...worked(repo), ...repo.notes, ...(await loose(repo)), ...missing(repo.data.coverage()));
+  if (view.pages.some((id) => id !== 'report'))
+    for (const [i, repo] of repos.entries()) {
+      const target = pages[i] as Page;
+      try {
+        const rows = await rowsOf(repo, now, period.tz);
+        target.screen = screenOf(rows, period, view, choices, target.findings, target.notes.length);
+      } catch (error) {
+        if (error instanceof RateLimitError) throw limited(at(error));
+        target.notes.push('PR か CI を読めなかったので、全部の指標だけを出している。');
+      }
+    }
   if (overview !== null)
     for (const { repo, findings } of pages)
       overview.findings.push(
@@ -229,5 +277,5 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
           .filter(({ tone }) => tone !== 'thin')
           .map((finding) => (repo === null ? finding : { ...finding, repo })),
       );
-  return { audience, period, overview, pages, dropped, failures };
+  return { audience, period, overview, pages, dropped, failures, digest: config.digest ?? {} };
 }

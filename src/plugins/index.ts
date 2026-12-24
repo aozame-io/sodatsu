@@ -3,6 +3,7 @@ import type { Plugin } from '../plugin.ts';
 import { agentPulls } from './agentPulls.ts';
 import { aiModels, aiWork, type AiLabels } from './aiWork.ts';
 import { authors } from './authors.ts';
+import { branches } from './branches.ts';
 import { ciFalls } from './ciFalls.ts';
 import { ciTime } from './ciTime.ts';
 import { codeChanges } from './codeChanges.ts';
@@ -52,6 +53,7 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: agentPulls },
   { plugin: openPulls },
   { plugin: stalls },
+  { plugin: branches, extra: true },
   { plugin: collisions, extra: true },
   { plugin: codeChanges },
   { plugin: size },
@@ -93,6 +95,7 @@ export {
   aiModels,
   aiWork,
   authors,
+  branches,
   ciFalls,
   ciTime,
   codeChanges,

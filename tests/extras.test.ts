@@ -9,7 +9,7 @@ import {
   authors, build, codeChanges, collisions, issues, labels, narrowed, openPulls, output, type Page, type Panel, type Plugin, type Pull,
   releaseContents, type Run, stalls, standard,
 } from '../src/index.ts';
-import { fates, totals } from '../src/plugins/codeChanges.ts';
+import { totals, walk } from '../src/plugins/codeChanges.ts';
 import { EXTRA, isStandard } from '../src/plugins/index.ts';
 import { closesOf, forecast } from '../src/plugins/issues.ts';
 import { stackOf } from '../src/plugins/openPulls.ts';
@@ -22,7 +22,7 @@ const made: string[] = [];
 afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
 
 /** extra は、にせの GitHub に無い道の答え */
-async function page(repo: FakeRepo, plugin: Plugin, extra: Record<string, unknown> = {}): Promise<Page> {
+async function page(repo: FakeRepo, plugin: Plugin, extra: Record<string, unknown> = {}, config: { maxPulls?: number } = {}): Promise<Page> {
   const cache = await mkdtemp(join(tmpdir(), 'sodatsu-extras-'));
   made.push(cache);
   const { api } = fakeGitHub({ 'acme/web': repo });
@@ -33,7 +33,7 @@ async function page(repo: FakeRepo, plugin: Plugin, extra: Record<string, unknow
     return at in extra ? extra[at] : api(path);
   };
   const report = await build(
-    { repos: ['acme/web'], plugins: [plugin], audience: 'internal' },
+    { repos: ['acme/web'], plugins: [plugin], audience: 'internal', ...config },
     { api: wrapped, now: NOW, cache },
   );
   expect(report.failures).toEqual([]);
@@ -120,12 +120,13 @@ test('積み重なりは、孫まで数える。輪になっていても止ま�
 });
 
 describe('すぐ書き直された行', () => {
-  const count = async (log: string, window = 10, now = 100) => {
+  const read = async (log: string, window = 10, now = 100) => {
     async function* lines() {
       yield* log.trim().split('\n');
     }
-    return fates(lines(), defaultCategories, window * 1000, now * 1000);
+    return walk(lines(), defaultCategories, window * 1000, now * 1000);
   };
+  const count = async (log: string) => (await read(log)).fates;
   const file = (at: number, hunks: string, name = 'src/a.ts') =>
     `commit ${at}\n\ndiff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n${hunks}\n`;
 
@@ -151,6 +152,22 @@ describe('すぐ書き直された行', () => {
       'commit 5\n\ndiff --git a/src/a.ts b/src/b.ts\nsimilarity index 100%\nrename from src/a.ts\nrename to src/b.ts\n' +
       file(8, '@@ -1,2 +0,0 @@\n--- a/x\n-++ b/y', 'src/b.ts');
     expect(await count(log)).toEqual([{ category: '製品コード', added: 2, rewritten: 2 }]);
+  });
+
+  test('変えた行を、増えた行、入ってすぐの行、前からある行に分ける。数えない種類は入れない', async () => {
+    const log = [
+      file(1, '@@ -0,0 +1,3 @@\n+一\n+二\n+三'),
+      file(20, '@@ -1 +1,3 @@\n-一\n+新\n+新\n+新'),
+      // 入ってすぐの「新」1 行と、前からある「二」と「三」を消し、2 行にする
+      file(25, '@@ -3,3 +3,2 @@\n-新\n-二\n-三\n+直\n+直'),
+      file(26, '@@ -0,0 +1 @@\n+x', 'bun.lock'),
+    ].join('');
+    expect((await read(log)).works).toEqual([
+      { at: 1000, fresh: 3, young: 0, old: 0 },
+      { at: 20_000, fresh: 2, young: 0, old: 1 },
+      { at: 25_000, fresh: 0, young: 1, old: 2 },
+      { at: 26_000, fresh: 0, young: 0, old: 0 },
+    ]);
   });
 });
 
@@ -195,6 +212,13 @@ describe('リリース', () => {
     const dates = tags.map(({ commit }) => [`commits/${commit.sha}`, { commit: { committer: { date: ago(20) } } }]);
     const got = await page({ pulls }, releaseContents, { releases: [], tags, ...Object.fromEntries(dates) });
     expect(panelsOf(got)[0]).toMatchObject({ value: 50, hint: expect.stringContaining('時刻を読んでいないもの 10 個は入れずに') });
+  });
+
+  test('PR を途中までしか読んでいなければ、古いリリースを 0 本と書かない', async () => {
+    const many = [80, 60, 20, 10].map((opened) => ({ title: 'a', opened, merged: opened - 1 }));
+    const got = await page({ pulls: many }, releaseContents, { releases: [release(70), release(15), release(5)] }, { maxPulls: 2 });
+    expect(rows(got, 'リリースごと').map(([tag, , prs]) => [tag, prs])).toEqual([['v5', 1], ['v15', null], ['v70', null]]);
+    expect(stat(got, 'リリース 1 回の PR')).toBe(1);
   });
 
   test('プレリリースの形の名前', () => {
@@ -309,14 +333,14 @@ describe('付いてくるプラグインの選び方', () => {
   const names = (options?: Parameters<typeof standard>[0]) => standard(options).map(({ name }) => name);
 
   test('省くと、誤解されやすいものと、人の名前が出るものは出さない', () => {
-    expect(EXTRA).toEqual(['collisions', 'labels', 'authors', 'ai-models']);
+    expect(EXTRA).toEqual(['branches', 'collisions', 'labels', 'authors', 'ai-models']);
     expect(names().filter((name) => EXTRA.includes(name))).toEqual([]);
     expect(names()).toContain('stalls');
   });
 
   test('with で足し、without で外す。無い名前なら止まる', () => {
     expect(names({ with: ['ai-models'], without: ['stalls'] })).toEqual(
-      names({ with: 'all' }).filter((name) => !['collisions', 'labels', 'authors', 'stalls'].includes(name)),
+      names({ with: 'all' }).filter((name) => !['branches', 'collisions', 'labels', 'authors', 'stalls'].includes(name)),
     );
     expect(names({ labels: { 種類: { bug: '直し' } } })).toContain('labels');
     expect(() => standard({ with: ['ai-model'] })).toThrow('ai-model');

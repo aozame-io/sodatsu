@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { type Data, openData } from '../data/read.ts';
 import type { JobData, RunData } from '../data/types.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
-import { minutes } from '../time.ts';
+import { minutes, type WorkHours } from '../time.ts';
 import type { Api } from './client.ts';
 import { type Pull, toPull } from './pulls.ts';
 
@@ -55,6 +55,11 @@ export type RepoOptions = {
   deploys?: 'releases' | { environment: string } | { workflow: string };
   /** 本番の障害に付けるラベル。Issue でも、直した PR でもよい。省くと、既定ブランチの CI で代わりにする */
   incident?: string;
+  /**
+   * 働く時間（時）。決めると、サイクルタイム、レビュー、目標の時間を、その中だけで数える。
+   * days は曜日で、0 が日曜。省くと月曜から金曜。時刻のずれは、全体の設定の tz
+   */
+  workHours?: WorkHours;
   /** チームで決めた目標。書いたものだけを見る */
   goals?: {
     /** 最初のレビューまでの時間 */

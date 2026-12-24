@@ -52,6 +52,8 @@ export default defineConfig({
   const html = await readFile(join(project, 'report/index.html'), 'utf8');
   if (!html.includes('自作の本数') || !html.includes('soroe-stat'))
     throw new Error('自作のパネルか、Soroe UI の部品が出ていない');
+  if (!/<script type="module">.{10000}/s.test(html) || !html.includes('.slide{'))
+    throw new Error('触れる見せ方の、プログラムかスタイルが入っていない');
   await $`npx --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
   // 記録のコマンドは、入れたものからも動く
   const seen = await $`echo '{"session_id":"s","hook_event_name":"PreToolUse"}' | npx --no-install sodatsu-ai-work hook --tool x && cat state/x-s.json`

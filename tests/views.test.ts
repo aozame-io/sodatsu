@@ -1,11 +1,18 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { barsOf, compare, compareAll, metricOf } from '../examples/views/metrics.ts';
-import type { PullRow, Rows } from '../examples/views/rows.ts';
-import { hoursOf } from '../examples/views/timeline.tsx';
-import { readView } from '../examples/views/view.ts';
+import { rowsBy } from '../src/client/timeline.tsx';
 import { LIMITS } from '../src/findings.ts';
+import { build, type Config, definePlugin, write } from '../src/index.ts';
+import { periodOf } from '../src/period.ts';
 import { HOUR } from '../src/time.ts';
+import { compare, compareAll, metricOf, METRICS, partsOf, titleOf } from '../src/view/metrics.ts';
+import type { PullRow, Rows } from '../src/view/rows.ts';
+import { choicesOf, screenOf } from '../src/view/screen.ts';
+import { readView, viewText } from '../src/view/view.ts';
+import { ago, fakeGitHub, type FakePull, NOW as FAKE_NOW } from './fakeGitHub.ts';
 
 const NOW = Date.UTC(2026, 0, 10, 12, 30);
 const pull = (number: number, hoursAgo: number, more: Partial<PullRow> = {}): PullRow => {
@@ -42,13 +49,18 @@ const rowsOf = (more: Partial<Rows>): Rows => ({
   ...more,
 });
 
-describe('画面の中で数える', () => {
+const period = periodOf(NOW, 0, 'hour');
+const choices = choicesOf(period, true, ['output']);
+const screen = (rows: Rows) => screenOf(rows, period, readView({}, choices), choices, [], 0);
+
+describe('画面の数字', () => {
   // 直近は 12 本で待ち 90 分、その前は 12 本で 60 分
-  const rows = rowsOf({
+  const rows = screen(
+    rowsOf({
     pulls: Array.from({ length: 24 }, (_, i) =>
-      i < 12 ? pull(i + 1, i + 0.5, { wait: 90 }) : pull(i + 1, i + 12.5),
+      i < 12 ? pull(i + 1, i + 0.5, { wait: 90 }) : pull(i + 1, i + 24.5),
     ),
-  });
+  }));
 
   test('しきい値を変えると、同じ数字でも「変わった」になったりならなかったりする', () => {
     expect(compare(rows, metricOf('wait'), 24, LIMITS).finding?.tone).toBe('bad');
@@ -62,39 +74,169 @@ describe('画面の中で数える', () => {
 
   test('棒の本数を足すと、直近とその前の数になる', () => {
     const { last, prev } = compare(rows, metricOf('merged'), 24, LIMITS);
-    const bars = barsOf(rows, metricOf('merged'), 24);
-    const count = (recent: boolean): number =>
-      bars.filter((b) => b.recent === recent).reduce((s, b) => s + b.count, 0);
-    expect([count(false), count(true)]).toEqual([prev.count, last.count]);
+    const bars = rows.numbers['24']?.merged.bars ?? [];
+    const count = (from: number): number =>
+      bars.slice(from, from + partsOf(24)).reduce((s, b) => s + b.count, 0);
+    expect([count(0), count(partsOf(24))]).toEqual([prev.count, last.count]);
   });
 });
 
 test('時間の行: 赤い区間は時間の境目で切り、今より先には延ばさない', () => {
   const from = Date.UTC(2026, 0, 10, 10, 40);
-  const hours = hoursOf(rowsOf({ first: from, red: [{ from, to: null }], pulls: [pull(1, 1)] }));
+  const hours = rowsBy(
+    rowsOf({ first: from, red: [{ from, to: null }], pulls: [pull(1, 1)] }),
+    'hour',
+  );
   expect(hours.map((h) => h.red.map((r) => (r.to - r.from) / 60_000))).toEqual([[30], [60], [20]]);
   expect(hours.map((h) => h.pulls.length)).toEqual([0, 1, 0]);
 });
 
-describe('設定ファイル', () => {
+test('長いリポジトリでは、1 日を 1 行にする', () => {
+  const days = rowsBy(rowsOf({ first: NOW - 48 * HOUR, pulls: [pull(1, 1), pull(2, 30)] }), 'day');
+  expect(days.map((d) => d.pulls.map(({ number }) => number))).toEqual([[1], [2], []]);
+});
+
+describe('設定の view', () => {
   test('省いたものは既定になる。パネルは名前だけでもよい', () => {
-    expect(readView({ panels: ['wait'] })).toEqual({
+    expect(readView({ panels: ['wait', 'report:output'] }, choices)).toEqual({
+      pages: ['digest', 'board', 'timeline', 'explore', 'report'],
       hours: 24,
       limits: LIMITS,
       goals: {},
-      panels: [{ id: 'wait' }],
+      panels: [{ id: 'wait' }, { id: 'report:output' }],
     });
   });
 
+  test('画面から写した文を貼ると、同じ形になる', () => {
+    const view = readView({ hours: 12, goals: { wait: 30 }, pages: ['board'], panels: [] }, choices);
+    expect(readView(JSON.parse(viewText(view)), choices)).toEqual(view);
+  });
+
   test.each([
-    [{ hours: 5 }, 'hours は'],
-    [{ panels: ['speed'] }, '「speed」というパネルは無い'],
+    [{ hours: 0 }, 'hours は'],
+    [{ panels: ['speed'] }, '「speed」は無い'],
+    [{ panels: ['report:nothing'] }, '「report:nothing」は無い'],
     [{ panels: ['wait', 'wait'] }, '「wait」が 2 つある'],
-    [{ goals: { speed: 1 } }, '「speed」という数字は無い'],
+    [{ panels: [{ id: 'wait', width: 5 }] }, 'width は 1 から 4'],
+    [{ pages: [] }, 'pages が空'],
+    [{ goals: { speed: 1 } }, '「speed」という設定は無い'],
     [{ limits: { ratio: 0 } }, 'ratio は'],
     [{ window: 24 }, '「window」という設定は無い'],
-    [[], '{ } で囲んだ'],
+    [[], '{ } で囲む'],
   ])('間違いを文で返す: %j', (input, message) => {
-    expect(() => readView(input)).toThrow(message);
+    expect(() => readView(input, choices)).toThrow(message);
   });
+
+  test('画面では、数字の用意がある長さだけを選べる', () => {
+    const { choices: made } = screen(rowsOf({}));
+    expect(readView({ hours: 12 }, made).hours).toBe(12);
+    expect(() => readView({ hours: 13 }, made)).toThrow('6、12、24、36 のどれか');
+  });
+});
+
+describe('書き出したページ', () => {
+  const made: string[] = [];
+  afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
+  const mine = definePlugin({
+    name: 'mine',
+    collect: () => null,
+    panels: () => [{ type: 'stat', label: '自作', value: 1 }],
+    findings: () => [{ tone: 'neutral', text: '自作の気づき。' }],
+  });
+  const many = (from: number, opened: number, fails: boolean): FakePull[] =>
+    Array.from({ length: 12 }, (_, i) => ({
+      title: '✨ 秘密の題名',
+      opened: from + i + opened,
+      merged: from + i,
+      main: 'success',
+      ...(fails && i < 6 ? { ci: ['failure', 'success'] } : {}),
+    }));
+  const pulls = [...many(25, 0.5, false), ...many(1, 3.217, true)];
+  async function page(config: Partial<Config>) {
+    const dir = await mkdtemp(join(tmpdir(), 'sodatsu-'));
+    made.push(dir);
+    const { api } = fakeGitHub({ 'acme/web': { pulls } });
+    const report = await build(
+      { repos: ['acme/web'], ...config },
+      { api, now: FAKE_NOW, cache: join(dir, 'cache') },
+    );
+    await write(report, join(dir, 'out'));
+    return { report, html: await readFile(join(dir, 'out', 'index.html'), 'utf8') };
+  }
+
+  test('公開向けのページには、PR の題名も、1 本ごとの時刻も入らない', async () => {
+    const { report, html } = await page({});
+    expect(report.pages[0]?.screen?.view.pages).toEqual(['digest', 'board', 'report']);
+    expect(report.pages[0]?.screen?.rows).toBeNull();
+    expect(html).toContain('id="app"');
+    expect(html).not.toContain('秘密の題名');
+    for (const pr of pulls)
+      for (const at of [pr.opened, pr.merged ?? 0]) {
+        // 棒の境目は、いまから 3 時間ごとなどの時刻で、PR の時刻ではない
+        const time = Date.parse(ago(at));
+        if ((FAKE_NOW - time) % (HOUR / 2) !== 0) expect(html).not.toContain(String(time));
+      }
+  });
+
+  test('公開向けの棒は、1 時間より細かくならない', async () => {
+    const { report } = await page({});
+    const steps = Object.values(report.pages[0]?.screen?.numbers ?? {}).flatMap(({ merged }) =>
+      merged.bars.map(({ from, to }) => to - from),
+    );
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(HOUR);
+    expect(page({ view: { hours: 6 } })).rejects.toThrow('hours は 8 から');
+  });
+
+  test('公開向けでは、題名と時刻の要る見せ方を選ぶと止まる', () => {
+    expect(page({ view: { pages: ['timeline'] } })).rejects.toThrow('公開のレポートでは出せない');
+    expect(page({ view: { panels: ['falls'] } })).rejects.toThrow('公開のレポートでは出せない');
+  });
+
+  test('内側向けには、1 本ずつの PR も渡す', async () => {
+    const { report, html } = await page({ audience: 'internal' });
+    expect(report.pages[0]?.screen?.rows?.pulls).toHaveLength(24);
+    expect(html).toContain('秘密の題名');
+  });
+
+  test('report だけにすると、画面のプログラムを入れない', async () => {
+    const { report, html } = await page({ view: { pages: ['report'] } });
+    expect(report.pages[0]?.screen).toBeNull();
+    expect(html).not.toContain('id="app"');
+    expect(html).not.toContain('type="module"');
+  });
+
+  test('画面の「変わった所」は、レポートと同じ文になる。画面に無いものは、別に渡す', async () => {
+    const { report } = await page({ audience: 'internal' });
+    const { screen: shown, findings } = report.pages[0]!;
+    const own = METRICS.map((metric) => titleOf(metric, 'main'));
+    const fromReport = findings.filter(({ text }) => own.some((title) => text.startsWith(`${title}が、`)));
+    const fromScreen = compareAll(shown!, 24, LIMITS).flatMap(({ metric, finding }) =>
+      // 本数の増減は、レポートでは文にしない
+      finding === null || finding.tone === 'thin' || metric.id === 'merged' ? [] : [finding],
+    );
+    const texts = (list: readonly { text: string }[]) => list.map(({ text }) => text).toSorted();
+    expect(texts(fromScreen)).toEqual(texts(fromReport));
+    expect(fromReport.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test('自作のプラグインの「変わった所」と節も、画面で使える', async () => {
+    const { report, html } = await page({
+      plugins: [mine],
+      publish: ['mine'],
+      view: { panels: ['report:mine'] },
+    });
+    expect(report.pages[0]?.screen?.findings.map(({ text }) => text)).toEqual(['自作の気づき。']);
+    expect(html).toContain('data-section="mine"');
+  });
+});
+
+test('画面の見た目と、レポートの見た目で、同じクラスの名前を使わない（同じページに両方入る）', async () => {
+  const names = (css: string): Set<string> =>
+    new Set([...css.matchAll(/\.([a-z][\w-]*)(?=[^{}]*\{)/g)].map((found) => found[1] ?? ''));
+  const read = (path: string) => readFile(join(import.meta.dirname, '..', path), 'utf8');
+  const report = /const PAGE_CSS = `([\s\S]*?)`;/.exec(await read('src/render/html.ts'))?.[1] ?? '';
+  // whole は、レポートを画面の中に写すときの余白を、わざと上書きしている
+  const app = names((await read('src/client/app.css')).replace('#app .whole{', '#app{'));
+  expect(names(report).has('legend')).toBe(true);
+  expect([...names(report)].filter((name) => app.has(name))).toEqual([]);
 });
