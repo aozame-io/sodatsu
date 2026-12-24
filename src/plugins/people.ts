@@ -48,10 +48,10 @@ export const people = definePlugin<Data>({
     ];
   },
   overview: (all) => [
-    perRepo('人と AI（全期間）', ['人がマージ', 'ボットや AI がマージ', 'AI の名前があるコミット（%）'], all, (data) => [
+    perRepo('全期間', ['人がマージ', 'ボットや AI がマージ', 'AI の名前があるコミット（%）'], all, (data) => [
       data.flatMap((d) => d.human).length,
       data.flatMap((d) => d.other).length,
-      named(data.flatMap((d) => d.models)),
+      [named(data.flatMap((d) => d.models)), data.flatMap((d) => d.models).length],
     ]),
   ],
 });

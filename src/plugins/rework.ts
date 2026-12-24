@@ -2,7 +2,7 @@ import type { Red, Run } from '../github/repo.ts';
 import { median, numbers, percent, round1 } from '../math.ts';
 import { perBucket } from '../period.ts';
 import { definePlugin } from '../plugin.ts';
-import { mergedOf, perRepo } from './shared.ts';
+import { type Counted, mergedOf, perRepo } from './shared.ts';
 
 type Data = { merged: number; fixes: number; mainRuns: Run[]; pullRuns: Run[]; red: Red[] };
 
@@ -11,6 +11,7 @@ function tally(runs: readonly Run[]) {
   const all = fails + runs.filter((run) => run.conclusion === 'success').length;
   return { fails, all, pct: percent(fails, all) };
 }
+const failRate = (runs: readonly Run[]): Counted => [tally(runs).pct, tally(runs).all];
 const show = (value: number | null): string => value?.toLocaleString('ja-JP') ?? '—';
 
 export const rework = definePlugin<Data>({
@@ -69,9 +70,9 @@ export const rework = definePlugin<Data>({
     ];
   },
   overview: (all) => [
-    perRepo('やり直し（全期間）', ['既定ブランチの CI 落ち（%）', 'PR の CI 落ち（%）', '赤かった区間'], all, (data) => [
-      tally(data.flatMap((d) => d.mainRuns)).pct,
-      tally(data.flatMap((d) => d.pullRuns)).pct,
+    perRepo('全期間', ['既定ブランチの CI 落ち（%）', 'PR の CI 落ち（%）', '赤かった区間'], all, (data) => [
+      failRate(data.flatMap((d) => d.mainRuns)),
+      failRate(data.flatMap((d) => d.pullRuns)),
       data.reduce((s, d) => s + d.red.length, 0),
     ]),
   ],

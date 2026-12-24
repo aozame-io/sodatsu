@@ -213,13 +213,19 @@ export const ciTime = definePlugin<Data>({
   },
   overview: (all, { period }) => [
     perRepo(
-      `CI の時間（直近${period.label}）`,
+      `直近${period.label}`,
       ['PR の CI（分）', '75%点（分）', '何も動いていない時間（秒）', '全部足した時間（分）', '回'],
       all,
       (data) => {
         const m = measure(data.flatMap((d) => d.pulls), period.last);
         const detail = data.flatMap((d) => d.detail.last);
-        return [m.median, m.p75, idle(detail), machine(detail), m.count];
+        return [
+          [m.median, m.count],
+          [m.p75, m.count],
+          [idle(detail), detail.length],
+          [machine(detail), detail.length],
+          m.count,
+        ];
       },
     ),
   ],

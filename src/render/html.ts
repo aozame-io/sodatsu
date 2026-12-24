@@ -7,6 +7,7 @@ import { type ComponentChild, h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 
 import type { Page, Report, Section } from '../build.ts';
+import { ENOUGH } from '../findings.ts';
 import type { Period } from '../period.ts';
 import type { Cell, Finding, Panel } from '../plugin.ts';
 import { stamp } from '../time.ts';
@@ -134,6 +135,32 @@ const sectionOf = (section: Section, period: Period): ComponentChild =>
       : panelsOf(section.panels, period),
   );
 
+/** まとめのページでは、リポジトリごとに分ける。変わった数字の無いリポジトリは、rest にまとめる */
+export function byRepo(page: Page, all: readonly Page[]) {
+  const names = page.repo === null ? all.flatMap(({ repo }) => repo ?? []) : [];
+  const groups = names.map((repo) => ({
+    repo,
+    findings: page.findings.filter((finding) => finding.repo === repo),
+  }));
+  const quiet = groups.filter(({ findings }) => findings.length === 0).map(({ repo }) => repo);
+  return {
+    groups: groups.filter(({ findings }) => findings.length > 0),
+    rest:
+      quiet.length === 0
+        ? ''
+        : `${quiet.join('、')} には、大きく変わった数字が無いか、比べるだけの数が無い。`,
+  };
+}
+
+export const titleOf = (page: Page, all: readonly Page[]): string =>
+  page.repo === null ? `${all.length} つのリポジトリの開発レポート` : `${page.repo} の開発レポート`;
+
+/** まとめのページの表の読み方 */
+export const readingOf = (page: Page): string =>
+  page.repo === null
+    ? `表の「33.3（3）」は、数えた数が 3 しか無い 33.3。数えた数が ${ENOUGH} に届かないものに付く。1 つの違いで大きく動く。`
+    : '';
+
 export const MARK: Record<Finding['tone'], string> = {
   good: '良くなった',
   bad: '悪くなった',
@@ -141,15 +168,22 @@ export const MARK: Record<Finding['tone'], string> = {
   thin: '数が足りない',
 };
 
-function findingsOf(findings: readonly Finding[]): ComponentChild {
-  const body =
-    findings.length === 0
-      ? h(Muted, null, '大きく変わった数字は無い。')
-      : h(
-          'ul',
-          { class: 'findings' },
-          findings.map(({ tone, text }) => h('li', null, h('strong', null, `${MARK[tone]}: `), text)),
-        );
+const listOf = (findings: readonly Finding[]): ComponentChild =>
+  h(
+    'ul',
+    { class: 'findings' },
+    findings.map(({ tone, text }) => h('li', null, h('strong', null, `${MARK[tone]}: `), text)),
+  );
+
+function findingsOf(page: Page, all: readonly Page[]): ComponentChild {
+  const { groups, rest } = byRepo(page, all);
+  let body: ComponentChild = listOf(page.findings);
+  if (page.findings.length === 0) body = h(Muted, null, '大きく変わった数字は無い。');
+  else if (page.repo === null)
+    body = [
+      ...groups.flatMap(({ repo, findings }) => [h(Heading, { level: 3 }, repo), listOf(findings)]),
+      rest === '' ? null : h(Muted, null, rest),
+    ];
   return h(
     Stack,
     { gap: 'm' },
@@ -167,8 +201,8 @@ export type Links = { home: string | null; repos: readonly { name: string; href:
 
 export async function html(report: Report, page: Page, links: Links): Promise<string> {
   const { period } = report;
-  const title = `${page.repo ?? `${report.pages.length} つのリポジトリ`} の開発レポート`;
-  const lead = `${stamp(period.now, period.tz)} 時点。「直近」は ${period.label}。グラフの 1 本は${period.bucketLabel}。`;
+  const title = titleOf(page, report.pages);
+  const lead = `${stamp(period.now, period.tz)} 時点。「直近」は ${period.label}。グラフの 1 本は${period.bucketLabel}。${readingOf(page)}`;
   const nav = [
     ...(links.home === null ? [] : [h(Link, { href: links.home }, 'まとめに戻る')]),
     ...links.repos.map(({ name, href }) => h(Link, { href }, name)),
@@ -190,7 +224,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
           h(Muted, null, lead),
           nav.length === 0 ? null : h('nav', { 'aria-label': 'リポジトリ' }, nav.flatMap((link) => [link, ' '])),
         ),
-        findingsOf(page.findings),
+        findingsOf(page, report.pages),
         page.sections.map((section) => sectionOf(section, period)),
         page.notes.length === 0
           ? null

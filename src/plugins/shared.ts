@@ -1,24 +1,37 @@
 /** 標準のプラグインが一緒に使うもの。 */
+import { ENOUGH } from '../findings.ts';
 import type { Pull } from '../github/pulls.ts';
 import type { Checks } from '../github/repo.ts';
 import { numbers, percent } from '../math.ts';
 import type { Cell, Panel } from '../plugin.ts';
 import { minutes } from '../time.ts';
 
-/** リポジトリごとの行と、全体の行。全体は、元の値を合わせて計算し直す（中央値を平均しない） */
+/** 割合や中央値と、それを出すのに数えた数 */
+export type Counted = readonly [value: number | null, count: number];
+
+/**
+ * リポジトリごとの行と、全体の行。全体は、元の値を合わせて計算し直す（中央値を平均しない）。
+ * 3 回のうち 1 回の 33% が、200 回のうちの 10% と同じ重さに見えないように、少ない数から出したものには数を添える
+ */
 export function perRepo<Data>(
   title: string,
   head: readonly string[],
   all: readonly { repo: string; data: Data }[],
-  row: (data: readonly Data[]) => readonly Cell[],
+  row: (data: readonly Data[]) => readonly (Cell | Counted)[],
 ): Panel {
+  const cells = (data: readonly Data[]): Cell[] =>
+    row(data).map((cell) => {
+      if (typeof cell !== 'object' || cell === null) return cell;
+      const [value, count] = cell;
+      return value === null || count >= ENOUGH ? value : `${value.toLocaleString('ja-JP')}（${count}）`;
+    });
   return {
     type: 'table',
     title,
     head: ['リポジトリ', ...head],
     rows: [
-      ...all.map(({ repo, data }) => [repo, ...row([data])]),
-      ['全体', ...row(all.map(({ data }) => data))],
+      ...all.map(({ repo, data }) => [repo, ...cells([data])]),
+      ['全体', ...cells(all.map(({ data }) => data))],
     ],
   };
 }

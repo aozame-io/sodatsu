@@ -1,8 +1,8 @@
 /** 同じ数字の文章。CI の Summary やチャットに貼る。 */
 import type { Page, Report } from '../build.ts';
-import type { Cell, Panel } from '../plugin.ts';
+import type { Cell, Finding, Panel } from '../plugin.ts';
 import { stamp } from '../time.ts';
-import { MARK } from './html.ts';
+import { byRepo, MARK, readingOf, titleOf } from './html.ts';
 
 const cell = (value: Cell, unit = ''): string => {
   if (value === null) return '—';
@@ -38,18 +38,28 @@ function panel(p: Panel): string[] {
   }
 }
 
+function findingsOf(page: Page, all: readonly Page[]): string[] {
+  if (page.findings.length === 0) return ['大きく変わった数字は無い。'];
+  const list = (findings: readonly Finding[]): string[] =>
+    findings.map(({ tone, text }) => `- ${MARK[tone]}: ${text}`);
+  if (page.repo !== null) return list(page.findings);
+  const { groups, rest } = byRepo(page, all);
+  return [
+    ...groups.flatMap(({ repo, findings }) => [`### ${repo}`, '', ...list(findings), '']),
+    rest,
+  ];
+}
+
 export function markdown(report: Report, page: Page): string {
   const { period } = report;
   const out = [
-    `# ${page.repo ?? `${report.pages.length} つのリポジトリ`} の開発レポート`,
+    `# ${titleOf(page, report.pages)}`,
     '',
-    `${stamp(period.now, period.tz)} 時点。「直近」は ${period.label}。`,
+    `${stamp(period.now, period.tz)} 時点。「直近」は ${period.label}。${readingOf(page)}`,
     '',
     '## 変わった所',
     '',
-    ...(page.findings.length === 0
-      ? ['大きく変わった数字は無い。']
-      : page.findings.map(({ tone, text }) => `- ${MARK[tone]}: ${text}`)),
+    ...findingsOf(page, report.pages),
     '',
   ];
   for (const section of page.sections)
