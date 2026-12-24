@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { type Data, openData } from '../data/read.ts';
 import type { JobData, RunData } from '../data/types.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
-import { minutes } from '../time.ts';
+import { minutes, type WorkHours } from '../time.ts';
 import type { Api } from './client.ts';
 import { type Pull, toPull } from './pulls.ts';
 
@@ -48,6 +48,31 @@ export type RepoOptions = {
   /** ダウンロード数を足す npm のパッケージ */
   npm?: string;
   categories?: readonly Category[];
+  /**
+   * 何をデプロイとみなすか。省くとリリース（'releases'）。environment は GitHub のデプロイの環境の名前、
+   * workflow はデプロイのワークフローのファイル名（`deploy.yml`）
+   */
+  deploys?: 'releases' | { environment: string } | { workflow: string };
+  /** 本番の障害に付けるラベル。Issue でも、直した PR でもよい。省くと、既定ブランチの CI で代わりにする */
+  incident?: string;
+  /**
+   * 働く時間（時）。決めると、サイクルタイム、レビュー、目標の時間を、その中だけで数える。
+   * days は曜日で、0 が日曜。省くと月曜から金曜。時刻のずれは、全体の設定の tz
+   */
+  workHours?: WorkHours;
+  /** チームで決めた目標。書いたものだけを見る */
+  goals?: {
+    /** 最初のレビューまでの時間 */
+    reviewHours?: number;
+    /** 最初のコミットから入るまでの時間 */
+    cycleHours?: number;
+    /** PR 1 本の行数 */
+    lines?: number;
+    /** ほかの人のレビューを通すか */
+    reviewed?: boolean;
+    /** 同時に開いておく本数 */
+    openPulls?: number;
+  };
   /** 何のための PR か。上から順に当て、当たらなければ「その他」。7 つまで。省くと、題名の観点で分ける */
   investments?: readonly { name: string; labels?: readonly string[]; title?: RegExp }[];
   /** 見積もりのラベル。1 つ目の括弧が数。省くと `points: 3`、`SP 3`、`estimate/3` など */

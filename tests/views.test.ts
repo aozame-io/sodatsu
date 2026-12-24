@@ -229,3 +229,14 @@ describe('書き出したページ', () => {
     expect(html).toContain('data-section="mine"');
   });
 });
+
+test('画面の見た目と、レポートの見た目で、同じクラスの名前を使わない（同じページに両方入る）', async () => {
+  const names = (css: string): Set<string> =>
+    new Set([...css.matchAll(/\.([a-z][\w-]*)(?=[^{}]*\{)/g)].map((found) => found[1] ?? ''));
+  const read = (path: string) => readFile(join(import.meta.dirname, '..', path), 'utf8');
+  const report = /const PAGE_CSS = `([\s\S]*?)`;/.exec(await read('src/render/html.ts'))?.[1] ?? '';
+  // whole は、レポートを画面の中に写すときの余白を、わざと上書きしている
+  const app = names((await read('src/client/app.css')).replace('#app .whole{', '#app{'));
+  expect(names(report).has('legend')).toBe(true);
+  expect([...names(report)].filter((name) => app.has(name))).toEqual([]);
+});

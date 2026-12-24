@@ -55,6 +55,12 @@ export default defineConfig({
   if (!/<script type="module">.{10000}/s.test(html) || !html.includes('.slide{'))
     throw new Error('触れる見せ方の、プログラムかスタイルが入っていない');
   await $`npx --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
+  // 記録のコマンドは、入れたものからも動く
+  const seen = await $`echo '{"session_id":"s","hook_event_name":"PreToolUse"}' | npx --no-install sodatsu-ai-work hook --tool x && cat state/x-s.json`
+    .cwd(project)
+    .env({ ...env, AI_WORK_DIR: join(project, 'state') })
+    .text();
+  if (!seen.includes('"running":1')) throw new Error(`作業時間の記録が動かない: ${seen}`);
   const manifest = await Bun.file(join(project, 'data/acme--web/manifest.json')).json();
   const jobs = await readFile(join(project, 'data/acme--web/jobs.jsonl'), 'utf8');
   if (manifest.complete !== true || manifest.data.pulls.rows !== 1 || jobs === '')

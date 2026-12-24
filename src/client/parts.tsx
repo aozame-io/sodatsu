@@ -170,7 +170,7 @@ export function PullDrawer({ pull }: { pull: PullRow | null }) {
                 <div class="track">
                   <i style={{ width: `${(minutes / max) * 100}%` }} />
                 </div>
-                <span class="num">{long(minutes)}</span>
+                <span class="digits">{long(minutes)}</span>
               </div>
             ))}
             {pull.released === null ? <p class="muted">まだリリースに入っていない</p> : null}

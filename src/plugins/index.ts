@@ -1,40 +1,120 @@
+import { UsageError } from '../errors.ts';
 import type { Plugin } from '../plugin.ts';
 import { agentPulls } from './agentPulls.ts';
+import { aiModels, aiWork, type AiLabels } from './aiWork.ts';
+import { authors } from './authors.ts';
+import { branches } from './branches.ts';
 import { ciFalls } from './ciFalls.ts';
 import { ciTime } from './ciTime.ts';
+import { codeChanges } from './codeChanges.ts';
+import { collisions } from './collisions.ts';
 import { cycleTime } from './cycleTime.ts';
 import { delivery } from './delivery.ts';
+import { goals } from './goals.ts';
+import { issues } from './issues.ts';
+import { type LabelGroups, labels } from './labels.ts';
+import { narrowed } from './narrowed.ts';
+import { openPulls } from './openPulls.ts';
 import { outcome } from './outcome.ts';
 import { output } from './output.ts';
 import { people } from './people.ts';
+import { releaseContents } from './releaseContents.ts';
 import { requests } from './requests.ts';
 import { review } from './review.ts';
 import { rework } from './rework.ts';
+import { ship } from './shipped.ts';
 import { size } from './size.ts';
+import { stalls } from './stalls.ts';
 import { velocity } from './velocity.ts';
 
-const all: readonly Plugin[] = [
-  output,
-  velocity,
-  cycleTime,
-  review,
-  delivery,
-  rework,
+export type StandardOptions = {
+  /** 最初は出さないもののうち、足すもの。'all' なら全部 */
+  with?: 'all' | readonly string[];
+  /** 外すもの */
+  without?: readonly string[];
+  /** どのラベルを、どの AI のツールとモデルに読むか。コミットに記録も署名も無いときだけ使う */
+  ai?: AiLabels;
+  /** ラベルごとの表の分け方。書くと labels も出る */
+  labels?: LabelGroups;
+};
+
+/** 出す順に並べる。extra のものは、最初は出さない。誤解されやすいもの、人の名前が出るもの、使う人を選ぶもの */
+const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?: true }[] => [
+  { plugin: goals },
+  { plugin: output },
+  { plugin: velocity },
+  { plugin: cycleTime },
+  { plugin: review },
+  { plugin: delivery },
+  { plugin: releaseContents },
+  { plugin: rework },
+  { plugin: ciFalls },
+  { plugin: ciTime },
+  { plugin: agentPulls },
+  { plugin: openPulls },
+  { plugin: stalls },
+  { plugin: branches, extra: true },
+  { plugin: collisions, extra: true },
+  { plugin: codeChanges },
+  { plugin: size },
+  { plugin: requests },
+  { plugin: issues },
+  { plugin: labels(groups), extra: true },
+  { plugin: people },
+  { plugin: authors, extra: true },
+  { plugin: aiWork(ai) },
+  { plugin: aiModels(ai), extra: true },
+  { plugin: outcome },
+];
+
+/** そのまま公開のレポートに出してよいもの。authors は人の名前が出るので入れない */
+for (const { plugin } of list({})) if (plugin !== authors) ship(plugin);
+
+/** 最初は出さないものの名前 */
+export const EXTRA: readonly string[] = list({}).flatMap(({ plugin, extra }) => (extra ? [plugin.name] : []));
+
+/** sodatsu に付いてくるプラグイン。with に名前を書くと足せて、without に書くと外せる */
+export function standard(options: StandardOptions = {}): Plugin[] {
+  const { with: wanted = [], without = [] } = options;
+  const all = list(options);
+  const names = all.map(({ plugin }) => plugin.name);
+  const wrong = [...(wanted === 'all' ? [] : wanted), ...without].find((name) => !names.includes(name));
+  if (wrong !== undefined)
+    throw new UsageError(`standard() に「${wrong}」という名前のプラグインは無い。あるもの: ${names.join('、')}`);
+  const chosen = (name: string): boolean =>
+    wanted === 'all' || wanted.includes(name) || (name === 'labels' && options.labels !== undefined);
+  return all
+    .filter(({ plugin, extra }) => (extra !== true || chosen(plugin.name)) && !without.includes(plugin.name))
+    .map(({ plugin }) => plugin);
+}
+
+export { isStandard } from './shipped.ts';
+export type { AiLabels, LabelGroups };
+export {
+  agentPulls,
+  aiModels,
+  aiWork,
+  authors,
+  branches,
   ciFalls,
   ciTime,
-  agentPulls,
-  size,
-  requests,
-  people,
+  codeChanges,
+  collisions,
+  cycleTime,
+  delivery,
+  goals,
+  issues,
+  labels,
+  narrowed,
+  openPulls,
   outcome,
-];
-const known = new WeakSet<Plugin>(all);
-
-/** 標準のプラグイン。without に名前を書くと外せる */
-export const standard = ({ without = [] }: { without?: readonly string[] } = {}): Plugin[] =>
-  all.filter((plugin) => !without.includes(plugin.name));
-
-/** 名前ではなく中身で見る。標準と同じ名前を付けた自作のものは、標準として扱わない */
-export const isStandard = (plugin: Plugin): boolean => known.has(plugin);
-
-export { agentPulls, ciFalls, ciTime, cycleTime, delivery, outcome, output, people, requests, review, rework, size, velocity };
+  output,
+  people,
+  releaseContents,
+  requests,
+  review,
+  rework,
+  size,
+  stalls,
+  velocity,
+};

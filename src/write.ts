@@ -2,7 +2,8 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
-import { type Page, type Report, UsageError } from './build.ts';
+import type { Page, Report } from './build.ts';
+import { UsageError } from './errors.ts';
 import { rec } from './json.ts';
 import { html } from './render/html.ts';
 import { markdown } from './render/markdown.ts';

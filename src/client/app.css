@@ -1,14 +1,14 @@
 #app *{box-sizing:border-box}
 #app .whole{max-width:none;padding:0}
 .muted{color:var(--soroe-text-muted);font-size:var(--soroe-text-s)}
-.num{font-variant-numeric:tabular-nums}
+.digits{font-variant-numeric:tabular-nums}
 p{margin:0}
 .mark{display:inline-block;inline-size:10px;block-size:10px;border-radius:50%;background:var(--soroe-accent);flex:none}
 .mark.bad{background:none;border:3px solid var(--soroe-danger)}
 .mark.flag,.mark.red{border-radius:2px;background:var(--soroe-text)}
 .mark.red{background:var(--soroe-danger)}
-.legend{display:flex;flex-wrap:wrap;gap:var(--soroe-space-xs) var(--soroe-space-l);font-size:var(--soroe-text-s);color:var(--soroe-text-muted)}
-.legend span{display:inline-flex;align-items:center;gap:var(--soroe-space-xs)}
+.key{display:flex;flex-wrap:wrap;gap:var(--soroe-space-xs) var(--soroe-space-l);font-size:var(--soroe-text-s);color:var(--soroe-text-muted)}
+.key span{display:inline-flex;align-items:center;gap:var(--soroe-space-xs)}
 
 /* 棒 */
 .bars{display:grid;gap:var(--soroe-space-xs)}
@@ -68,7 +68,6 @@ p{margin:0}
 .scatter{position:relative;touch-action:pan-y}
 .scatter svg{display:block;inline-size:100%;overflow:visible}
 .scatter text{font-size:12px;fill:var(--soroe-text-muted)}
-.scatter .grid{stroke:var(--soroe-border)}
 .scatter circle{fill:var(--soroe-base-gray-400);stroke:var(--soroe-surface);stroke-width:1}
 .scatter .in{fill:var(--soroe-accent)}
 .scatter .in.bad{fill:var(--soroe-surface);stroke:var(--soroe-danger);stroke-width:2.5}

@@ -7,7 +7,7 @@
   "homepage": "https://github.com/aozame-io/sodatsu#readme",
   "bugs": "https://github.com/aozame-io/sodatsu/issues",
   "repository": { "type": "git", "url": "git+https://github.com/aozame-io/sodatsu.git" },
-  "bin": { "sodatsu": "dist/cli.js" },
+  "bin": { "sodatsu": "dist/cli.js", "sodatsu-ai-work": "dist/record.js" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./package.json": "./package.json"

@@ -70,11 +70,11 @@ function Events({ hour }: { hour: Row }) {
     ]),
   ].toSorted((a, b) => b.at - a.at);
   return (
-    <ul class={bucket === 'hour' ? 'events' : 'events dated'}>
+    <ul class={bucket === 'week' ? 'events dated' : 'events'}>
       {events.length === 0 ? <li>この間に始まったことは無い</li> : null}
       {events.map(({ at, node }, i) => (
         <li key={i}>
-          <span class="muted num">{time(at)}</span>
+          <span class="muted digits">{time(at)}</span>
           {node}
         </li>
       ))}
@@ -102,7 +102,7 @@ function Line({ hour, open, toggle }: { hour: Row; open: boolean; toggle: () => 
         aria-label={`${label}から${BUCKET_LABEL[bucket]}。PR ${hour.pulls.length}本。${side.join('。')}`}
         onClick={toggle}
       >
-        <span class="at num">{label}</span>
+        <span class="at digits">{label}</span>
         <span class="strip">
           {hour.red.map((r) => (
             <i
@@ -143,7 +143,7 @@ export function TimelineView() {
         {date(rows.first, rows.tz)}から今まで。入った PR は {rows.pulls.length} 本、リリースは{' '}
         {rows.releases.length} 回、{rows.branch} が赤かったのは合わせて {long(total)}。
       </p>
-      <div class="legend">
+      <div class="key">
         <span>
           <i class="mark" />
           一発で通った PR

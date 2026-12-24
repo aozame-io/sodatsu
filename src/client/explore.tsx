@@ -113,7 +113,7 @@ function Scatter({ pulls, chosen }: { pulls: readonly PullRow[]; chosen: Readonl
           `${show(near.lines)}行・待ち ${long(near.wait)}: ${near.title}`
         )}
       </p>
-      <div class="legend">
+      <div class="key">
         <span>
           <i class="mark" />
           一発で通った
@@ -157,8 +157,8 @@ export function Explore() {
   const line = (name: string, a: number | null, b: number | null, put: (v: number) => string) => (
     <>
       <span>{name}</span>
-      <span class="big num">{a === null ? '—' : put(a)}</span>
-      <span class="rest num">{b === null ? '—' : put(b)}</span>
+      <span class="big digits">{a === null ? '—' : put(a)}</span>
+      <span class="rest digits">{b === null ? '—' : put(b)}</span>
     </>
   );
   return (

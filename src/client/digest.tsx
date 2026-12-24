@@ -69,7 +69,7 @@ export function Digest() {
     <li key={metric.id}>
       {finding === null ? <span class="muted">同じくらい</span> : <ToneBadge tone={finding.tone} />}
       <span>{titleOf(metric, screen.branch)}</span>
-      <span class="num">
+      <span class="digits">
         {prev.value === null ? '—' : show(prev.value)} → {last.value === null ? '—' : show(last.value)}
         {metric.unit}
       </span>

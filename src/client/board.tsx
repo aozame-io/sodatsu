@@ -99,7 +99,7 @@ function Changes() {
         <li key={metric.id}>
           {finding === null ? null : <ToneBadge tone={finding.tone} />}{' '}
           {nameOf(metric, screen.branch)}{' '}
-          <span class="num">
+          <span class="digits">
             {show(prev.value ?? 0)} → {show(last.value ?? 0)}
             {metric.unit}
           </span>
@@ -118,7 +118,7 @@ function Viewpoints() {
           <>
             <span>{name}</span>
             <i style={{ width: `${value ?? 0}%` }} />
-            <span class="num">{show(value ?? 0)}%</span>
+            <span class="digits">{show(value ?? 0)}%</span>
           </>
         ))}
       </div>

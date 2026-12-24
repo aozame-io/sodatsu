@@ -1,13 +1,22 @@
 /** リリースごとの中身と間隔、直後に入った直し。GitHub の Releases を正とし、無ければタグで代わりにする。 */
-import { definePlugin, median, percent, type Pull, type Repo, round1, sum } from '../../src/index.ts';
-import { DAY, dayOf, HOUR, linesOf, type Merged, mergedOf, mid } from './shared.ts';
+import type { Pull } from '../github/pulls.ts';
+import type { Repo } from '../github/repo.ts';
+import { median, percent, round1, sum } from '../math.ts';
+import { definePlugin } from '../plugin.ts';
+import { DAY, HOUR } from '../time.ts';
+import { dayOf, lines, type Merged, mergedOf, mid } from './shared.ts';
 
 type Release = { tag: string; at: number; pre: boolean; notes: number; downloads: number | null };
 type Row = Release & { pulls: number; features: number; fixes: number; lines: number; early: number | null };
 type Data = { source: 'Releases' | 'タグ' | null; rows: Row[]; window: number; near: Pull['kind'][]; far: Pull['kind'][] };
 
-/** タグには時刻が無いので、指すコミットの時刻を読む。1 つにつき 1 回 API を呼ぶので、新しい方から */
+/** タグには時刻が無いので、指すコミットの時刻を読む。既定ブランチに無ければ 1 つにつき 1 回 API を呼ぶので、新しい方から */
 const MAX_TAGS = 50;
+
+async function commitTime(repo: Repo, sha: string): Promise<number> {
+  const got = (await repo.api(`commits/${sha}`)) as { commit: { committer: { date: string } } };
+  return Date.parse(got.commit.committer.date);
+}
 
 async function readReleases(repo: Repo): Promise<Pick<Data, 'source'> & { list: Release[] }> {
   const list = (await repo.data.releases()).map(
@@ -21,18 +30,20 @@ async function readReleases(repo: Repo): Promise<Pick<Data, 'source'> & { list: 
   );
   if (list.length > 0) return { source: 'Releases', list };
   const tags = (await repo.api(`tags?per_page=${MAX_TAGS}`)) as { name: string; commit: { sha: string } }[];
+  // 既定ブランチのコミットなら、一覧に時刻がある
+  const known = new Map(tags.length === 0 ? [] : (await repo.data.commits()).map((c) => [c.sha, c.committedAt]));
   const dated = await Promise.all(
     tags.map(async ({ name, commit }): Promise<Release> => {
-      const got = (await repo.api(`commits/${commit.sha}`)) as { commit: { committer: { date: string } } };
-      return { tag: name, at: Date.parse(got.commit.committer.date), pre: /-[a-z]/i.test(name), notes: 0, downloads: null };
+      const at = known.get(commit.sha) ?? (await commitTime(repo, commit.sha));
+      return { tag: name, at, pre: /-[a-z]/i.test(name), notes: 0, downloads: null };
     }),
   );
   return { source: dated.length === 0 ? null : 'タグ', list: dated };
 }
 
 export const releaseContents = definePlugin<Data>({
-  name: 'lab-releases',
-  title: 'リリースの中身（試作）',
+  name: 'release-contents',
+  title: 'リリースの中身',
   lead: 'PR は、マージの後で最初に出たリリースに入れる。版の系列が 2 つ以上あっても、時刻だけで分ける。',
   async collect({ repo, period }) {
     const { source, list } = await readReleases(repo);
@@ -56,7 +67,7 @@ export const releaseContents = definePlugin<Data>({
           pulls: mine.length,
           features: mine.filter(({ kind }) => kind === '機能').length,
           fixes: mine.filter(({ kind }) => kind === '直し').length,
-          lines: sum(mine.map(linesOf)),
+          lines: sum(mine.map(lines)),
           // 窓がまだ終わっていなければ、数えきれていない
           early:
             next > period.now
