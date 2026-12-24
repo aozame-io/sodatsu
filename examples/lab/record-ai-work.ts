@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+/**
+ * AI が動いていた時間を、ツールのフックで測り、コミットの末尾に AI-Work の行として書く。
+ *
+ *   hook --tool <名前>   ツールのフックから呼ぶ。フックの JSON を標準入力で受ける（Claude Code と Codex は同じ形）
+ *   prepare <ファイル>   git の prepare-commit-msg から呼ぶ。コミットの文に行を足す
+ *   committed            git の post-commit から呼ぶ。書いた分を引く
+ *
+ * 時刻はどこにも書かない。動き始めた時刻は、人が頼んだ時刻とほぼ同じになるため。
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+import { formatWork } from './ai-work.ts';
+
+type Spent = Record<string, number>;
+export type State = {
+  /** 動いている間は、最後に数えた時刻。止まっていれば null */
+  mark: number | null;
+  /** 人の許可を待っている */
+  waiting: boolean;
+  model: string | null;
+  /** まだコミットに書いていない分（モデルごとのミリ秒） */
+  spent: Spent;
+  /** コミットの文に書いて、コミットが済むのを待っている分 */
+  pending: Spent;
+};
+export const EMPTY: State = { mark: null, waiting: false, model: null, spent: {}, pending: {} };
+/** モデルの名前が分からないうちの分 */
+const NAMELESS = '';
+
+function count(state: State, now: number): State {
+  if (state.mark === null) return state;
+  if (state.waiting) return { ...state, mark: now, waiting: false };
+  const key = state.model ?? NAMELESS;
+  const spent = { ...state.spent, [key]: (state.spent[key] ?? 0) + Math.max(0, now - state.mark) };
+  return { ...state, mark: now, spent };
+}
+
+export function onHook(before: State, event: string, model: string | null, now: number): State {
+  const state = { ...before, model: model ?? before.model };
+  switch (event) {
+    // 前の番が終わりを告げずに切れていたら、最後に数えた所までにする
+    case 'UserPromptSubmit':
+      return { ...state, mark: now, waiting: false };
+    case 'PreToolUse':
+    case 'PostToolUse':
+    case 'PostToolUseFailure':
+      return state.mark === null ? { ...state, mark: now } : count(state, now);
+    // 次の出来事までは、人が答えるのを待った時間とみなして数えない。その道具が動いた時間も落ちる
+    case 'PermissionRequest':
+      return { ...count(state, now), waiting: true };
+    case 'Stop':
+    case 'StopFailure':
+    case 'Interrupt':
+      return { ...count(state, now), mark: null, waiting: false };
+    case 'SessionEnd':
+      return { ...state, mark: null, waiting: false };
+    default:
+      return state;
+  }
+}
+
+/** コミットの文に書く行と、その後の状態 */
+export function onPrepare(before: State, tool: string, now: number): { lines: string[]; state: State } {
+  const state = count(before, now);
+  // 名前が後から分かった分は、その名前に足す
+  const spent: Spent = {};
+  for (const [key, ms] of Object.entries(state.spent)) {
+    const model = key === NAMELESS ? (state.model ?? NAMELESS) : key;
+    spent[model] = (spent[model] ?? 0) + ms;
+  }
+  const lines = Object.entries(spent)
+    .filter(([, ms]) => ms >= 500)
+    .map(([model, ms]) => formatWork({ tool, model: model || null, seconds: ms / 1000 }));
+  // 測れていなければ、ツールだけを書く
+  if (lines.length === 0) lines.push(formatWork({ tool, model: state.model, seconds: null }));
+  return { lines, state: { ...state, spent, pending: spent } };
+}
+
+/** コミットが途中でやめになると呼ばれないので、その分は次のコミットに回る */
+export function onCommitted(state: State): State {
+  const spent = Object.fromEntries(
+    Object.entries(state.spent).map(([model, ms]) => [model, Math.max(0, ms - (state.pending[model] ?? 0))]),
+  );
+  return { ...state, spent, pending: {} };
+}
+
+const DIR = process.env['AI_WORK_DIR'] ?? join(homedir(), '.cache', 'ai-work');
+const fileOf = (tool: string, session: string): string =>
+  join(DIR, `${tool}-${session}`.replaceAll(/[^\w.-]/g, '_') + '.json');
+
+function read(file: string): State {
+  try {
+    return { ...EMPTY, ...(JSON.parse(readFileSync(file, 'utf8')) as Partial<State>) };
+  } catch {
+    return EMPTY;
+  }
+}
+function save(file: string, state: State): void {
+  mkdirSync(DIR, { recursive: true });
+  const next = `${file}.${process.pid}`;
+  writeFileSync(next, JSON.stringify(state));
+  renameSync(next, file);
+}
+
+/** コミットしたのがどのツールか。AI_WORK_SESSION（`ツール:id`）が先。人のコミットなら null */
+function current(): { tool: string; file: string } | null {
+  const claude = process.env['CLAUDE_CODE_SESSION_ID'];
+  const given = process.env['AI_WORK_SESSION'] ?? (claude === undefined ? '' : `claude-code:${claude}`);
+  const [, tool, session] = /^([^:]+):(.+)$/.exec(given) ?? [];
+  return tool === undefined || session === undefined ? null : { tool, file: fileOf(tool, session) };
+}
+
+function main([command, ...rest]: string[]): void {
+  const now = Date.now();
+  if (command === 'hook') {
+    const tool = rest[rest.indexOf('--tool') + 1] ?? 'unknown';
+    const input = JSON.parse(readFileSync(0, 'utf8')) as Record<string, unknown>;
+    const { session_id: session, hook_event_name: event, model } = input;
+    if (typeof session !== 'string' || typeof event !== 'string') return;
+    const file = fileOf(tool, session);
+    save(file, onHook(read(file), event, typeof model === 'string' ? model : null, now));
+    return;
+  }
+  const who = current();
+  if (who === null) return;
+  if (command === 'prepare' && rest[0] !== undefined) {
+    const { lines, state } = onPrepare(read(who.file), who.tool, now);
+    const trailers = lines.flatMap((line) => ['--trailer', `AI-Work: ${line}`]);
+    execFileSync('git', ['interpret-trailers', '--in-place', '--if-exists', 'add', ...trailers, rest[0]]);
+    save(who.file, state);
+  } else if (command === 'committed') save(who.file, onCommitted(read(who.file)));
+}
+
+if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    // 記録のために、作業やコミットを止めない
+    console.error(`AI の作業を記録できなかった: ${String(error)}`);
+  }
+}
