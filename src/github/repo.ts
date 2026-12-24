@@ -104,7 +104,7 @@ export function redSpans(mainRuns: readonly Pick<Run, 'start' | 'end' | 'conclus
  * CI の回を PR に結ぶ。まずコミットの sha で探す。積んだ PR や、ほかの PR を取りこんだ PR には同じコミットが
  * 入っているので、走ったときに開いていたもの、それでも決まらなければブランチが同じものに絞る。
  */
-function pullOf(run: PullRun, candidates: readonly Pull[]): Pull | undefined {
+export function pullOf(run: PullRun, candidates: readonly Pull[]): Pull | undefined {
   const sameBranch = (pr: Pull): boolean => pr.branch === run.branch;
   const open = candidates.filter(
     (pr) => pr.created <= run.start && run.start <= (pr.closed ?? Infinity),

@@ -6,6 +6,8 @@
     "moduleResolution": "NodeNext",
     "rewriteRelativeImportExtensions": true,
     "noEmit": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,

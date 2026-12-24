@@ -1,0 +1,248 @@
+/** さがす: 条件で絞って、残りの PR と比べる。気になった 1 本まで降りられる。 */
+import { Button, Card, SegmentedControl, Select, Stack } from '@soroe/ui/preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+
+import { median, round1 } from '../../src/math.ts';
+import { inside } from '../../src/period.ts';
+import { share } from '../../src/plugins/shared.ts';
+import { fell, long, show, spans } from './metrics.ts';
+import { PullList, useApp } from './parts.tsx';
+import type { PullRow } from './rows.ts';
+
+type Filter = { viewpoint: string; weight: string; result: string; when: string };
+type Order = 'wait' | 'lines' | 'fails' | 'new';
+const ALL: Filter = { viewpoint: '', weight: '', result: '', when: '' };
+const ASKS: readonly { title: string; filter: Partial<Filter>; order: Order }[] = [
+  { title: '大きい PR は待つ？', filter: { weight: '大' }, order: 'wait' },
+  { title: 'テストの PR は落ちやすい？', filter: { viewpoint: 'テスト' }, order: 'fails' },
+  { title: '直近で落ちたのは？', filter: { result: 'fell', when: 'last' }, order: 'fails' },
+];
+const ORDERS: Record<Order, { title: string; by: (pr: PullRow) => number }> = {
+  wait: { title: '待ちが長い順', by: (pr) => pr.wait },
+  lines: { title: '行が多い順', by: (pr) => pr.lines },
+  fails: { title: 'CI 落ちが多い順', by: (pr) => (pr.fails ?? 0) + Number(pr.brokeMain === true) },
+  new: { title: '新しい順', by: (pr) => pr.merged },
+};
+
+const log = (value: number): number => Math.log10(Math.max(1, value));
+const TICKS_X = [1, 10, 100, 1000, 10_000, 100_000];
+const TICKS_Y: readonly (readonly [number, string])[] = [
+  [1, '1分'],
+  [10, '10分'],
+  [60, '1時間'],
+  [600, '10時間'],
+  [6000, '100時間'],
+];
+
+function Scatter({ pulls, chosen }: { pulls: readonly PullRow[]; chosen: ReadonlySet<PullRow> }) {
+  const { openPull } = useApp();
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(340);
+  const [near, setNear] = useState<PullRow | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (el === null) return undefined;
+    const size = new ResizeObserver(() => setWidth(el.clientWidth));
+    size.observe(el);
+    return () => size.disconnect();
+  }, []);
+  const height = 260;
+  const [left, bottom, top, right] = [48, 24, 8, 10];
+  const maxX = log(Math.max(10, ...pulls.map((pr) => pr.lines)));
+  const maxY = log(Math.max(10, ...pulls.map((pr) => pr.wait)));
+  const x = (value: number): number => left + ((width - left - right) * log(value)) / maxX;
+  const y = (value: number): number => height - bottom - ((height - bottom - top) * log(value)) / maxY;
+  // 指より小さい点を、いちばん近いもので選ぶ
+  const find = (e: { clientX: number; clientY: number }): PullRow | null => {
+    const at = box.current?.getBoundingClientRect();
+    if (at === undefined) return null;
+    let best: PullRow | null = null;
+    let far = 28;
+    for (const pr of chosen) {
+      const d = Math.hypot(x(pr.lines) - (e.clientX - at.left), y(pr.wait) - (e.clientY - at.top));
+      if (d < far) [best, far] = [pr, d];
+    }
+    return best;
+  };
+  const rest = pulls.filter((pr) => !chosen.has(pr));
+  return (
+    <div>
+      <div
+        ref={box}
+        class="scatter"
+        onPointerMove={(e) => e.pointerType === 'mouse' && setNear(find(e))}
+        onPointerLeave={() => setNear(null)}
+        onClick={(e) => {
+          const pr = find(e);
+          setNear(pr);
+          if (pr !== null) openPull(pr);
+        }}
+      >
+        <svg viewBox={`0 0 ${width} ${height}`} height={height} role="img" aria-label="PR の行数と、マージ待ちの長さ。同じ PR は下の一覧にもある">
+          {TICKS_Y.filter(([v]) => log(v) <= maxY).map(([v, label]) => (
+            <g key={v}>
+              <line class="grid" x1={left} x2={width - right} y1={y(v)} y2={y(v)} />
+              <text x={left - 6} y={y(v) + 4} text-anchor="end">
+                {label}
+              </text>
+            </g>
+          ))}
+          {TICKS_X.filter((v) => log(v) <= maxX).map((v) => (
+            <text key={v} x={x(v)} y={height - 6} text-anchor="middle">
+              {show(v)}
+            </text>
+          ))}
+          {rest.map((pr) => (
+            <circle key={pr.number} cx={x(pr.lines)} cy={y(pr.wait)} r={3} />
+          ))}
+          {[...chosen].map((pr) => (
+            <circle
+              key={pr.number}
+              cx={x(pr.lines)}
+              cy={y(pr.wait)}
+              r={4.5}
+              class={`in ${pr.firstPass === false ? 'bad' : ''} ${near === pr ? 'now' : ''}`}
+            />
+          ))}
+        </svg>
+      </div>
+      <p class="readout">
+        {near === null ? (
+          <span class="muted">横が行数、縦がマージ待ち。目盛りは 10 倍ずつ。点を押すと PR が開く</span>
+        ) : (
+          `${show(near.lines)}行・待ち ${long(near.wait)}: ${near.title}`
+        )}
+      </p>
+      <div class="legend">
+        <span>
+          <i class="mark" />
+          一発で通った
+        </span>
+        <span>
+          <i class="mark bad" />
+          CI が落ちた
+        </span>
+        {rest.length === 0 ? null : <span>灰色は、選んでいない PR</span>}
+      </div>
+    </div>
+  );
+}
+
+const measure = (pulls: readonly PullRow[]) => ({
+  pass: share(pulls.map((pr) => pr.firstPass)).value,
+  wait: round1(median(pulls.map((pr) => pr.wait))),
+  lines: round1(median(pulls.map((pr) => pr.lines))),
+});
+
+export function Explore() {
+  const { rows, view } = useApp();
+  const [filter, setFilter] = useState<Filter>({ ...ALL, weight: '大' });
+  const [order, setOrder] = useState<Order>('wait');
+  const span = spans(rows, view.hours);
+  const picked = rows.pulls.filter(
+    (pr) =>
+      (filter.viewpoint === '' || pr.viewpoint === filter.viewpoint) &&
+      (filter.weight === '' || pr.weight === filter.weight) &&
+      (filter.result === '' || pr.firstPass === (filter.result === 'pass')) &&
+      (filter.when === '' || inside(pr.merged, filter.when === 'last' ? span.last : span.prev)),
+  );
+  const chosen = new Set(picked);
+  const rest = rows.pulls.filter((pr) => !chosen.has(pr));
+  const [mine, other] = [measure(picked), measure(rest)];
+  const viewpoints = [...Map.groupBy(rows.pulls, (pr) => pr.viewpoint)].toSorted(
+    (a, b) => b[1].length - a[1].length,
+  );
+  const set = (part: Partial<Filter>): void => setFilter({ ...filter, ...part });
+  const line = (name: string, a: number | null, b: number | null, put: (v: number) => string) => (
+    <>
+      <span>{name}</span>
+      <span class="big num">{a === null ? '—' : put(a)}</span>
+      <span class="rest num">{b === null ? '—' : put(b)}</span>
+    </>
+  );
+  return (
+    <Stack gap="xl">
+      <div class="chips">
+        {ASKS.map((ask) => (
+          <Button
+            key={ask.title}
+            onClick={() => {
+              setFilter({ ...ALL, ...ask.filter });
+              setOrder(ask.order);
+            }}
+          >
+            {ask.title}
+          </Button>
+        ))}
+      </div>
+      <Stack gap="m">
+        <SegmentedControl
+          label="重さ"
+          items={[
+            { id: '', title: '全部' },
+            { id: '小', title: '小' },
+            { id: '中', title: '中' },
+            { id: '大', title: '大' },
+          ]}
+          selected={filter.weight}
+          onSelect={(weight) => set({ weight })}
+        />
+        <div class="filters">
+          <Select aria-label="種類" value={filter.viewpoint} onChange={(e) => set({ viewpoint: e.currentTarget.value })}>
+            <option value="">どの種類も</option>
+            {viewpoints.map(([name, list]) => (
+              <option key={name} value={name}>
+                {name}（{list.length}）
+              </option>
+            ))}
+          </Select>
+          <Select aria-label="結果" value={filter.result} onChange={(e) => set({ result: e.currentTarget.value })}>
+            <option value="">通っても落ちても</option>
+            <option value="pass">一発で通った</option>
+            <option value="fell">CI が落ちた</option>
+          </Select>
+          <Select aria-label="期間" value={filter.when} onChange={(e) => set({ when: e.currentTarget.value })}>
+            <option value="">全期間</option>
+            <option value="last">直近{view.hours}時間</option>
+            <option value="prev">その前の{view.hours}時間</option>
+          </Select>
+        </div>
+      </Stack>
+      <Card title={`選んだ ${picked.length} 本`}>
+        <div class="against">
+          <span />
+          <span class="muted">選んだ PR</span>
+          <span class="muted">残り {rest.length} 本</span>
+          {line('一発で通った', mine.pass, other.pass, (v) => `${show(v)}%`)}
+          {line('マージ待ち（中央値）', mine.wait, other.wait, long)}
+          {line('行数（中央値）', mine.lines, other.lines, (v) => `${show(v)}行`)}
+        </div>
+      </Card>
+      <Scatter pulls={rows.pulls} chosen={chosen} />
+      <Stack gap="s">
+        <Select aria-label="並べ方" value={order} onChange={(e) => setOrder(e.currentTarget.value as Order)}>
+          {Object.entries(ORDERS).map(([id, { title }]) => (
+            <option key={id} value={id}>
+              {title}
+            </option>
+          ))}
+        </Select>
+        <PullList
+          key={`${JSON.stringify(filter)}${order}`}
+          max={10}
+          items={picked
+            .toSorted((a, b) => ORDERS[order].by(b) - ORDERS[order].by(a))
+            .map((pull) => ({
+              pull,
+              note:
+                order === 'lines'
+                  ? `${show(pull.lines)}行`
+                  : order === 'fails'
+                    ? fell(pull, rows.branch)
+                    : long(pull.wait),
+            }))}
+        />
+      </Stack>
+    </Stack>
+  );
+}
