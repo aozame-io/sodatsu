@@ -1,8 +1,8 @@
-/** 画面に渡す行。PR と CI を 1 本ずつ渡し、数えるのは画面の中でする（期間やしきい値を、開いたまま変えられるように）。 */
-import { linksOf, type Repo, type Run } from '../../src/github/repo.ts';
-import type { Weight } from '../../src/rules.ts';
-import { firstPass, lines } from '../../src/plugins/shared.ts';
-import { minutes } from '../../src/time.ts';
+/** PR と CI を 1 本ずつの行にする。題名と時刻が入るので、画面に渡すのは内側向けのレポートだけ。 */
+import { linksOf, type Repo, type Run } from '../github/repo.ts';
+import type { Weight } from '../rules.ts';
+import { firstPass, lines } from '../plugins/shared.ts';
+import { minutes } from '../time.ts';
 
 export type PullRow = {
   number: number;

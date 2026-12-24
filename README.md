@@ -28,7 +28,7 @@ npx --no-install sodatsu build --repo acme/web
 
 | ファイル | 中身 |
 | --- | --- |
-| `index.html` | レポート。サーバーは要らない。複数のリポジトリなら、まとめのページ |
+| `index.html` | レポート。サーバーは要らない。JavaScript を切っていても、指標の一覧は読める。複数のリポジトリなら、まとめのページ |
 | `<owner>--<name>.html` | リポジトリごとのページ（複数のとき） |
 | `report.md` | 同じ数字の文章。CI の Summary やチャットに貼る |
 | `summary.json` | 同じ数字の JSON |
@@ -162,6 +162,45 @@ plugins: standard({
 | `ai-models` | AI のモデルごとの一発の割合と時間 | 出さない。任せた仕事が違うのに、モデルの良し悪しと読まれやすい |
 
 「出す」ものも、使っていないもの（Issue、リリースなど）は、節ごと出ない。`narrowed(output, '直し', (pr) => pr.labels.includes('bug'))` のように書くと、条件に合う PR だけで動かした指標を足せる。全部を出した設定の例は [`examples/all.config.ts`](examples/all.config.ts)。
+
+## 見せ方
+
+リポジトリのページは、同じ数字を 5 つの見せ方で開ける。
+
+| 名前 | 見せ方 | 公開のレポート |
+| --- | --- | --- |
+| `digest` | めくる。変わったことを、大きい順に 1 枚ずつ | 出る |
+| `board` | 組む。見たい数字だけを自分で並べる | 出る |
+| `timeline` | たどる。いつ何が入り、いつ壊れていたか | 出ない |
+| `explore` | さがす。PR を絞り込む、散らばりを見る | 出ない |
+| `report` | 全部。指標を上から順に並べた、1 枚のレポート | 出る |
+
+「たどる」と「さがす」は PR の題名と時刻を使うので、`audience: 'internal'` のときだけ出る。公開のレポートのファイルには、期間ごとに数え終えた数字だけを入れる。
+
+`view` で変えられる。
+
+```ts
+export default defineConfig({
+  repos: ['acme/web'],
+  view: {
+    pages: ['board', 'report'],   // 出す見せ方と順番。最初のものが最初の画面
+    goals: { ciTime: 5 },          // PR の CI が 5 分を越えたら印を付ける
+    panels: ['firstPass', { id: 'ciTime:chart', width: 2 }, { id: 'report:ci-falls', width: 4 }],
+  },
+});
+```
+
+| 名前 | 中身 |
+| --- | --- |
+| `pages` | 出す見せ方と、その順番。省くと出せるもの全部 |
+| `hours` | 開いたときの「直近」の長さ（時間）。同じ長さの、その前と比べる |
+| `limits` | どれだけ動いたら「変わった」とするか。`points`（割合の差）、`ratio`（何倍か）、`count`（比べるのに要る数） |
+| `goals` | 「組む」の数字に引く線。越えたら（割合は下回ったら）印を付ける。例: `{ firstPass: 80, ciTime: 5 }`。PR ごとに守れたかを数える、リポジトリの設定の `goals` とは別 |
+| `panels` | 「組む」に並べるもの。数字は `firstPass` のように、その動きは `firstPass:chart` のように書く。`report:<プラグインの名前>` で、自作も含めてプラグインの節をそのまま置ける。`width` と `height` は 1〜4 |
+
+`view: { pages: ['report'] }` にすると、指標の一覧だけの、切り替えの無いページになる。
+
+「組む」で変えた並びは、開いている端末にだけ残る。ほかの人にも同じ形で見せるときは、画面の「設定ファイル」から書き出して `view` に貼る。
 
 ## プラグイン
 

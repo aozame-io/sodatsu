@@ -49,4 +49,5 @@ export {
   velocity,
 } from './plugins/index.ts';
 export { type Category, defaultCategories } from './rules.ts';
+export type { PageId, PanelId, PanelPlace, ViewConfig } from './view/view.ts';
 export { write } from './write.ts';
