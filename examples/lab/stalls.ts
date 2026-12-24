@@ -119,15 +119,19 @@ export const stalls = definePlugin<Data>({
           return [state, percent(sum(had), total), round1(sum(had) / HOUR), had.length, mid(had.map((ms) => ms / 60_000))];
         }),
       },
-      {
-        type: 'table',
-        title: 'リポジトリ全体で、マージが止まっていた所（長い順に 5 つ）',
-        head: ['始まり', '終わり', `動いていた${name}`, '開いていた PR', 'いちばん長かった状態'],
-        rows: stops
-          .toSorted((a, b) => b.active - a.active)
-          .slice(0, 5)
-          .map((s) => [when(s.from), s.to === period.now ? '続いている' : when(s.to), s.active, s.open, s.reason]),
-      },
+      ...(stops.length === 0
+        ? []
+        : [
+            {
+              type: 'table' as const,
+              title: 'リポジトリ全体で、マージが止まっていた所（長い順に 5 つ）',
+              head: ['始まり', '終わり', `動いていた${name}`, '開いていた PR', 'いちばん長かった状態'],
+              rows: stops
+                .toSorted((a, b) => b.active - a.active)
+                .slice(0, 5)
+                .map((s) => [when(s.from), s.to === period.now ? '続いている' : when(s.to), s.active, s.open, s.reason]),
+            },
+          ]),
       {
         type: 'text',
         text: `停滞は、開いている PR があるのに、何かが動いていた${name}が 2 つ以上、マージの無いまま過ぎた所。全部で ${stops.length} 回。何も起きていない${name}は数えない。`,
