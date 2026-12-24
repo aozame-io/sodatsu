@@ -68,6 +68,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
           number: p.number,
           title: p.title,
           body: p.body ?? '',
+          head: { ref: 'work' },
           labels: (p.labels ?? []).map((label) => ({ name: label })),
           state: p.merged === undefined ? 'open' : 'closed',
           user: { login: 'someone', type: 'User' },

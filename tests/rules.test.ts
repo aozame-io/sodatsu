@@ -71,7 +71,13 @@ describe('数え方', () => {
 });
 
 describe('CI', () => {
-  const run = (sha: string, start: number, conclusion: string) => ({ sha, start, end: start + 1, conclusion });
+  const run = (sha: string, start: number, conclusion: string, branch = 'b') => ({
+    sha,
+    branch,
+    start,
+    end: start + 1,
+    conclusion,
+  });
 
   test('赤かった区間は、落ちてから次に通るまで。続けて落ちても 1 つ', () => {
     const runs = [run('a', 0, 'failure'), run('b', 60_000, 'failure'), run('c', 600_000, 'success')];
@@ -81,17 +87,46 @@ describe('CI', () => {
     ]);
   });
 
+  const pull = (number: number, shas: string[], span: [number, number | null], branch = `b${number}`) => {
+    const [created, closed] = span;
+    return { number, shas, branch, created, closed, merged: closed, mergeSha: `m${number}` } as Pull;
+  };
+
   test('CI の回は、コミットの sha で PR に結ぶ', () => {
-    const pull = (number: number, sha: string) =>
-      ({ number, shas: [sha], merged: 1, mergeSha: `m${number}` }) as Pull;
+    // どの PR も、同じ名前のブランチから出ている
     const checks = checksOf(
-      [pull(1, 'x'), pull(2, 'y'), pull(3, 'z')],
+      [pull(1, ['x'], [0, 9], 'b'), pull(2, ['y'], [0, 9], 'b'), pull(3, ['z'], [0, 9], 'b')],
       [run('m2', 0, 'failure')],
       [run('x', 0, 'failure'), run('x', 1, 'success'), run('y', 2, 'success'), run('z', 3, 'cancelled')],
     );
     expect(checks.get(1)).toEqual({ fails: 1, brokeMain: null });
     expect(checks.get(2)).toEqual({ fails: 0, brokeMain: true });
     expect(checks.get(3)).toEqual({ fails: null, brokeMain: null });
+  });
+
+  test('同じコミットが後の PR にも入っていたら、走ったときに開いていた PR に結ぶ', () => {
+    const pulls = [pull(1, ['x'], [0, 10]), pull(2, ['x', 'y'], [20, null])];
+    const checks = checksOf(pulls, [], [run('x', 5, 'failure'), run('y', 25, 'success')]);
+    expect(checks.get(1)?.fails).toBe(1);
+    expect(checks.get(2)?.fails).toBe(0);
+  });
+
+  test('両方とも開いていたら、その回が走ったブランチの PR に結ぶ', () => {
+    // 2 は 1 の上に積んだ PR
+    const pulls = [pull(1, ['x'], [0, 30]), pull(2, ['x', 'y'], [3, 30])];
+    const runs = [run('x', 5, 'failure', 'b1'), run('y', 6, 'success', 'b2')];
+    expect(checksOf(pulls, [], runs).get(1)?.fails).toBe(1);
+    expect(checksOf(pulls, [], runs).get(2)?.fails).toBe(0);
+    const own = checksOf(pulls, [], [run('x', 5, 'failure', 'b2')]);
+    expect([own.get(1)?.fails, own.get(2)?.fails]).toEqual([null, 1]);
+  });
+
+  test('走ったときの PR を読んでいなければ、同じコミットの別の PR には付けない', () => {
+    const checks = checksOf([pull(2, ['x'], [20, 30])], [], [run('x', 5, 'failure', 'b1')]);
+    expect(checks.get(2)?.fails).toBeNull();
+    // 閉じた直後に始まった回は、ブランチで分かる
+    const late = checksOf([pull(2, ['x'], [20, 30])], [], [run('x', 31, 'failure', 'b2')]);
+    expect(late.get(2)?.fails).toBe(1);
   });
 });
 

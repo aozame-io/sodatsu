@@ -17,6 +17,7 @@ export type Run = {
   /** 何回目か。やり直すと増え、end だけが新しくなる */
   attempt: number;
   sha: string;
+  branch: string;
   start: number;
   end: number;
   conclusion: string;
@@ -55,7 +56,7 @@ export type Repo = {
   options: RepoOptions;
   categories: readonly Category[];
   pulls(): Promise<Pull[]>;
-  /** PR の番号ごとの、CI の結果。CI の回は、ブランチの名前ではなくコミットの sha で PR に結ぶ */
+  /** PR の番号ごとの、CI の結果。CI の回の結び方は pullOf */
   checks(): Promise<Map<number, Checks>>;
   /** 既定ブランチの CI。古い順 */
   mainRuns(): Promise<Run[]>;
@@ -82,6 +83,7 @@ export type Repo = {
 export type ReadOptions = { since: number | null; maxPulls: number; cache: string };
 
 type Result = Pick<Run, 'sha' | 'conclusion'>;
+type PullRun = Pick<Run, 'sha' | 'branch' | 'start' | 'conclusion'>;
 const decided = (run: Result): boolean => run.conclusion === 'failure' || run.conclusion === 'success';
 
 export function redSpans(mainRuns: readonly Pick<Run, 'start' | 'end' | 'conclusion'>[]): Red[] {
@@ -98,17 +100,33 @@ export function redSpans(mainRuns: readonly Pick<Run, 'start' | 'end' | 'conclus
   return out;
 }
 
+/**
+ * CI の回を PR に結ぶ。まずコミットの sha で探す。積んだ PR や、ほかの PR を取りこんだ PR には同じコミットが
+ * 入っているので、走ったときに開いていたもの、それでも決まらなければブランチが同じものに絞る。
+ */
+function pullOf(run: PullRun, candidates: readonly Pull[]): Pull | undefined {
+  const sameBranch = (pr: Pull): boolean => pr.branch === run.branch;
+  const open = candidates.filter(
+    (pr) => pr.created <= run.start && run.start <= (pr.closed ?? Infinity),
+  );
+  // 閉じた直後に始まった回など。ブランチも違えば、読んでいない別の PR の回とみなす
+  if (open.length === 0) return candidates.find(sameBranch);
+  return open.find(sameBranch) ?? open[0];
+}
+
 export function checksOf(
   pulls: readonly Pull[],
   mainRuns: readonly Result[],
-  pullRuns: readonly Result[],
+  pullRuns: readonly PullRun[],
 ): Map<number, Checks> {
   const out = new Map<number, Checks>(
     pulls.map((pr) => [pr.number, { fails: null, brokeMain: null }]),
   );
-  const prOf = new Map(pulls.flatMap((pr) => pr.shas.map((sha) => [sha, pr.number] as const)));
+  const having = new Map<string, Pull[]>();
+  for (const pr of pulls)
+    for (const sha of pr.shas) having.set(sha, [...(having.get(sha) ?? []), pr]);
   for (const run of pullRuns.filter(decided)) {
-    const row = out.get(prOf.get(run.sha) ?? -1);
+    const row = out.get(pullOf(run, having.get(run.sha) ?? [])?.number ?? -1);
     if (row !== undefined) row.fails = (row.fails ?? 0) + (run.conclusion === 'failure' ? 1 : 0);
   }
   const ran = mainRuns.filter(decided);
@@ -166,6 +184,7 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
         workflow: str(run, 'name'),
         attempt: num(run, 'run_attempt'),
         sha: str(run, 'head_sha'),
+        branch: str(run, 'head_branch'),
         start: time(run, 'created_at') ?? 0,
         end: time(run, 'updated_at') ?? 0,
         conclusion: str(run, 'conclusion') || 'in_progress',
