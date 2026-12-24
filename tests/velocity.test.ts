@@ -54,6 +54,23 @@ describe('何のための PR か', () => {
     ).toEqual([['新しい機能', 25], ['直し', 25], ['保守と改善', 12.5], ['ドキュメント', 12.5], ['その他', 25]]);
   });
 
+  test('何を見て分けたかを出す。分け方を設定で決めていれば出さない', async () => {
+    const pulls = [pull(1), pull(2, { title: '題名だけ', labels: ['bug'] }), pull(3, { title: '題名だけ' })];
+    const { page } = await run({ pulls });
+    expect(table(page, '何を見て分けたか')).toEqual([['題名の印', 1, 33.3], ['ラベル', 1, 33.3], ['手がかりが無い', 1, 33.3]]);
+    expect(table(page, '新しい 3 本')).toEqual([
+      ['#1', '新しい機能', '題名の印（機能）'], ['#2', '直し', 'ラベル（bug）'], ['#3', 'その他', '手がかりが無い'],
+    ]);
+    const own = await run({ pulls }, { investments: [{ name: '障害', labels: ['bug'] }] });
+    expect(table(own.page, '何を見て分けたか')).toBeUndefined();
+  });
+
+  test('閉じる Issue のラベルも見る', async () => {
+    const issue = { number: 100, created_at: ago(9), closed_at: ago(1), state: 'closed', state_reason: 'completed', user: { login: 'someone' }, labels: [{ name: 'bug' }] };
+    const { page } = await run({ pulls: [pull(1, { title: '題名だけ', body: 'Closes #100' })], more: { issues: [issue] } });
+    expect(table(page, '新しい 1 本')).toEqual([['#1', '直し', '閉じる Issue のラベル（bug）']]);
+  });
+
   test('設定した分け方は、上から順に当てる', async () => {
     const investments = [{ name: '障害', labels: ['incident'] }, { name: '機能', title: /^✨/u }];
     expect(await purposes([pull(1, { labels: ['incident'] }), pull(2), pull(3, { title: '🐛 直す' }), pull(4)], { investments })).toEqual([
