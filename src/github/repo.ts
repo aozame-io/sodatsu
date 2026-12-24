@@ -315,8 +315,8 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
       const jobs = await data.jobs(tries);
       return tries.map(({ id, conclusion, end }, i) => {
         const own = jobs[i] ?? [];
-        // やり直した回の end は、GitHub の記録では後の回と混ざることがあるので、ジョブの終わりを見る
-        const ends = before.has(id) ? own.map((job) => job.end) : [];
+        // 回の end は、GitHub の記録では後から動くことがあるので、ジョブの終わりを見る
+        const ends = own.map((job) => job.end);
         return { conclusion, end: ends.length > 0 ? Math.max(...ends) : end, jobs: own };
       });
     },

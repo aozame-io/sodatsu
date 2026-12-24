@@ -38,6 +38,8 @@ export type FakeTry = {
   /** 落ちた手順 */
   step?: string;
   workflow?: string;
+  /** かかった分。既定は 6 */
+  minutes?: number;
 };
 export type FakeRepo = {
   private?: boolean;
@@ -70,7 +72,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
         head_sha: sha(p.number, one.commit),
         at: p.opened - i / 2,
         rerun: one.first !== undefined,
-        minutes: undefined,
+        minutes: one.minutes,
       })),
     );
     const at = rest.join('/');
@@ -186,7 +188,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
       return { conclusion: tried?.first ?? 'failure', updated_at: ago((tried?.at ?? 0) - 0.1) };
     if (attempt !== null && tried !== undefined) {
       const failed = (tried.first ?? tried.conclusion) === 'failure';
-      const [start, end] = [ago(tried.at), ago(tried.at - 0.1)];
+      const [start, end] = [ago(tried.at), ago(tried.at - (tried.minutes ?? 6) / 60)];
       const job = (label: string, conclusion: string, step: string) => ({
         name: label,
         created_at: start,

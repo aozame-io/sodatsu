@@ -63,7 +63,7 @@ async function troubleOf(repo: Repo, merged: readonly Pull[], label: string) {
     ? (await repo.data.issues()).filter(({ labels }) => labels.includes(label))
     : [];
   const own = new Set(issues.map(({ number }) => number));
-  const closing = (pr: Pull): boolean => closesOf(pr.body).some((number) => own.has(number));
+  const closing = (pr: Pull): boolean => closesOf(pr.body, repo.name).some((number) => own.has(number));
   const list: Trouble[] = [
     ...issues.map(({ createdAt, closedAt }) => ({ at: createdAt, end: closedAt })),
     // Issue を閉じる PR は、同じ障害。2 回数えない
