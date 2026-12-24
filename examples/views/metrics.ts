@@ -1,0 +1,267 @@
+/** 画面の中で数える。数え方は標準の指標と同じ関数を使い、期間としきい値だけを外から受け取る。 */
+import { type Change, change, type Limits, type Side } from '../../src/findings.ts';
+import { median, percent, round1 } from '../../src/math.ts';
+import { inside, type Span } from '../../src/period.ts';
+import type { Finding } from '../../src/plugin.ts';
+import { share } from '../../src/plugins/shared.ts';
+import { HOUR } from '../../src/time.ts';
+import type { PullRow, Rows } from './rows.ts';
+
+export type MetricId = 'firstPass' | 'ciTime' | 'wait' | 'lines' | 'mainFail' | 'lead' | 'merged';
+export type Metric = {
+  id: MetricId;
+  title: string;
+  /** 数え方の 1 文 */
+  how: string;
+  unit: string;
+  counter: string;
+  kind: Change['kind'];
+  better?: 'up' | 'down';
+  least?: number;
+  of(rows: Rows, span: Span): Side;
+  /** その数字を動かした側の PR。目立つ順 */
+  pulls(rows: Rows, span: Span): { pull: PullRow; note: string }[];
+  /** pulls の並べ方 */
+  pullsTitle: string;
+};
+
+const during = (rows: Rows, span: Span): PullRow[] =>
+  rows.pulls.filter((pr) => inside(pr.merged, span));
+const middle = (values: readonly number[]): Side => ({
+  value: round1(median(values)),
+  count: values.length,
+});
+const top = (
+  pulls: readonly PullRow[],
+  size: (pr: PullRow) => number,
+  note: (pr: PullRow) => string,
+): { pull: PullRow; note: string }[] =>
+  pulls.toSorted((a, b) => size(b) - size(a)).map((pull) => ({ pull, note: note(pull) }));
+
+export const show = (value: number): string => round1(value)?.toLocaleString('ja-JP') ?? '—';
+export const long = (minutes: number): string =>
+  minutes >= 90 ? `${show(minutes / 60)}時間` : `${show(minutes)}分`;
+
+/** 落ちた訳を短く。落ちていなければ空 */
+export function fell({ fails, brokeMain }: PullRow, branch: string): string {
+  const own = fails !== null && fails > 0 ? `PR の CI が${fails}回` : '';
+  const main = brokeMain === true ? `${branch} の CI が` : '';
+  return own === '' && main === '' ? '' : `${[own, main].filter(Boolean).join('、')}落ちた`;
+}
+
+export const METRICS: readonly Metric[] = [
+  {
+    id: 'firstPass',
+    title: '一発で通った割合',
+    how: 'CI が一度も落ちず、入れた後の既定ブランチも落とさなかった PR の割合',
+    unit: '%',
+    counter: '本',
+    kind: 'percent',
+    better: 'up',
+    of: (rows, span) => share(during(rows, span).map((pr) => pr.firstPass)),
+    pullsTitle: '落ちた PR（回数の多い順）',
+    pulls: (rows, span) =>
+      top(
+        during(rows, span).filter((pr) => pr.firstPass === false),
+        (pr) => (pr.fails ?? 0) + Number(pr.brokeMain === true),
+        (pr) => fell(pr, rows.branch),
+      ),
+  },
+  {
+    id: 'ciTime',
+    title: 'PR の CI の時間',
+    how: 'CI が始まってから終わるまでの中央値。一度で通った回だけ',
+    unit: '分',
+    counter: '回',
+    kind: 'amount',
+    better: 'down',
+    least: 1,
+    of: (rows, span) =>
+      middle(
+        rows.pullRuns.filter((r) => r.ok && r.once && inside(r.start, span)).map((r) => r.minutes),
+      ),
+    pullsTitle: 'CI が長かった PR',
+    pulls: (rows, span) => {
+      const slowest = new Map<number, number>();
+      for (const run of rows.pullRuns)
+        if (run.ok && run.once && run.pull !== null && inside(run.start, span))
+          slowest.set(run.pull, Math.max(slowest.get(run.pull) ?? 0, run.minutes));
+      return top(
+        rows.pulls.filter((pr) => slowest.has(pr.number)),
+        (pr) => slowest.get(pr.number) ?? 0,
+        (pr) => `CI ${long(slowest.get(pr.number) ?? 0)}`,
+      );
+    },
+  },
+  {
+    id: 'wait',
+    title: 'マージ待ち',
+    how: 'PR を開いてからマージまでの中央値',
+    unit: '分',
+    counter: '本',
+    kind: 'amount',
+    better: 'down',
+    least: 10,
+    of: (rows, span) => middle(during(rows, span).map((pr) => pr.wait)),
+    pullsTitle: '待ちが長かった PR',
+    pulls: (rows, span) => top(during(rows, span), (pr) => pr.wait, (pr) => long(pr.wait)),
+  },
+  {
+    id: 'lines',
+    title: 'PR 1 本の行数',
+    how: '足した行と消した行の合計の中央値。生成物は除く',
+    unit: '行',
+    counter: '本',
+    kind: 'amount',
+    better: 'down',
+    least: 50,
+    of: (rows, span) => middle(during(rows, span).map((pr) => pr.lines)),
+    pullsTitle: '行の多かった PR',
+    pulls: (rows, span) => top(during(rows, span), (pr) => pr.lines, (pr) => `${show(pr.lines)}行`),
+  },
+  {
+    id: 'mainFail',
+    title: '入れた後に CI が落ちた割合',
+    how: 'マージした後の、既定ブランチの CI が落ちた割合',
+    unit: '%',
+    counter: '回',
+    kind: 'percent',
+    better: 'down',
+    of: (rows, span) => {
+      const runs = rows.mainRuns.filter((run) => inside(run.start, span));
+      return { value: percent(runs.filter((run) => !run.ok).length, runs.length), count: runs.length };
+    },
+    pullsTitle: '落ちた回の PR（新しい順）',
+    pulls: (rows, span) => {
+      const bad = new Set(
+        rows.mainRuns.filter((run) => !run.ok && inside(run.start, span)).map((run) => run.pull),
+      );
+      return top(
+        rows.pulls.filter((pr) => bad.has(pr.number)),
+        (pr) => pr.merged,
+        () => `${rows.branch} の CI が落ちた`,
+      );
+    },
+  },
+  {
+    id: 'lead',
+    title: 'リードタイム',
+    how: '最初のコミットから、次のリリースまでの中央値。リリース待ちの PR は入らない',
+    unit: '時間',
+    counter: '本',
+    kind: 'amount',
+    better: 'down',
+    least: 1,
+    of: (rows, span) =>
+      middle(
+        during(rows, span).flatMap((pr) =>
+          pr.released === null || pr.firstCommit === null
+            ? []
+            : [(pr.released - pr.firstCommit) / HOUR],
+        ),
+      ),
+    pullsTitle: 'リリースまで長かった PR',
+    pulls: (rows, span) => {
+      const lead = (pr: PullRow): number =>
+        pr.released === null || pr.firstCommit === null ? 0 : (pr.released - pr.firstCommit) / 60_000;
+      return top(during(rows, span).filter((pr) => lead(pr) > 0), lead, (pr) => long(lead(pr)));
+    },
+  },
+  {
+    id: 'merged',
+    title: 'マージした PR',
+    how: '既定ブランチに入った PR の本数',
+    unit: '本',
+    counter: '本',
+    kind: 'amount',
+    of: (rows, span) => {
+      const { length } = during(rows, span);
+      return { value: length, count: length };
+    },
+    pullsTitle: '新しい PR',
+    pulls: (rows, span) =>
+      top(during(rows, span), (pr) => pr.merged, (pr) => `${pr.viewpoint}・${show(pr.lines)}行`),
+  },
+];
+export const metricOf = (id: MetricId): Metric => METRICS.find((m) => m.id === id) as Metric;
+
+/** 直近と、その前の同じ長さ */
+export const spans = ({ now }: Rows, hours: number): { last: Span; prev: Span } => ({
+  last: [now - hours * HOUR, now],
+  prev: [now - 2 * hours * HOUR, now - hours * HOUR],
+});
+
+/** CI の時間は散らばりが小さいので、ほかの半分の変化から取り上げる（1.5 倍なら 1.25 倍から） */
+const ratioOf = (id: MetricId, { ratio }: Limits): number =>
+  id === 'ciTime' ? 1 + (ratio - 1) / 2 : ratio;
+
+export type Compared = {
+  metric: Metric;
+  last: Side;
+  prev: Side;
+  /** しきい値を越えなければ null */
+  finding: Finding | null;
+  /** 変化の大きさ。しきい値ちょうどで 1 */
+  size: number;
+};
+
+export function compare(rows: Rows, metric: Metric, hours: number, limits: Limits): Compared {
+  const span = spans(rows, hours);
+  const [last, prev] = [metric.of(rows, span.last), metric.of(rows, span.prev)];
+  const { kind, unit, counter, better, least, title: label } = metric;
+  const finding = change(
+    {
+      label,
+      kind,
+      unit,
+      counter,
+      last,
+      prev,
+      ratio: ratioOf(metric.id, limits),
+      ...(better === undefined ? {} : { better }),
+      ...(least === undefined ? {} : { least }),
+    },
+    `${hours}時間`,
+    limits,
+  );
+  let size = 0;
+  if (last.value !== null && prev.value !== null) {
+    const [low, high] = [Math.min(last.value, prev.value), Math.max(last.value, prev.value)];
+    size =
+      kind === 'percent'
+        ? (high - low) / limits.points
+        : Math.log(high / Math.max(low, 0.1)) / Math.log(ratioOf(metric.id, limits));
+  }
+  return { metric, last, prev, finding, size };
+}
+
+const ORDER: Record<Finding['tone'], number> = { bad: 0, good: 1, neutral: 2, thin: 3 };
+/** 悪くなったものから、変化の大きい順。変わらなかったものは後ろ */
+export const compareAll = (rows: Rows, hours: number, limits: Limits): Compared[] =>
+  METRICS.map((metric) => compare(rows, metric, hours, limits)).toSorted(
+    (a, b) =>
+      (a.finding === null ? 9 : ORDER[a.finding.tone]) -
+        (b.finding === null ? 9 : ORDER[b.finding.tone]) || b.size - a.size,
+  );
+
+export type Bar = Side & { from: number; to: number; recent: boolean };
+/** 直近とその前を、8 本ずつの棒にする */
+export function barsOf(rows: Rows, metric: Metric, hours: number): Bar[] {
+  const step = (hours * HOUR) / 8;
+  return Array.from({ length: 16 }, (_, i) => {
+    const from = rows.now - (16 - i) * step;
+    const span: Span = [from, from + step];
+    return { from, to: span[1], recent: i >= 8, ...metric.of(rows, span) };
+  });
+}
+
+const DAY_MS = 24 * HOUR;
+export function clock(at: number, tz: number): string {
+  const date = new Date(at + tz * HOUR);
+  return `${date.getUTCHours()}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+}
+export function date(at: number, tz: number): string {
+  const day = new Date(at + tz * HOUR);
+  return `${day.getUTCMonth() + 1}/${day.getUTCDate()}（${'日月火水木金土'[day.getUTCDay()]}）`;
+}
+export const dayOf = (at: number, tz: number): number => Math.floor((at + tz * HOUR) / DAY_MS);

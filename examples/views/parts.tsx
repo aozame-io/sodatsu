@@ -1,0 +1,179 @@
+/** 4 つの見せ方が一緒に使う部品。 */
+import { Badge, Button, Drawer, Link, Stack } from '@soroe/ui/preact';
+import { createContext } from 'preact';
+import { useContext, useState } from 'preact/hooks';
+
+import type { Finding } from '../../src/plugin.ts';
+import {
+  barsOf,
+  clock,
+  date,
+  dayOf,
+  fell,
+  long,
+  type Metric,
+  show,
+} from './metrics.ts';
+import type { PullRow, Rows } from './rows.ts';
+import type { View } from './view.ts';
+
+export type App = {
+  rows: Rows;
+  view: View;
+  setView: (view: View) => void;
+  openPull: (pull: PullRow) => void;
+};
+export const AppContext = createContext<App>(null as unknown as App);
+export const useApp = (): App => useContext(AppContext);
+
+const TONES = {
+  bad: { tone: 'danger', text: '悪くなった' },
+  good: { tone: 'success', text: '良くなった' },
+  neutral: { tone: 'neutral', text: '変わった' },
+  thin: { tone: 'neutral', text: '数が足りない' },
+} as const;
+export const ToneBadge = ({ tone }: { tone: Finding['tone'] }) => (
+  <Badge tone={TONES[tone].tone}>{TONES[tone].text}</Badge>
+);
+
+/** 直近の 8 本と、その前の 8 本。押すと、その棒の数字が下に出る */
+export function HalfBars({ metric }: { metric: Metric }) {
+  const { rows, view } = useApp();
+  const [picked, setPicked] = useState<number | null>(null);
+  const bars = barsOf(rows, metric, view.hours);
+  const goal = view.goals[metric.id];
+  const max = Math.max(1, goal ?? 0, ...bars.map(({ value }) => value ?? 0)) * 1.08;
+  const time = (at: number): string => {
+    const day = dayOf(at, rows.tz) === dayOf(rows.now, rows.tz) ? '' : `${date(at, rows.tz)} `;
+    return `${day}${clock(at, rows.tz)}`;
+  };
+  const words = (i: number): string => {
+    const bar = bars[i];
+    if (bar === undefined) return '';
+    const value = bar.value === null ? '数字が無い' : `${show(bar.value)}${metric.unit}`;
+    return `${time(bar.from)}〜${clock(bar.to, rows.tz)}: ${value}（${bar.count}${metric.counter}）`;
+  };
+  return (
+    <div class="bars">
+      <div class="plot" role="group" aria-label={`${metric.title}の動き`}>
+        {bars.map((bar, i) => (
+          <button
+            key={bar.from}
+            type="button"
+            class={bar.recent ? 'recent' : ''}
+            aria-pressed={picked === i}
+            aria-label={words(i)}
+            onClick={() => setPicked(picked === i ? null : i)}
+            onPointerEnter={(e) => e.pointerType === 'mouse' && setPicked(i)}
+          >
+            {bar.value === null || bar.value === 0 ? null : (
+              <i style={{ height: `${(bar.value / max) * 100}%` }} />
+            )}
+          </button>
+        ))}
+        {goal === undefined ? null : (
+          <div class="goal" style={{ bottom: `${(goal / max) * 100}%` }}>
+            <span>
+              目標 {show(goal)}
+              {metric.unit}
+            </span>
+          </div>
+        )}
+      </div>
+      <div class="halves">
+        <span>その前の{view.hours}時間</span>
+        <span>直近{view.hours}時間</span>
+      </div>
+      <p class="readout">
+        {picked === null ? <span class="muted">棒を押すと数字が出る</span> : words(picked)}
+      </p>
+    </div>
+  );
+}
+
+export function PullList({ items, max = 3 }: { items: readonly { pull: PullRow; note: string }[]; max?: number }) {
+  const { openPull } = useApp();
+  const [shown, setShown] = useState(max);
+  return (
+    <div>
+      <ul class="pulls">
+        {items.slice(0, shown).map(({ pull, note }) => (
+          <li key={pull.number}>
+            <button type="button" class="pull" onClick={() => openPull(pull)}>
+              <span class="name">{pull.title}</span>
+              <span class="note">{note}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {items.length > shown ? (
+        <Button quiet onClick={() => setShown(shown + 10)}>
+          もっと見る（あと {items.length - shown} 本）
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+const DRAWER = 'pull-drawer';
+export const showPull = (): void =>
+  (document.getElementById(DRAWER) as HTMLDialogElement | null)?.showModal();
+
+/** PR 1 本の一生 */
+export function PullDrawer({ pull }: { pull: PullRow | null }) {
+  const { rows } = useApp();
+  const steps =
+    pull === null
+      ? []
+      : [
+          ...(pull.firstCommit === null
+            ? []
+            : [{ name: '書く', minutes: (pull.created - pull.firstCommit) / 60_000 }]),
+          { name: 'マージ待ち', minutes: pull.wait },
+          ...(pull.released === null
+            ? []
+            : [{ name: 'リリース待ち', minutes: (pull.released - pull.merged) / 60_000 }]),
+        ];
+  const max = Math.max(1, ...steps.map((s) => s.minutes));
+  const runs = rows.pullRuns.filter((run) => run.pull === pull?.number);
+  return (
+    <Drawer id={DRAWER} side="bottom" title={pull?.title ?? ''} closeLabel="閉じる">
+      {pull === null ? null : (
+        <Stack gap="xl">
+          <Stack row gap="s">
+            <Badge>{pull.viewpoint}</Badge>
+            <Badge>
+              {show(pull.lines)}行・{pull.files}ファイル
+            </Badge>
+            {pull.firstPass === null ? null : (
+              <Badge tone={pull.firstPass ? 'success' : 'danger'}>
+                {pull.firstPass ? '一発で通った' : fell(pull, rows.branch)}
+              </Badge>
+            )}
+          </Stack>
+          <div class="life">
+            {steps.map(({ name, minutes }) => (
+              <div class="row" key={name}>
+                <span>{name}</span>
+                <div class="track">
+                  <i style={{ width: `${(minutes / max) * 100}%` }} />
+                </div>
+                <span class="num">{long(minutes)}</span>
+              </div>
+            ))}
+            {pull.released === null ? <p class="muted">まだリリースに入っていない</p> : null}
+          </div>
+          {runs.length === 0 ? null : (
+            <p>
+              PR の CI は {runs.length} 回:{' '}
+              {runs.map((run) => `${run.ok ? '通った' : '落ちた'} ${long(run.minutes)}`).join('、')}
+            </p>
+          )}
+          <Link href={`https://github.com/${rows.repo}/pull/${pull.number}`} target="_blank" rel="noopener">
+            GitHub で #{pull.number} を開く
+          </Link>
+        </Stack>
+      )}
+    </Drawer>
+  );
+}
