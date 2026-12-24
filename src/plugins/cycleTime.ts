@@ -3,8 +3,7 @@ import { median, numbers, percent, quantile, round1, sum } from '../math.ts';
 import { byBucket, inside, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import type { Weight } from '../rules.ts';
-import { DAY, HOUR } from '../time.ts';
-import { type Facts, facts } from './reviewed.ts';
+import { type Facts, facts, type Hours, hoursOf } from './reviewed.ts';
 import { perRepo } from './shared.ts';
 
 /** 順番に並べると、始まりから入るまでが、重ならずに埋まる */
@@ -19,9 +18,7 @@ type Row = {
   stages: Record<Stage, number | null>;
 };
 
-const hours = (from: number, to: number): number => Math.max(0, to - from) / HOUR;
-
-export function stagesOf({ pull, start, ready, reviews }: Facts, merged: number): Row {
+export function stagesOf({ pull, start, ready, reviews }: Facts, merged: number, hours: Hours): Row {
   const first = reviews[0]?.submittedAt ?? null;
   // 承認の後に足した質問で、レビューが続いていたことにしない。承認が無ければ、最後のレビューで終わったとみなす
   const done =
@@ -42,13 +39,14 @@ export function stagesOf({ pull, start, ready, reviews }: Facts, merged: number)
   };
 }
 
+/** どれも時間 */
 const RANGES: readonly (readonly [until: number, label: string])[] = [
-  [HOUR, '1時間まで'],
-  [4 * HOUR, '4時間まで'],
-  [DAY, '1日まで'],
-  [3 * DAY, '3日まで'],
-  [7 * DAY, '1週間まで'],
-  [Infinity, '1週間より長い'],
+  [1, '1時間まで'],
+  [4, '4時間まで'],
+  [24, '24時間まで'],
+  [72, '72時間まで'],
+  [168, '168時間まで'],
+  [Infinity, 'もっと長い'],
 ];
 
 const within = (rows: readonly Row[], span: Span): Row[] => rows.filter(({ merged }) => inside(merged, span));
@@ -59,9 +57,10 @@ export const cycleTime = definePlugin<Row[]>({
   name: 'cycle-time',
   title: 'サイクルタイム',
   lead: '最初のコミットから、PR が入るまで。どの段階で時間がかかっているかを見る。',
-  async collect({ repo }) {
+  async collect({ repo, period }) {
+    const hours = hoursOf(repo, period);
     return (await facts(repo)).flatMap((one) =>
-      one.pull.merged === null ? [] : [stagesOf(one, one.pull.merged)],
+      one.pull.merged === null ? [] : [stagesOf(one, one.pull.merged, hours)],
     );
   },
   panels(rows, { period }) {
@@ -120,7 +119,7 @@ export const cycleTime = definePlugin<Row[]>({
         unit: '本',
         points: RANGES.map(([until, label], i) => {
           const from = RANGES[i - 1]?.[0] ?? -1;
-          const mine = rows.filter(({ total }) => total * HOUR > from && total * HOUR <= until);
+          const mine = rows.filter(({ total }) => total > from && total <= until);
           return { label, value: mine.length };
         }),
       },

@@ -2,9 +2,8 @@ import type { RepoOptions } from '../github/repo.ts';
 import { round1 } from '../math.ts';
 import { inside, type Span } from '../period.ts';
 import { type Cell, type CollectContext, definePlugin, type Panel } from '../plugin.ts';
-import { HOUR } from '../time.ts';
 import { stagesOf } from './cycleTime.ts';
-import { facts } from './reviewed.ts';
+import { facts, hoursOf } from './reviewed.ts';
 import { lines, share } from './shared.ts';
 
 type Merged = {
@@ -34,11 +33,12 @@ type Rule = {
   over(row: Open): string | null;
 };
 
-const hours = (value: number): string => `${round1(value)?.toLocaleString('ja-JP')} 時間`;
+const asHours = (value: number): string => `${round1(value)?.toLocaleString('ja-JP')} 時間`;
 
 async function read({ repo, period }: CollectContext): Promise<Goals | null> {
   const wanted = repo.options.goals;
   if (wanted === undefined) return null;
+  const hours = hoursOf(repo, period);
   const drafts = new Set((await repo.data.pulls()).filter(({ draft }) => draft).map(({ number }) => number));
   const all = await facts(repo);
   return {
@@ -46,7 +46,7 @@ async function read({ repo, period }: CollectContext): Promise<Goals | null> {
     merged: all.flatMap((one): Merged[] => {
       const { pull } = one;
       if (pull.merged === null) return [];
-      const { total, stages } = stagesOf(one, pull.merged);
+      const { total, stages } = stagesOf(one, pull.merged, hours);
       return [
         {
           at: pull.merged,
@@ -64,8 +64,8 @@ async function read({ repo, period }: CollectContext): Promise<Goals | null> {
             {
               number: pull.number,
               lines: lines(pull),
-              waiting: reviews.length > 0 ? null : (period.now - ready) / HOUR,
-              cycle: (period.now - start) / HOUR,
+              waiting: reviews.length > 0 ? null : hours(ready, period.now),
+              cycle: hours(start, period.now),
             },
           ],
     ),
@@ -81,13 +81,13 @@ function rulesOf({ reviewHours, cycleHours, lines: most, reviewed }: Goals['want
     rules.push({
       text: `最初のレビューを ${reviewHours} 時間以内に`,
       kept: ({ waited }) => (waited === null ? null : waited <= reviewHours),
-      over: ({ waiting }) => (waiting !== null && waiting > reviewHours ? hours(waiting) : null),
+      over: ({ waiting }) => (waiting !== null && waiting > reviewHours ? asHours(waiting) : null),
     });
   if (cycleHours !== undefined)
     rules.push({
       text: `最初のコミットから ${cycleHours} 時間以内に入れる`,
       kept: ({ cycle }) => cycle <= cycleHours,
-      over: ({ cycle }) => (cycle > cycleHours ? hours(cycle) : null),
+      over: ({ cycle }) => (cycle > cycleHours ? asHours(cycle) : null),
     });
   if (most !== undefined)
     rules.push({

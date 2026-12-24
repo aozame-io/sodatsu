@@ -97,6 +97,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
         ];
       return { merged_by: { login: 'someone', type: 'User' }, commits: pull.commits?.length ?? 1 };
     }
+    if (at === 'branches') return [];
     if (at === '')
       return {
         private: repo.private ?? false,
@@ -177,7 +178,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
     const commit = /^commits\/(.+)$/.exec(at)?.[1];
     if (commit !== undefined) {
       const files = pulls.flatMap((p) => (p.commits ?? []).filter((_, i) => sha(p.number, i) === commit))[0];
-      return { sha: commit, files: (files ?? []).map((filename) => ({ filename })) };
+      return { sha: commit, commit: { committer: { date: ago(/^old/.test(commit) ? 400 : 5) } }, files: (files ?? []).map((filename) => ({ filename })) };
     }
     const attempt = /^actions\/runs\/(\d+)\/(?:attempts\/\d+\/)?(jobs|attempts\/1)$/.exec(at);
     const tried = tries.find(({ id }) => id === Number(attempt?.[1]));
