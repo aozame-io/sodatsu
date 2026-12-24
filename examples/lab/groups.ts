@@ -56,11 +56,8 @@ export const byLabel = (groups: LabelGroups): Plugin<LabelRow[]> =>
       })),
   });
 
-type Review = { user: { login: string; type: string } | null; submitted_at?: string };
 type Author = { name: string; people: number; withAi: number; open: number; first: number[]; merge: number[] };
-type People = { authors: Author[]; bots: number; reviewers: number[]; read: number; none: number };
-/** PR 1 本につき 1 回 API を呼ぶので、新しい方から */
-const MAX_REVIEWED = 100;
+type People = { authors: Author[]; bots: number; reviewers: number[]; none: number };
 
 export const authors = definePlugin<People>({
   name: 'lab-authors',
@@ -71,22 +68,19 @@ export const authors = definePlugin<People>({
     const mine = all.filter(({ author }) => !author.bot && author.login !== '');
     const names = [...new Set(mine.map(({ author }) => author.login))].toSorted();
     // 1 人なら、偏りも待ちの差も無い
-    if (names.length < 2) return { authors: [], bots: 0, reviewers: [], read: 0, none: 0 };
+    if (names.length < 2) return { authors: [], bots: 0, reviewers: [], none: 0 };
     const firsts = new Map<string, number[]>();
     const reviewers = new Map<string, number>();
-    const recent = mine.toSorted((a, b) => b.created - a.created).slice(0, MAX_REVIEWED);
-    const reviews = await Promise.all(
-      recent.map(async (pr) => (await repo.api(`pulls/${pr.number}/reviews?per_page=100`)) as Review[]),
-    );
+    const reviews = Map.groupBy(await repo.data.reviews(), ({ number }) => number);
     let none = 0;
-    for (const [i, pr] of recent.entries()) {
-      const others = (reviews[i] ?? []).filter(
-        ({ user, submitted_at }) => user !== null && user.type !== 'Bot' && user.login !== pr.author.login && submitted_at !== undefined,
+    for (const pr of mine) {
+      const others = (reviews.get(pr.number) ?? []).filter(
+        ({ author }) => author.login !== '' && !author.bot && author.login !== pr.author.login,
       );
-      for (const who of new Set(others.map(({ user }) => user?.login ?? ''))) reviewers.set(who, (reviewers.get(who) ?? 0) + 1);
+      for (const who of new Set(others.map(({ author }) => author.login))) reviewers.set(who, (reviewers.get(who) ?? 0) + 1);
       if (others.length === 0) none += 1;
       else {
-        const first = Math.min(...others.map(({ submitted_at = '' }) => Date.parse(submitted_at)));
+        const first = Math.min(...others.map(({ submittedAt }) => submittedAt));
         firsts.set(pr.author.login, [...(firsts.get(pr.author.login) ?? []), (first - pr.created) / HOUR]);
       }
     }
@@ -105,12 +99,12 @@ export const authors = definePlugin<People>({
       }),
       bots: all.filter(({ author }) => author.bot).length,
       reviewers: [...reviewers.values()].toSorted((a, b) => b - a),
-      read: recent.length,
       none,
     };
   },
-  panels({ authors: list, bots, reviewers, read, none }) {
+  panels({ authors: list, bots, reviewers, none }) {
     if (list.length === 0) return [];
+    const written = list.reduce((sum, { people, withAi }) => sum + people + withAi, 0);
     const total = reviewers.reduce((a, b) => a + b, 0);
     return [
       {
@@ -123,9 +117,9 @@ export const authors = definePlugin<People>({
       {
         type: 'stat',
         label: 'ほかの人がレビューしていない PR',
-        value: percent(none, read),
+        value: percent(none, written),
         unit: '%',
-        hint: `人が出した PR の、新しい方から ${read} 本のうち`,
+        hint: `人が出した PR ${written} 本のうち`,
       },
       { type: 'stat', label: 'ボットが出した PR', value: bots, unit: '本', hint: '下の表には入れない' },
       {

@@ -32,7 +32,7 @@ AI-Work: tool=claude-code; model=claude-opus-5-6; active=754s
 
 ### 測り方
 
-- `.claude/settings.json` のフックが `record-ai-work.ts hook` を呼び、git のフック（`.githooks/`）がコミットに行を足す。このフォルダで Claude Code を始めると、git のフックも有効になる。
+- `.claude/settings.json` のフックが `record-ai-work.ts hook` を呼び、git のフック（`.githooks/`）がコミットに行を足す。このフォルダで Claude Code を始めると、git のフックも有効になる。 行の読み書きは `src/data/aiWork.ts` にある。
 - Codex のフックも、入力が同じ形なので `hook --tool codex` で受けられるはず。まだ動かしていない。コミットの側には、環境変数 `AI_WORK_SESSION=codex:<セッションの id>` を渡す。
 - フックが動いていないと、時間の無い `AI-Work: tool=claude-code` だけを書く。途中で届かなくなったら、それまでに測った分だけを書く。
 - PR 7 と 8 の時間（283 秒と 274 秒）は、フックで測ったものではない。前のコミットからの時間を手で入れて、git のフックだけを試したときのもの。

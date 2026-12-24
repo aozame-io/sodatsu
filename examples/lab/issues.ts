@@ -1,12 +1,7 @@
 /** Issue とマイルストーン。使っていないリポジトリでは何も出さない。 */
 import { definePlugin, median, type Panel, percent, quantile, round1 } from '../../src/index.ts';
-import { allPages, DAY, dayOf, mergedOf, passes, ratio } from './shared.ts';
+import { DAY, dayOf, mergedOf, passes, ratio } from './shared.ts';
 
-type RawIssue = { number: number; created_at: string; closed_at: string | null; pull_request?: object; milestone?: { number: number } | null };
-type RawEvent = { event: string; created_at: string; issue?: { number: number }; milestone?: { title: string } };
-type RawMilestone = { number: number; title: string; state: string; created_at: string; due_on: string | null };
-
-type Issue = { number: number; created: number; closed: number | null; milestone: number | null };
 export type Milestone = { title: string; due: number | null; total: number; done: number; late: number; closedAt: number[]; since: number };
 type Data = {
   issues: number;
@@ -44,21 +39,14 @@ export const issues = definePlugin<Data>({
   title: 'Issue とマイルストーン（試作）',
   lead: 'Issue と PR のつながりは、PR の本文の「Closes #12」などで見る。画面の横の欄だけでつないだものは分からない。',
   async collect({ repo }) {
-    const raw = await allPages<RawIssue>(repo, 'issues?state=all');
-    const rows: Issue[] = raw.map((row) => ({
-      number: row.number,
-      created: Date.parse(row.created_at),
-      closed: row.closed_at === null ? null : Date.parse(row.closed_at),
-      milestone: row.milestone?.number ?? null,
-    }));
-    const pulls = new Set(raw.flatMap((row) => (row.pull_request === undefined ? [] : [row.number])));
-    const own = new Map(rows.filter(({ number }) => !pulls.has(number)).map((issue) => [issue.number, issue]));
-    const milestones = await allPages<RawMilestone>(repo, 'milestones?state=open');
+    const own = new Map((await repo.data.issues()).map((issue) => [issue.number, issue]));
+    const milestones = (await repo.data.milestones()).filter(({ state }) => state === 'open');
     if (own.size === 0 && milestones.length === 0)
       return { issues: 0, days: [], linked: { yes: [], no: [] }, solved: 0, reopened: 0, milestones: [] };
 
-    // 出来事は新しい方から。古いものは切れるので、上限まで
-    const events = await allPages<RawEvent>(repo, 'issues/events');
+    const events = await repo.data.events();
+    // マイルストーンには PR も入る
+    const rows = [...own.values(), ...(await repo.data.pulls())];
     const pass = await passes(repo);
     const linked: Data['linked'] = { yes: [], no: [] };
     const solvedAt = new Map<number, number>();
@@ -68,15 +56,14 @@ export const issues = definePlugin<Data>({
       for (const number of closes) solvedAt.set(number, Math.max(solvedAt.get(number) ?? 0, pr.merged));
     }
     const reopened = new Set(
-      events.flatMap(({ event, created_at, issue }) => {
-        const at = issue === undefined ? undefined : solvedAt.get(issue.number);
-        return event === 'reopened' && issue !== undefined && at !== undefined && Date.parse(created_at) > at ? [issue.number] : [];
-      }),
+      events.flatMap(({ event, at, number }) =>
+        event === 'reopened' && at > (solvedAt.get(number) ?? Infinity) ? [number] : [],
+      ),
     );
     return {
       issues: own.size,
       days: [...solvedAt].flatMap(([number, at]) => {
-        const created = own.get(number)?.created ?? Infinity;
+        const created = own.get(number)?.createdAt ?? Infinity;
         // 開き直して 2 回直したものは、最後の PR まで
         return at >= created ? [(at - created) / DAY] : [];
       }),
@@ -85,19 +72,19 @@ export const issues = definePlugin<Data>({
       reopened: reopened.size,
       milestones: milestones.map((m) => {
         const mine = rows.filter(({ milestone }) => milestone === m.number);
-        const since = Date.parse(m.created_at);
+        const since = m.createdAt;
         const inside = new Set(mine.map(({ number }) => number));
         const late = events.filter(
-          ({ event, milestone, issue, created_at }) =>
-            event === 'milestoned' && milestone?.title === m.title && issue !== undefined && inside.has(issue.number) && Date.parse(created_at) > since + 7 * DAY,
+          ({ event, milestone, number, at }) =>
+            event === 'milestoned' && milestone === m.title && inside.has(number) && at > since + 7 * DAY,
         );
         return {
           title: m.title,
-          due: m.due_on === null ? null : Date.parse(m.due_on),
+          due: m.dueAt,
           total: mine.length,
-          done: mine.filter(({ closed }) => closed !== null).length,
-          late: new Set(late.map(({ issue }) => issue?.number)).size,
-          closedAt: mine.flatMap(({ closed }) => closed ?? []),
+          done: mine.filter(({ closedAt }) => closedAt !== null).length,
+          late: new Set(late.map(({ number }) => number)).size,
+          closedAt: mine.flatMap(({ closedAt }) => closedAt ?? []),
           since,
         };
       }),

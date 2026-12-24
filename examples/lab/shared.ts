@@ -35,16 +35,5 @@ export const runsOf = (pr: Pull, runs: readonly Run[]): Run[] =>
     (run) => run.branch === pr.branch && run.start >= pr.created - 60_000 && run.start <= (pr.closed ?? Infinity),
   );
 
-/** ページを順に読む。形は GitHub の答えのまま */
-export async function allPages<T>(repo: Repo, path: string, max = 30): Promise<T[]> {
-  const out: T[] = [];
-  for (let page = 1; page <= max; page += 1) {
-    const rows = (await repo.api(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`)) as T[];
-    out.push(...rows);
-    if (rows.length < 100) break;
-  }
-  return out;
-}
-
 export const dayOf = (at: number, tz: number): string =>
   new Date(at + tz * HOUR).toISOString().slice(0, 10).replaceAll('-', '/');

@@ -211,6 +211,25 @@ describe('Issue とマイルストーン', () => {
     expect(stat(got, '入れた後に開き直された Issue')).toBe(50);
   });
 
+  test('開いているマイルストーンごとに、終わった数と、後から足された数を出す', async () => {
+    const issue = (number: number, closed: number | null) => ({
+      number, created_at: ago(500), closed_at: closed === null ? null : ago(closed), milestone: { number: 1 },
+    });
+    const milestone = (number: number, state: string) => ({
+      number, title: `v${number}`, state, created_at: ago(400), due_on: ago(-48),
+    });
+    const added = (id: number, number: number, hours: number) => ({
+      id, event: 'milestoned', created_at: ago(hours), issue: { number }, milestone: { title: 'v1' },
+    });
+    const got = await page({}, issues, {
+      issues: [issue(11, 24), issue(12, null)],
+      milestones: [milestone(1, 'open'), milestone(2, 'closed')],
+      // 11 は始めから、12 は 1 週間より後に入れた
+      'issues/events': [added(1, 11, 399), added(2, 12, 100)],
+    });
+    expect(rows(got, '開いているマイルストーン').map((row) => row.slice(0, 5))).toEqual([['v1', '1 / 2', 50, 2, 1]]);
+  });
+
   test('見込みは幅で出し、記録が足りなければ出さない', () => {
     const week = 7 * 24 * 3_600_000;
     const base = { title: '', due: null, late: 0, total: 20, done: 10, since: 0 };

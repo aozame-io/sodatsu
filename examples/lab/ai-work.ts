@@ -1,49 +1,16 @@
-/**
- * AI の作業の記録。コミットの末尾に 1 行ずつ書いてあるものを読む。書くのは record-ai-work.ts。
- *
- *   AI-Work: tool=claude-code; model=claude-opus-5-6; active=754s
- *
- * - モデルごとに 1 行。同じコミットに何行あってもよく、PR の時間はその合計
- * - active は、そのツールが動いていた長さ（秒）。測れなければ書かない。0 と書かない
- * - 知らない項目は読み飛ばす
- */
+/** AI の作業の時間・モデル・ツール。記録（AI-Work の行）の読み書きは src/data/aiWork.ts、測るのは record-ai-work.ts。 */
 import {
+  type AiWork,
   definePlugin,
   type Panel,
   median,
+  parseWork,
   percent,
   type Plugin,
   type Pull,
   round1,
   sum,
 } from '../../src/index.ts';
-
-export type Work = { tool: string; model: string | null; seconds: number | null };
-
-export function formatWork({ tool, model, seconds }: Work): string {
-  return [
-    `tool=${tool}`,
-    ...(model === null ? [] : [`model=${model}`]),
-    ...(seconds === null ? [] : [`active=${Math.round(seconds)}s`]),
-  ].join('; ');
-}
-
-export function parseWork(text: string): Work[] {
-  return [...text.matchAll(/^AI-Work:(.*)$/gim)].flatMap(([, line = '']) => {
-    const fields = new Map(
-      line.split(';').map((part) => {
-        const [key = '', ...value] = part.split('=');
-        return [key.trim().toLowerCase(), value.join('=').trim()] as const;
-      }),
-    );
-    const tool = fields.get('tool') ?? '';
-    if (tool === '') return [];
-    const active = /^(\d+)s$/.exec(fields.get('active') ?? '')?.[1];
-    return [
-      { tool, model: fields.get('model') || null, seconds: active === undefined ? null : Number(active) },
-    ];
-  });
-}
 
 const TOOL_NAMES: Record<string, string> = {
   'claude-code': 'Claude Code',
@@ -93,7 +60,7 @@ export function modelName(raw: string): string {
 const texts = (pr: Pull): string[] => pr.commits.filter((c) => !c.merge).map((c) => c.message);
 
 /** 記録は、取りこみのコミットに付いたものも読む（衝突を直した時間が入る）。コミットに無ければ、本文を見る */
-export function worksOf(pr: Pull): Work[] {
+export function worksOf(pr: Pull): AiWork[] {
   const inCommits = pr.commits.flatMap(({ message }) => parseWork(message));
   return inCommits.length > 0 ? inCommits : parseWork(pr.body);
 }
@@ -118,7 +85,7 @@ export function originOf(pr: Pull, labels: AiLabels = {}): Origin {
 }
 
 /** 測った秒の合計。1 つも測れていなければ null。推定では埋めない */
-export function secondsOf(works: readonly Work[]): number | null {
+export function secondsOf(works: readonly AiWork[]): number | null {
   const known = works.flatMap(({ seconds }) => (seconds === null ? [] : [seconds]));
   return known.length === 0 ? null : sum(known);
 }
