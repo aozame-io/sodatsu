@@ -4,9 +4,14 @@
 /* 一覧の 1 行。名前が左、数字が右。入らなければ次の行へ */
 .item{flex:1;min-inline-size:0;display:flex;flex-wrap:wrap;gap:var(--soroe-space-2xs) var(--soroe-space-l);align-items:center;justify-content:space-between;overflow-wrap:anywhere}
 
+/* リポジトリごとの棒。@soroe/charts の BarList が npm に出たら置き換える */
+.versus{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--soroe-space-l)}
+.versus .soroe-meter>:last-child{flex:none;inline-size:var(--versus-text);text-align:end;font-variant-numeric:tabular-nums}
+
 /* 印の見本 */
 .mark{display:inline-block;inline-size:var(--soroe-space-l);block-size:var(--soroe-space-l);border-radius:var(--soroe-radius-full);background:var(--soroe-accent);flex:none}
 .mark.bad{background:none;border:3px solid var(--soroe-danger)}
+.mark.direct{border-radius:0;rotate:45deg;scale:.72}
 .mark.red{border-radius:var(--soroe-radius-s);background:var(--soroe-danger)}
 .key{display:flex;flex-wrap:wrap;gap:var(--soroe-space-xs) var(--soroe-space-l);font-size:var(--soroe-text-s);color:var(--soroe-text-muted)}
 .key span{display:inline-flex;align-items:center;gap:var(--soroe-space-xs)}

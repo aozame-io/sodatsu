@@ -1,13 +1,14 @@
 /** さがす: 条件で絞って、残りの PR と比べる。気になった 1 本まで降りられる。 */
-import { Button, Card, Grid, Muted, SegmentedControl, Select, Stack, Table } from '@soroe/ui/preact';
+import { Button, Card, Grid, Link, Muted, SegmentedControl, Select, Stack, Table } from '@soroe/ui/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { median, round1 } from '../math.ts';
 import { inside } from '../period.ts';
 import { share } from '../plugins/shared.ts';
 import { fell, long, show, spanName, spans } from '../view/metrics.ts';
-import { PullList, useApp, useRows } from './parts.tsx';
+import { PullList, RepoFilter, useApp, useRows } from './parts.tsx';
 import type { PullRow } from '../view/rows.ts';
+import { hasSection, hrefOf, titleOfSection } from './whole.tsx';
 
 type Filter = { viewpoint: string; weight: string; result: string; when: string };
 type Order = 'wait' | 'lines' | 'fails' | 'new';
@@ -93,11 +94,11 @@ function Scatter({ pulls, chosen }: { pulls: readonly PullRow[]; chosen: Readonl
             </text>
           ))}
           {rest.map((pr) => (
-            <circle key={pr.number} cx={x(pr.lines)} cy={y(pr.wait)} r={3} />
+            <circle key={pr.id} cx={x(pr.lines)} cy={y(pr.wait)} r={3} />
           ))}
           {[...chosen].map((pr) => (
             <circle
-              key={pr.number}
+              key={pr.id}
               cx={x(pr.lines)}
               cy={y(pr.wait)}
               r={4.5}
@@ -132,10 +133,16 @@ const measure = (pulls: readonly PullRow[]) => ({
   lines: round1(median(pulls.map((pr) => pr.lines))),
 });
 
-export function Explore() {
+export const Explore = () => (
+  <RepoFilter>
+    <Search />
+  </RepoFilter>
+);
+
+function Search() {
   const { view } = useApp();
   const rows = useRows();
-  const [filter, setFilter] = useState<Filter>({ ...ALL, weight: '大' });
+  const [filter, setFilter] = useState<Filter>({ ...ALL, weight: rows.pulls.some((pr) => pr.weight === '大') ? '大' : '' });
   const [order, setOrder] = useState<Order>('wait');
   const span = spans(rows.now, view.hours);
   const picked = rows.pulls.filter(
@@ -223,6 +230,14 @@ export function Explore() {
           </tbody>
         </Table>
       </Card>
+      {rows.direct.length === 0 ? null : (
+        <Muted>
+          PR を使わずに入れた変更 {rows.direct.length} 個は、ここには入っていない。{' '}
+          {hasSection('direct') && view.pages.includes('report') ? (
+            <Link href={hrefOf('direct')}>{titleOfSection('direct')}</Link>
+          ) : null}
+        </Muted>
+      )}
       <Scatter pulls={rows.pulls} chosen={chosen} />
       <Stack gap="s">
         <Select aria-label="並べ方" value={order} onChange={(e) => setOrder(e.currentTarget.value as Order)}>

@@ -1,10 +1,15 @@
 /** PR と CI を 1 本ずつの行にする。題名と時刻が入るので、画面に渡すのは内側向けのレポートだけ。 */
+import { RateLimitError } from '../github/client.ts';
 import { linksOf, type Repo, type Run } from '../github/repo.ts';
+import { brokeBy, landed } from '../plugins/direct.ts';
 import type { Weight } from '../rules.ts';
 import { firstPass, lines } from '../plugins/shared.ts';
 import { minutes } from '../time.ts';
 
 export type PullRow = {
+  /** このレポートの中で重ならない番号。リポジトリが 1 つなら number と同じ */
+  id: number;
+  repo: string;
   number: number;
   title: string;
   viewpoint: string;
@@ -29,10 +34,22 @@ export type RunRow = {
   ok: boolean;
   /** やり直していなくて、終わりの時刻が分かる。時間を測るのは、一度で通った回だけ */
   once: boolean;
+  /** PR の id */
   pull: number | null;
 };
-export type Rows = {
+/** PR を使わずに、既定ブランチへ入れた変更 */
+export type DirectRow = {
   repo: string;
+  sha: string;
+  title: string;
+  at: number;
+  /** 入れた後の既定ブランチの CI を落としたか */
+  broke: boolean | null;
+};
+export type Rows = {
+  /** まとめでは null */
+  repo: string | null;
+  /** まとめで、リポジトリごとに違えば「既定ブランチ」 */
   branch: string;
   now: number;
   tz: number;
@@ -41,12 +58,39 @@ export type Rows = {
   pulls: PullRow[];
   pullRuns: RunRow[];
   mainRuns: RunRow[];
-  red: { from: number; to: number | null }[];
-  releases: number[];
+  red: { repo: string; from: number; to: number | null }[];
+  releases: { repo: string; at: number }[];
+  /** 古い順。PR があるリポジトリでは、最初の PR を開いた後のもの */
+  direct: DirectRow[];
 };
 
-export async function rowsOf(repo: Repo, now: number, tz: number): Promise<Rows> {
+/** 画面に渡す、直接入れた変更の数。新しい方から */
+const MOST_DIRECT = 2000;
+
+async function directOf(repo: Repo, first: number): Promise<DirectRow[]> {
+  const found = await landed(repo).catch((error: unknown) => {
+    if (error instanceof RateLimitError) throw error;
+    // コミットを読めなかったことは、注意に出る。PR の画面は、無くても出せる
+    return [];
+  });
+  const results = Map.groupBy(await repo.mainRuns(), ({ sha }) => sha);
+  return found
+    .filter(({ pull, commit, at }) => pull === null && !commit.merge && at >= first)
+    .slice(-MOST_DIRECT)
+    .map(({ commit, at }) => ({
+      repo: repo.name,
+      sha: commit.sha,
+      title: commit.message.split('\n', 1)[0] ?? '',
+      at,
+      broke: brokeBy((results.get(commit.sha) ?? []).map(({ conclusion }) => conclusion)),
+    }));
+}
+
+/** titles は、題名の入る行も画面に渡すか。渡さなければ、直接入れた変更を読まない */
+export async function rowsOf(repo: Repo, now: number, tz: number, titles = true): Promise<Rows> {
   const pulls = await repo.pulls();
+  const opened = pulls.reduce((a, pr) => Math.min(a, pr.created), now);
+  const direct = titles ? await directOf(repo, pulls.length === 0 ? 0 : opened) : [];
   const checks = await repo.checks();
   const releases = await repo.releases();
   const pullOfRun = new Map(
@@ -68,13 +112,15 @@ export async function rowsOf(repo: Repo, now: number, tz: number): Promise<Rows>
     branch: repo.branch,
     now,
     tz,
-    first: pulls.reduce((a, pr) => Math.min(a, pr.created), now),
+    first: Math.min(opened, direct[0]?.at ?? now),
     pulls: pulls.flatMap((pr) => {
       if (pr.merged === null) return [];
       const check = checks.get(pr.number);
       const { merged } = pr;
       return [
         {
+          id: pr.number,
+          repo: repo.name,
           number: pr.number,
           title: pr.title,
           viewpoint: pr.viewpoint,
@@ -95,9 +141,11 @@ export async function rowsOf(repo: Repo, now: number, tz: number): Promise<Rows>
     pullRuns: runs(await repo.pullRuns(), (run) => pullOfRun.get(run.id)),
     mainRuns: runs(await repo.mainRuns(), (run) => mergedAs.get(run.sha)),
     red: (await repo.red()).map(({ from, minutes: long }) => ({
+      repo: repo.name,
       from,
       to: long === null ? null : from + long * 60_000,
     })),
-    releases,
+    releases: releases.map((at) => ({ repo: repo.name, at })),
+    direct,
   };
 }

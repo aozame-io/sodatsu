@@ -96,9 +96,9 @@ export const METRICS: readonly Metric[] = [
         if (run.ok && run.once && run.pull !== null && inside(run.start, span))
           slowest.set(run.pull, Math.max(slowest.get(run.pull) ?? 0, run.minutes));
       return top(
-        rows.pulls.filter((pr) => slowest.has(pr.number)),
-        (pr) => slowest.get(pr.number) ?? 0,
-        (pr) => `CI ${long(slowest.get(pr.number) ?? 0)}`,
+        rows.pulls.filter((pr) => slowest.has(pr.id)),
+        (pr) => slowest.get(pr.id) ?? 0,
+        (pr) => `CI ${long(slowest.get(pr.id) ?? 0)}`,
       );
     },
   },
@@ -152,7 +152,7 @@ export const METRICS: readonly Metric[] = [
         rows.mainRuns.filter((run) => !run.ok && inside(run.start, span)).map((run) => run.pull),
       );
       return top(
-        rows.pulls.filter((pr) => bad.has(pr.number)),
+        rows.pulls.filter((pr) => bad.has(pr.id)),
         (pr) => pr.merged,
         () => `${rows.branch} の CI が落ちた`,
       );
