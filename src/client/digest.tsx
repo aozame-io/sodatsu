@@ -1,9 +1,12 @@
 /** めくる: 変わったことを、分類ごとに 1 枚ずつ。上から読まなくても、大きい順に分かる。 */
 import { Badge, Card, Carousel, List, Link, Muted, Stack, Stat } from '@soroe/ui/preact';
+import type { ComponentChildren } from 'preact';
 
 import { type Compared, show, spanName, spans, titleOf } from '../view/metrics.ts';
+import { rowsIn } from '../view/merge.ts';
+import type { Screen } from '../view/screen.ts';
 import { type Theme, themesOf } from '../view/themes.ts';
-import { HalfBars, PullList, ToneBadge, useApp } from './parts.tsx';
+import { AppContext, HalfBars, PullList, ToneBadge, useApp, useRepoName } from './parts.tsx';
 import { hasSection, hrefOf, titleOfSection } from './whole.tsx';
 
 function headline({ metric, last, prev }: Compared, branch: string): string {
@@ -40,14 +43,18 @@ function Lines({ label, items }: { label: string; items: readonly Compared[] }) 
 
 /** くわしい数字のある節へのリンク */
 function More({ plugins }: { plugins: readonly (string | undefined)[] }) {
-  const { view } = useApp();
-  const found = [...new Set(plugins)].filter((name) => name !== undefined && hasSection(name)) as string[];
+  const { screen, view, links } = useApp();
+  // まとめのページでは、そのリポジトリのページの節へ行く
+  const file = links.repos.find(({ name }) => name === screen.repo)?.href ?? '';
+  const found = [...new Set(plugins)].filter(
+    (name) => name !== undefined && hasSection(name) && screen.choices.shown.includes(name),
+  ) as string[];
   if (found.length === 0 || !view.pages.includes('report')) return null;
   return (
     <Stack row gap="l">
       <Muted>くわしい数字</Muted>
       {found.map((name) => (
-        <Link key={name} href={hrefOf(name)}>
+        <Link key={name} href={`${file}${hrefOf(name)}`}>
           {titleOfSection(name)}
         </Link>
       ))}
@@ -101,6 +108,64 @@ function Slide({ theme }: { theme: Theme }) {
       </Stack>
     </Card>
   );
+}
+
+/** まとめのページの「めくる」。先に全部を比べ、動いたリポジトリごとに 1 枚を付ける */
+export function RepoDigest() {
+  const app = useApp();
+  const { screen, view, links } = app;
+  const nameOf = useRepoName();
+  const all = screen.members.map((member) => {
+    const { list, bad, good } = themesOf(member, view);
+    const theme: Theme = {
+      group: nameOf(member.repo),
+      moved: list.flatMap(({ moved }) => moved),
+      others: list.flatMap(({ others }) => others),
+    };
+    return { member, theme, bad, good };
+  });
+  const moved = all
+    .filter(({ theme }) => theme.moved.length + theme.others.length > 0)
+    .toSorted((a, b) => b.bad - a.bad || b.good - a.good);
+  const quiet = all.filter((one) => !moved.includes(one)).map(({ theme }) => theme.group);
+  const count = (of: 'bad' | 'good'): number => all.reduce((sum, one) => sum + one[of], 0);
+  const span = spanName(view.hours);
+  const within = (member: Screen & { repo: string }, children: ComponentChildren) => (
+    <AppContext.Provider
+      value={{ ...app, screen: { ...member, rows: screen.rows === null ? null : rowsIn(screen.rows, member.repo) } }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+  const slides = [
+    <Card
+      key="top"
+      title={
+        moved.length === 0
+          ? `直近${span}、大きく変わった数字は無い`
+          : `直近${span}で、悪くなった数字が${count('bad')}つ、良くなった数字が${count('good')}つ`
+      }
+      level={2}
+    >
+      <Stack gap="xl">
+        {moved.map(({ member, theme }) => (
+          <div key={member.repo}>
+            <div>
+              <Link href={links.repos.find(({ name }) => name === member.repo)?.href ?? ''}>{theme.group}</Link>
+            </div>
+            {theme.moved.length === 0 ? null : within(member, <Lines label={theme.group} items={theme.moved} />)}
+            {theme.others.length === 0 ? null : <Muted>ほかに気づきが {theme.others.length} つ</Muted>}
+          </div>
+        ))}
+        {quiet.length === 0 ? null : (
+          <Muted>{quiet.join('、')} には、大きく変わった数字が無いか、比べるだけの数が無い。</Muted>
+        )}
+        {moved.length === 0 ? null : <Muted>横にめくると、リポジトリごとに 1 枚ずつ見られる。</Muted>}
+      </Stack>
+    </Card>,
+    ...moved.map(({ member, theme }) => <div key={member.repo}>{within(member, <Slide theme={theme} />)}</div>),
+  ];
+  return <Carousel key={`${view.hours} ${view.role}`} label="変わったこと" slides={slides} />;
 }
 
 export function Digest() {

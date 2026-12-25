@@ -1,6 +1,6 @@
 /** 見せ方が一緒に使う部品。 */
-import { Badge, Button, Drawer, Link, List, Meter, Muted, Stack } from '@soroe/ui/preact';
-import { createContext } from 'preact';
+import { Badge, Button, Drawer, Link, List, Meter, Muted, Select, Stack } from '@soroe/ui/preact';
+import { type ComponentChildren, createContext } from 'preact';
 import { useContext, useState } from 'preact/hooks';
 
 import type { Finding } from '../plugin.ts';
@@ -15,12 +15,16 @@ import {
   spanName,
   titleOf,
 } from '../view/metrics.ts';
+import { rowsIn } from '../view/merge.ts';
 import type { PullRow, Rows } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
 import type { View } from '../view/view.ts';
 
+export type Links = { home: string; repos: readonly { name: string; href: string }[] };
 export type App = {
   screen: Screen;
+  /** ほかのリポジトリのページ。リポジトリが 1 つなら空 */
+  links: Links;
   view: View;
   setView: (view: View) => void;
   openPull: (pull: PullRow) => void;
@@ -32,6 +36,42 @@ export function useRows(): Rows {
   const { rows } = useApp().screen;
   if (rows === null) throw new Error('公開向けのレポートには、PR が 1 本ずつは入っていない');
   return rows;
+}
+
+/** リポジトリの短い名前。持ち主だけが違うものがあれば、全部を出す */
+export function shortName(repo: string, all: readonly { name: string }[]): string {
+  const last = (name: string): string => name.split('/')[1] ?? name;
+  return all.filter(({ name }) => last(name) === last(repo)).length > 1 ? repo : last(repo);
+}
+/** まとめのページでだけ、どのリポジトリのものかを言う */
+export function useRepoName(): (repo: string) => string {
+  const { screen, links } = useApp();
+  return (repo) => (screen.repo === null ? shortName(repo, links.repos) : '');
+}
+
+/** まとめのページで、1 つのリポジトリの行だけに絞れるようにする */
+export function RepoFilter({ children }: { children: ComponentChildren }) {
+  const app = useApp();
+  const [repo, setRepo] = useState('');
+  const { screen, links } = app;
+  if (screen.repo !== null || screen.rows === null) return <>{children}</>;
+  const rows = repo === '' ? screen.rows : rowsIn(screen.rows, repo);
+  const branch = screen.members.find((one) => one.repo === repo)?.branch ?? rows.branch;
+  return (
+    <Stack gap="l">
+      <Select aria-label="リポジトリで絞る" value={repo} onChange={(e) => setRepo(e.currentTarget.value)}>
+        <option value="">どのリポジトリも</option>
+        {links.repos.map(({ name }) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </Select>
+      <AppContext.Provider value={{ ...app, screen: { ...screen, branch, rows: { ...rows, branch } } }}>
+        <div key={repo}>{children}</div>
+      </AppContext.Provider>
+    </Stack>
+  );
 }
 
 const TONES = {
@@ -103,10 +143,10 @@ export function HalfBars({ metric }: { metric: Metric }) {
 
 /** 押すと、画面の中で PR の一生が開く。新しいタブで開けば GitHub へ行く */
 export function PullLink({ pull }: { pull: PullRow }) {
-  const { screen, openPull } = useApp();
+  const { openPull } = useApp();
   return (
     <Link
-      href={`https://github.com/${screen.repo}/pull/${pull.number}`}
+      href={`https://github.com/${pull.repo}/pull/${pull.number}`}
       onClick={(e: MouseEvent) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey) return;
         e.preventDefault();
@@ -120,13 +160,14 @@ export function PullLink({ pull }: { pull: PullRow }) {
 
 export function PullList({ items, max = 3 }: { items: readonly { pull: PullRow; note: string }[]; max?: number }) {
   const [shown, setShown] = useState(max);
+  const nameOf = useRepoName();
   return (
     <div>
-      <List label="PR" items={items.slice(0, shown).map((item) => ({ id: String(item.pull.number), ...item }))}>
+      <List label="PR" items={items.slice(0, shown).map((item) => ({ id: String(item.pull.id), ...item }))}>
         {({ pull, note }) => (
           <div class="item">
             <PullLink pull={pull} />
-            <Muted>{note}</Muted>
+            <Muted>{[nameOf(pull.repo), note].filter(Boolean).join('・')}</Muted>
           </div>
         )}
       </List>
@@ -146,6 +187,7 @@ export const showPull = (): void =>
 /** PR 1 本の一生 */
 export function PullDrawer({ pull }: { pull: PullRow | null }) {
   const rows = useRows();
+  const nameOf = useRepoName();
   const steps =
     pull === null
       ? []
@@ -159,12 +201,13 @@ export function PullDrawer({ pull }: { pull: PullRow | null }) {
             : [{ name: 'リリース待ち', minutes: (pull.released - pull.merged) / 60_000 }]),
         ];
   const max = Math.max(1, ...steps.map((s) => s.minutes));
-  const runs = rows.pullRuns.filter((run) => run.pull === pull?.number);
+  const runs = rows.pullRuns.filter((run) => run.pull === pull?.id);
   return (
     <Drawer id={DRAWER} side="bottom" title={pull?.title ?? ''} closeLabel="閉じる">
       {pull === null ? null : (
         <Stack gap="xl">
           <Stack row gap="s">
+            {nameOf(pull.repo) === '' ? null : <Badge>{nameOf(pull.repo)}</Badge>}
             <Badge>{pull.viewpoint}</Badge>
             <Badge>
               {show(pull.lines)}行・{pull.files}ファイル
@@ -190,7 +233,7 @@ export function PullDrawer({ pull }: { pull: PullRow | null }) {
               {runs.map((run) => `${run.ok ? '通った' : '落ちた'} ${long(run.minutes)}`).join('、')}
             </p>
           )}
-          <Link href={`https://github.com/${rows.repo}/pull/${pull.number}`} target="_blank" rel="noopener">
+          <Link href={`https://github.com/${pull.repo}/pull/${pull.number}`} target="_blank" rel="noopener">
             GitHub で #{pull.number} を開く
           </Link>
         </Stack>

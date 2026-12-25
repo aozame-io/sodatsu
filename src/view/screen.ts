@@ -12,7 +12,8 @@ import type { Rows } from './rows.ts';
 import type { Choices, View } from './view.ts';
 
 export type Screen = Counted & {
-  repo: string;
+  /** まとめのページでは null */
+  repo: string | null;
   now: number;
   tz: number;
   bucket: Bucket;
@@ -26,6 +27,8 @@ export type Screen = Counted & {
   notes: number;
   /** 公開向けなら null */
   rows: Rows | null;
+  /** まとめのページで、リポジトリごとの数字。1 本ずつの行は、まとめの rows にだけ入れる */
+  members: (Screen & { repo: string })[];
 };
 
 /** 選べる「直近」の長さ（時間） */
@@ -40,6 +43,7 @@ const PUBLIC_MIN = 8;
 export const choicesOf = (period: Period, rows: boolean, plugins: readonly string[]): Choices => ({
   hours: (period.last[1] - period.last[0]) / HOUR,
   windows: null,
+  many: false,
   min: rows ? 1 : PUBLIC_MIN,
   rows,
   plugins,
@@ -54,6 +58,7 @@ export function screenOf(
   findings: readonly Finding[],
   sections: readonly { plugin: string; group: string }[],
   notes: number,
+  members: Screen['members'] = [],
 ): Screen {
   const windows = [...new Set([...WINDOWS[period.bucket], view.hours])]
     .filter((hours) => hours >= choices.min)
@@ -87,5 +92,6 @@ export function screenOf(
       })),
     notes,
     rows: choices.rows ? rows : null,
+    members,
   };
 }

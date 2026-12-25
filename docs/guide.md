@@ -96,7 +96,7 @@ npx --no-install sodatsu build --repo acme/web --internal
 | さがす | 落ちた PR や、時間のかかった PR を見つけたい |
 | 全部 | 指標を 1 つずつ、くわしく見たい |
 
-「たどる」と「さがす」は PR の題名と時刻を使うので、`--internal` を付けたレポートにだけ出る。
+「たどる」と「さがす」は PR とコミットの題名と時刻を使うので、`--internal` を付けたレポートにだけ出る。
 
 ### 知りたいことから探す
 
@@ -157,7 +157,7 @@ export default defineConfig({
 
 | したいこと | 書くもの |
 | --- | --- |
-| 複数のリポジトリをまとめて見る | `repos: ['acme/web', 'acme/api']`。`index.html` がまとめのページになる |
+| 複数のリポジトリをまとめて見る | `repos: ['acme/web', 'acme/api']`。`index.html` がまとめのページになり、同じ見せ方でリポジトリを比べられる |
 | CI の数字を、検査のワークフローだけで数える | `repos: [{ repo: 'acme/web', ci: 'ci.yml' }]` |
 | 決めた目標を守れているか見る | `repos: [{ repo: 'acme/web', goals: { reviewHours: 4, lines: 400 } }]` |
 | 夜と休みの日を、待ち時間に入れない | `repos: [{ repo: 'acme/web', workHours: { from: 9, to: 18 } }]` |
