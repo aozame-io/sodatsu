@@ -84,6 +84,8 @@ async function data(config: Config, options: BuildOptions, out: string, skip: Da
         `API の回数の上限に当たったので、途中までで止めた。${at(limited)} に戻る。読んだ分は控えてあるので、同じコマンドで続きから読める`,
       );
   }
+  // 1 つでも途中で止まれば、読み終えたリポジトリの一覧も残し、次に読み直さない
+  await Promise.all(repos.map((repo) => repo.data.finish()));
   if (skip.length > 0)
     console.error(`読まなかった: ${skip.map((name) => DATASETS[name]).join('、')}`);
   console.error(`${out} に書いた`);

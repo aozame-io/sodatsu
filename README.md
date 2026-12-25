@@ -14,7 +14,7 @@ _sodatsu analyses how your GitHub repositories are developed and writes the repo
 
 初めてなら、[はじめての sodatsu](docs/guide.md) を上から順に。入れて、レポートを読み、自分用に変えるまでを案内する。
 
-Node 22.18 以上か Bun で動く。GitHub は `gh` で読む。`gh` が無ければ、`GH_TOKEN` か `GITHUB_TOKEN` を使う。
+Node 22.18 以上か Bun で動く。GitHub は、`GH_TOKEN` か `GITHUB_TOKEN` があればそれで、無ければ `gh` で読む。
 
 このリポジトリで固めて、使う側のプロジェクトに入れる。
 
@@ -87,7 +87,7 @@ npx --no-install sodatsu data --repo acme/web
 
 - **省くと読まないもの**: `jobs` と `commitFiles` は、CI の 1 回、コミット 1 つごとに API を呼ぶ。`--with jobs,commitFiles` で読む。要らないものは `--without events,comments` のように外す。
 - **欠けたとき**: 取れなかったものと訳を、`manifest.json` の `gaps` に書く。`kind` は、`setting`（設定で絞った）、`limit`（GitHub か設定の上限で切れた）、`failed`（読めなかった）の 3 つ。`rows` が 0 なら、読んだうえで 1 件も無い。`null` なら読めていないので、ファイルも無い。`limit` か `failed` があれば `complete` は `false` になり、終了コードは 1。
-- **API の回数が尽きたとき**: そこまでに書けたものを残して止まり、いつ戻るかを伝える。同じコマンドをもう一度動かすと、控えたものは読み直さずに続ける。`--wait` を付けると、戻るまで待って続ける。`build` でも使える。
+- **API の回数が尽きたとき**: そこまでに書けたものを残して止まり、いつ戻るかを伝える。同じコマンドを 24 時間のうちにもう一度動かすと、長い一覧も、止まったところから続ける。止まっている間に変わったものは読み直す。`--wait` を付けると、戻るまで待って続ける。`build` でも使える。
 - **公開しない**: 人の名前、PR の題名と本文、コミットの文が入る。非公開リポジトリは `--internal` を付けないと書き出さない。
 
 GitHub の REST から取れないものもある。
@@ -421,7 +421,7 @@ steps:
 ```
 
 - できたフォルダの配り方は自由。GitHub Pages に出すなら `actions/upload-pages-artifact` に渡す。Pages は、GitHub Enterprise Cloud の組織で限っているのでなければ、誰でも見られる。
-- 閉じた PR 1 本につき、最初の 1 回だけ API を 4 回呼ぶ。うち 1 回はレビューで、`standard({ without: ['cycle-time', 'review'] })` で外せる。CI のジョブは、1 つのリポジトリで初回に 100 回まで呼ぶ。Issue を使っていれば、起きたことの一覧を 100 件につき 1 回、`maxRows` まで読む（`without: ['issues']` で外せる）。そのほかに、落ちた回を 150 回まで調べ、1 回につき 1〜2 回と、直したコミット 1 つにつき 1 回呼ぶ（`standard({ without: ['ci-falls'] })` で外せる）。何か月か前の CI は、GitHub の記録で終わりの時刻がずれているので、PR と push の回から先に、300 回までジョブを読んで直す。`github.token` は 1 時間に 1,000 回までなので、PR が多いと初回は途中で止まることがある。控えが残っていれば、次の回は続きから読む。
+- 閉じた PR は、最初の 1 回だけ、20 本ずつまとめて読む（GraphQL）。コミットかファイルが 100 を越える PR と、開いている PR は、1 本につき API を 4 回呼ぶ。CI のジョブは、1 つのリポジトリで初回に 100 回まで呼ぶ。Issue を使っていれば、起きたことの一覧を 100 件につき 1 回、`maxRows` まで読む（`without: ['issues']` で外せる）。そのほかに、落ちた回を 150 回まで調べ、1 回につき 1〜2 回と、直したコミット 1 つにつき 1 回呼ぶ（`standard({ without: ['ci-falls'] })` で外せる）。何か月か前の CI は、GitHub の記録で終わりの時刻がずれているので、PR と push の回から先に、300 回までジョブを読んで直す。`github.token` は 1 時間に 1,000 回までなので、PR が多いと初回は途中で止まることがある。控えが残っていれば、次の回は続きから読む。
 - `github.token` では、ほかの非公開リポジトリを読めない。まとめて見るときは、対象の Contents・Pull requests・Actions・Issues を読める GitHub App のトークンか、fine-grained PAT を `GH_TOKEN` に渡す。
 
 ## 数え方
