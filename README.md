@@ -485,18 +485,23 @@ AI-Work: tool=claude-code; model=claude-opus-5-6; active=754s
 - `active` は、ツールが動いていた長さ（秒）。AI の自己申告ではなく、フックで測る。考える、道具を動かす、CI を待つ間も番が続いていれば入る。番と番の間、人の許可を待っていた間、最後のコミットの後は入らない。
 - 始まりと終わりの時刻は書かない。動き始めは、人が頼んだ時刻とほぼ同じになるため。
 
-書くのは、一緒に入る `sodatsu-ai-work` コマンド。このリポジトリの [`.claude/settings.json`](.claude/settings.json) と [`.githooks/`](.githooks) が、そのまま例になる（中の `node src/record.ts` を `npx --no-install sodatsu-ai-work` に読みかえる）。
+書くのは、一緒に入る `sodatsu-ai-work` コマンド。このリポジトリの [`.claude/settings.json`](.claude/settings.json)、[`.codex/hooks.json`](.codex/hooks.json)、[`.githooks/`](.githooks) が、そのまま例になる（中の `node src/record.ts` を `npx --no-install sodatsu-ai-work` に読みかえる）。
 
 | コマンド | 呼ぶ所 |
 | --- | --- |
 | `sodatsu-ai-work hook --tool claude-code` | Claude Code のフック（`UserPromptSubmit`・`PreToolUse`・`PostToolUse`・`PostToolUseFailure`・`PermissionRequest`・`Stop`・`StopFailure`・`Interrupt`・`SessionEnd`） |
+| `sodatsu-ai-work hook --tool codex` | Codex のフック（`UserPromptSubmit`・`PreToolUse`・`PostToolUse`・`PermissionRequest`・`Stop`・`Interrupt`・`SessionEnd`） |
 | `sodatsu-ai-work prepare "$1"` | git の `prepare-commit-msg` |
 | `sodatsu-ai-work committed` | git の `post-commit` |
 
-- Codex のフックも、入力が同じ形なので `hook --tool codex` で受けられるはず。まだ動かしていない。コミットの側には、環境変数 `AI_WORK_SESSION=codex:<セッションの id>` を渡す。
+- Claude Code と Codex のコミットは、ツールが渡す環境変数で見分ける。ほかのツールは、フックに当たるところから同じ形の JSON を渡し、コミットのときに環境変数 `AI_WORK_SESSION=<ツール>:<セッションの id>` を渡す。
+- Codex は、フォルダとフックを信頼するまでフックを動かさない（[決まり](https://learn.chatgpt.com/docs/hooks.md)）。最初に `/hooks` で中身を見て許す。
+- Codex の砂場（`workspace-write`）は、ふつうは `.git` にも書けないので、コミットは許可を取って砂場の外で動く。`writable_roots` に `.git` を足して砂場の中でコミットするなら、`~/.cache/ai-work` も足す。足していないと、同じ時間を 2 回書かないように、時間の無い行になる。
 - フックが動いていないと、時間の無い `AI-Work: tool=claude-code` だけを書く。途中で届かなくなったら、それまでに測った分だけを書く。
 
 フックが動くかは、Claude Code の始め方で決まる（[設定の決まり](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)）。手元でこのフォルダから始めたときと、クラウドでこのリポジトリだけを選んだときは動く。クラウドで複数のリポジトリを選んだときと、プロジェクトのクラウドのスレッドでは動かない。「動く」はドキュメントの記述で、時間がコミットに載る所までは、まだ本物のセッションで見ていない。
+
+Codex は 0.180.0 の CLI で、`codex exec` と対話の画面の両方を動かして確かめた。モデルの返事だけは、決めた返事を返す手元のサーバーで代わりにした。デスクトップのアプリ、IDE の拡張、クラウドの Codex は確かめていない。
 
 ## 出していない数字
 
