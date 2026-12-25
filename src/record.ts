@@ -30,7 +30,14 @@ export type State = {
   /** コミットの文に書いて、コミットが済むのを待っている分 */
   pending: Spent;
 };
-export const EMPTY: State = { mark: null, waiting: false, running: 0, model: null, spent: {}, pending: {} };
+export const EMPTY: State = {
+  mark: null,
+  waiting: false,
+  running: 0,
+  model: null,
+  spent: {},
+  pending: {},
+};
 /** モデルの名前が分からないうちの分 */
 const NAMELESS = '';
 
@@ -69,7 +76,11 @@ export function onHook(before: State, event: string, model: string | null, now: 
 }
 
 /** コミットの文に書く行と、その後の状態 */
-export function onPrepare(before: State, tool: string, now: number): { lines: string[]; state: State } {
+export function onPrepare(
+  before: State,
+  tool: string,
+  now: number,
+): { lines: string[]; state: State } {
   // 道具が動いていないのにコミットが来たら、フックが途中で届かなくなっている。空いた間を、作業の時間にしない
   const state = before.running > 0 ? count(before, now) : before;
   // 名前が後から分かった分は、その名前に足す
@@ -89,7 +100,10 @@ export function onPrepare(before: State, tool: string, now: number): { lines: st
 /** コミットが途中でやめになると呼ばれないので、その分は次のコミットに回る */
 export function onCommitted(state: State): State {
   const spent = Object.fromEntries(
-    Object.entries(state.spent).map(([model, ms]) => [model, Math.max(0, ms - (state.pending[model] ?? 0))]),
+    Object.entries(state.spent).map(([model, ms]) => [
+      model,
+      Math.max(0, ms - (state.pending[model] ?? 0)),
+    ]),
   );
   return { ...state, spent, pending: {} };
 }
@@ -116,14 +130,18 @@ function save(file: string, state: State): void {
  * コミットしたのがどのツールか。AI_WORK_SESSION（`ツール:id`）が先。人のコミットなら null。
  * Claude Code から Codex を動かすと、両方の印が見える。最後に出来事のあった方が、内側で動いている方
  */
-export function current(env: NodeJS.ProcessEnv = process.env): { tool: string; file: string } | null {
+export function current(
+  env: NodeJS.ProcessEnv = process.env,
+): { tool: string; file: string } | null {
   const [, tool, session] = /^([^:]+):(.+)$/.exec(env['AI_WORK_SESSION'] ?? '') ?? [];
   if (tool !== undefined && session !== undefined) return { tool, file: fileOf(tool, session) };
   const seen = [
     ['claude-code', env['CLAUDE_CODE_SESSION_ID']] as const,
     // CODEX_THREAD_ID は、SESSION の無い版のため
     ['codex', env['CODEX_SESSION_ID'] ?? env['CODEX_THREAD_ID']] as const,
-  ].flatMap(([name, id]) => (id === undefined || id === '' ? [] : [{ tool: name, file: fileOf(name, id) }]));
+  ].flatMap(([name, id]) =>
+    id === undefined || id === '' ? [] : [{ tool: name, file: fileOf(name, id) }],
+  );
   return seen.toSorted((a, b) => (read(b.file).mark ?? 0) - (read(a.file).mark ?? 0))[0] ?? null;
 }
 
@@ -148,12 +166,18 @@ function main([command, ...rest]: string[]): void {
     } catch {
       // 書いたことを残せないと、次のコミットに同じ時間をもう一度書いてしまう
       lines = [formatWork({ tool: who.tool, model: state.model, seconds: null })];
-      console.error(`AI の作業時間を書けなかった: ${DIR} に書き込めない。砂場の中なら、書き込める場所に足す`);
+      console.error(
+        `AI の作業時間を書けなかった: ${DIR} に書き込めない。砂場の中なら、書き込める場所に足す`,
+      );
     }
     const trailers = lines.flatMap((line) => ['--trailer', `AI-Work: ${line}`]);
     // パイプは使わない。Codex の砂場の中では、パイプを作る所で断られる
     const stdio = ['ignore', 'ignore', 'inherit'] as const;
-    execFileSync('git', ['interpret-trailers', '--in-place', '--if-exists', 'add', ...trailers, rest[0]], { stdio: [...stdio] });
+    execFileSync(
+      'git',
+      ['interpret-trailers', '--in-place', '--if-exists', 'add', ...trailers, rest[0]],
+      { stdio: [...stdio] },
+    );
   } else if (command === 'committed') {
     const state = read(who.file);
     if (Object.keys(state.pending).length > 0) save(who.file, onCommitted(state));

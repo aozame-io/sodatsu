@@ -20,9 +20,12 @@ export function themesOf(screen: Screen, view: View): Themes {
   const moved = all.filter(({ finding }) => finding !== null && finding.tone !== 'thin');
   // 画面に無い気づきは、レポートと同じ長さで比べているときだけ出せる
   const others = view.hours === screen.choices.hours ? screen.findings : [];
-  const names = [...new Set([...moved.map(({ metric }) => metric.group), ...others.map(({ group }) => group)])];
+  const names = [
+    ...new Set([...moved.map(({ metric }) => metric.group), ...others.map(({ group }) => group)]),
+  ];
   const first: readonly string[] = view.role === null ? [] : ROLES[view.role].groups;
-  const place = (group: string): number => (first.includes(group) ? first.indexOf(group) : first.length);
+  const place = (group: string): number =>
+    first.includes(group) ? first.indexOf(group) : first.length;
   const isBad = ({ moved: numbers, others: said }: Theme): boolean =>
     [...numbers.map(({ finding }) => finding), ...said].some((finding) => finding?.tone === 'bad');
   const list = names
@@ -38,7 +41,8 @@ export function themesOf(screen: Screen, view: View): Themes {
         (b.moved[0]?.size ?? 0) - (a.moved[0]?.size ?? 0),
     );
   const count = (tone: Finding['tone']): number =>
-    [...moved.map(({ finding }) => finding), ...others].filter((finding) => finding?.tone === tone).length;
+    [...moved.map(({ finding }) => finding), ...others].filter((finding) => finding?.tone === tone)
+      .length;
   return {
     list,
     still: all.filter((item) => !moved.includes(item)),

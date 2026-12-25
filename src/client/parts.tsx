@@ -4,6 +4,7 @@ import { type ComponentChildren, createContext } from 'preact';
 import { useContext, useState } from 'preact/hooks';
 
 import type { Finding } from '../plugin.ts';
+import { rowsIn } from '../view/merge.ts';
 import {
   clock,
   date,
@@ -15,7 +16,6 @@ import {
   spanName,
   titleOf,
 } from '../view/metrics.ts';
-import { rowsIn } from '../view/merge.ts';
 import type { PullRow, Rows } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
 import type { View } from '../view/view.ts';
@@ -59,7 +59,11 @@ export function RepoFilter({ children }: { children: ComponentChildren }) {
   const branch = screen.members.find((one) => one.repo === repo)?.branch ?? rows.branch;
   return (
     <Stack gap="l">
-      <Select aria-label="リポジトリで絞る" value={repo} onChange={(e) => setRepo(e.currentTarget.value)}>
+      <Select
+        aria-label="リポジトリで絞る"
+        value={repo}
+        onChange={(e) => setRepo(e.currentTarget.value)}
+      >
         <option value="">どのリポジトリも</option>
         {links.repos.map(({ name }) => (
           <option key={name} value={name}>
@@ -67,7 +71,9 @@ export function RepoFilter({ children }: { children: ComponentChildren }) {
           </option>
         ))}
       </Select>
-      <AppContext.Provider value={{ ...app, screen: { ...screen, branch, rows: { ...rows, branch } } }}>
+      <AppContext.Provider
+        value={{ ...app, screen: { ...screen, branch, rows: { ...rows, branch } } }}
+      >
         <div key={repo}>{children}</div>
       </AppContext.Provider>
     </Stack>
@@ -158,12 +164,21 @@ export function PullLink({ pull }: { pull: PullRow }) {
   );
 }
 
-export function PullList({ items, max = 3 }: { items: readonly { pull: PullRow; note: string }[]; max?: number }) {
+export function PullList({
+  items,
+  max = 3,
+}: {
+  items: readonly { pull: PullRow; note: string }[];
+  max?: number;
+}) {
   const [shown, setShown] = useState(max);
   const nameOf = useRepoName();
   return (
     <div>
-      <List label="PR" items={items.slice(0, shown).map((item) => ({ id: String(item.pull.id), ...item }))}>
+      <List
+        label="PR"
+        items={items.slice(0, shown).map((item) => ({ id: String(item.pull.id), ...item }))}
+      >
         {({ pull, note }) => (
           <div class="item">
             <PullLink pull={pull} />
@@ -233,7 +248,11 @@ export function PullDrawer({ pull }: { pull: PullRow | null }) {
               {runs.map((run) => `${run.ok ? '通った' : '落ちた'} ${long(run.minutes)}`).join('、')}
             </p>
           )}
-          <Link href={`https://github.com/${pull.repo}/pull/${pull.number}`} target="_blank" rel="noopener">
+          <Link
+            href={`https://github.com/${pull.repo}/pull/${pull.number}`}
+            target="_blank"
+            rel="noopener"
+          >
             GitHub で #{pull.number} を開く
           </Link>
         </Stack>

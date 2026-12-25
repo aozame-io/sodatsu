@@ -112,7 +112,9 @@ function known<T extends string>(value: unknown, all: readonly T[], what: string
   if (typeof value === 'string' && NEEDS_ROWS.includes(value))
     throw new Error(`${what}「${value}」は、PR の題名と時刻が要るので、公開のレポートでは出せない`);
   if (typeof value === 'string' && metricIds.some((id) => value === `${id}:repos`))
-    throw new Error(`${what}「${value}」は、リポジトリを比べるものなので、まとめのページ（設定の overview）でだけ使える`);
+    throw new Error(
+      `${what}「${value}」は、リポジトリを比べるものなので、まとめのページ（設定の overview）でだけ使える`,
+    );
   throw new Error(`${what}「${String(value)}」は無い。あるもの: ${all.join('、')}`);
 }
 function listOf(value: unknown, name: string): unknown[] {
@@ -154,18 +156,23 @@ export function readView(input: unknown, choices: Choices): View {
   for (const [id, value] of Object.entries(fields(given['goals'] ?? {}, 'goals', metricIds)))
     goals[id as MetricId] = amount(value, `goals の ${id}`, 0, 1_000_000);
 
-  const panels = listOf(given['panels'] ?? panelsFor(role, choices), 'panels').map((panel): PanelPlace => {
-    const place = fields(typeof panel === 'string' ? { id: panel } : panel, 'panels の中', [
-      'id',
-      'width',
-      'height',
-    ]);
-    const id = known(place['id'], panelsOf(choices), 'panels の');
-    const size = (name: 'width' | 'height') =>
-      place[name] === undefined ? {} : { [name]: amount(place[name], `${id} の ${name}`, 1, 4) };
-    return { id, ...size('width'), ...size('height') };
-  });
-  noTwice(panels.map(({ id }) => id), 'panels');
+  const panels = listOf(given['panels'] ?? panelsFor(role, choices), 'panels').map(
+    (panel): PanelPlace => {
+      const place = fields(typeof panel === 'string' ? { id: panel } : panel, 'panels の中', [
+        'id',
+        'width',
+        'height',
+      ]);
+      const id = known(place['id'], panelsOf(choices), 'panels の');
+      const size = (name: 'width' | 'height') =>
+        place[name] === undefined ? {} : { [name]: amount(place[name], `${id} の ${name}`, 1, 4) };
+      return { id, ...size('width'), ...size('height') };
+    },
+  );
+  noTwice(
+    panels.map(({ id }) => id),
+    'panels',
+  );
   return {
     pages,
     role,
@@ -183,7 +190,9 @@ export function readView(input: unknown, choices: Choices): View {
 /** 設定ファイルの view に貼れる形 */
 export function viewText({ pages, role, hours, limits, goals, panels }: View): string {
   const list = (items: readonly unknown[]): string =>
-    items.length === 0 ? '[]' : `[\n${items.map((item) => `    ${JSON.stringify(item)}`).join(',\n')}\n  ]`;
+    items.length === 0
+      ? '[]'
+      : `[\n${items.map((item) => `    ${JSON.stringify(item)}`).join(',\n')}\n  ]`;
   return `{
   "pages": ${JSON.stringify(pages)},
   "role": ${JSON.stringify(role)},

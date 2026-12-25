@@ -3,8 +3,8 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { type Data, openData, type ResultsFrom } from '../data/read.ts';
 import type { OutsideFiles } from '../data/outside.ts';
+import { type Data, openData, type ResultsFrom } from '../data/read.ts';
 import type { JobData, RunData } from '../data/types.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
 import { minutes, type WorkHours } from '../time.ts';
@@ -139,13 +139,21 @@ export type Repo = {
   notes: string[];
 };
 
-export type ReadOptions = { since: number | null; maxPulls: number; maxRows?: number; cache: string; download?: Download; graph?: Graph };
+export type ReadOptions = {
+  since: number | null;
+  maxPulls: number;
+  maxRows?: number;
+  cache: string;
+  download?: Download;
+  graph?: Graph;
+};
 
 type Result = Pick<Run, 'sha' | 'conclusion'>;
 /** CI の回を結ぶのに見るもの */
 export type Linkable = Pick<Pull, 'number' | 'branch' | 'headRepo' | 'created' | 'closed' | 'shas'>;
 type PullRun = Pick<Run, 'sha' | 'branch' | 'headRepo' | 'start' | 'conclusion'>;
-const decided = (run: Result): boolean => run.conclusion === 'failure' || run.conclusion === 'success';
+const decided = (run: Result): boolean =>
+  run.conclusion === 'failure' || run.conclusion === 'success';
 
 export function redSpans(mainRuns: readonly Pick<Run, 'start' | 'end' | 'conclusion'>[]): Red[] {
   const out: Red[] = [];
@@ -194,7 +202,10 @@ function linkOf(
 }
 
 /** PR に結べた回だけを、入力の順で返す */
-export function linksOf<R extends PullRun>(pulls: readonly Linkable[], pullRuns: readonly R[]): Link<R>[] {
+export function linksOf<R extends PullRun>(
+  pulls: readonly Linkable[],
+  pullRuns: readonly R[],
+): Link<R>[] {
   const having = new Map<string, Linkable[]>();
   for (const pr of pulls)
     for (const sha of pr.shas) having.set(sha, [...(having.get(sha) ?? []), pr]);
@@ -210,7 +221,8 @@ export function runsByPullOf<R extends PullRun>(
   pullRuns: readonly R[],
 ): Map<number, R[]> {
   const out = new Map<number, R[]>();
-  for (const { run, pull } of linksOf(pulls, pullRuns)) out.set(pull, [...(out.get(pull) ?? []), run]);
+  for (const { run, pull } of linksOf(pulls, pullRuns))
+    out.set(pull, [...(out.get(pull) ?? []), run]);
   return out;
 }
 
@@ -323,7 +335,10 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
       const again = list.filter(({ attempt }) => attempt > 1).map(({ id }) => ({ id, attempt: 1 }));
       const before = new Map((await data.attempts(again)).map((row) => [row.run, row]));
       const tries = list.map((run) => {
-        const { conclusion, endedAt } = before.get(run.id) ?? { conclusion: run.conclusion, endedAt: run.end };
+        const { conclusion, endedAt } = before.get(run.id) ?? {
+          conclusion: run.conclusion,
+          endedAt: run.end,
+        };
         return { ...run, attempt: 1, conclusion: outcomeOf(conclusion), end: endedAt ?? run.end };
       });
       const jobs = await data.jobs(tries);
@@ -355,9 +370,7 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
     }),
     landings: once(async () => landingsOf(await data.commits(), await pulls())),
     commits: once(async () => (await data.commits()).map(({ message }) => message)),
-    size: once(async () =>
-      options.clone === undefined ? [] : sizeOf(options.clone, categories),
-    ),
+    size: once(async () => (options.clone === undefined ? [] : sizeOf(options.clone, categories))),
     api: (path) => data.api(path),
   };
 }

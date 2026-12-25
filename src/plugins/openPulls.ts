@@ -18,10 +18,16 @@ export type Stacked = {
 /** 開いている PR の積み重なり。入れる先が、ほかの開いている PR のブランチなら、その上に積んでいる */
 export function stackOf(pulls: readonly Pull[]): Stacked[] {
   const open = pulls.filter(({ state }) => state === 'open');
-  const parentOf = (pr: Pull): Pull | undefined => open.find((o) => o !== pr && o.branch === pr.base);
+  const parentOf = (pr: Pull): Pull | undefined =>
+    open.find((o) => o !== pr && o.branch === pr.base);
   const chain = (pr: Pull): Pull[] => {
     const out: Pull[] = [];
-    for (let at = parentOf(pr); at !== undefined && at !== pr && !out.includes(at); at = parentOf(at)) out.push(at);
+    for (
+      let at = parentOf(pr);
+      at !== undefined && at !== pr && !out.includes(at);
+      at = parentOf(at)
+    )
+      out.push(at);
     return out;
   };
   const chains = new Map(open.map((pr) => [pr, chain(pr)]));
@@ -59,7 +65,8 @@ export const openPulls = definePlugin<Data>({
     for (let at = period.now; at >= first; at -= step) {
       points.unshift({
         label: short(at, unit === HOUR ? 'hour' : 'day', period.tz),
-        value: pulls.filter(({ created, closed }) => created <= at && (closed ?? Infinity) > at).length,
+        value: pulls.filter(({ created, closed }) => created <= at && (closed ?? Infinity) > at)
+          .length,
       });
     }
     const bottoms = stack.filter(({ below }) => below === 0).toSorted((a, b) => b.above - a.above);

@@ -95,15 +95,20 @@ export const output = definePlugin<Data>({
     ];
   },
   overview: (all) => [
-    perRepo('全期間', ['マージした PR', '直しの割合（%）', 'リリース', '行数の中央値'], all, (d) => {
-      const rows = d.flatMap((data) => data.rows);
-      return [
-        rows.length,
-        [percent(rows.filter((row) => row.kind === '直し').length, rows.length), rows.length],
-        total(d, (data) => data.releases),
-        [round(median(rows.map((row) => row.lines))), rows.length],
-      ];
-    }),
+    perRepo(
+      '全期間',
+      ['マージした PR', '直しの割合（%）', 'リリース', '行数の中央値'],
+      all,
+      (d) => {
+        const rows = d.flatMap((data) => data.rows);
+        return [
+          rows.length,
+          [percent(rows.filter((row) => row.kind === '直し').length, rows.length), rows.length],
+          total(d, (data) => data.releases),
+          [round(median(rows.map((row) => row.lines))), rows.length],
+        ];
+      },
+    ),
     ...mostly(all),
   ],
   findings({ rows }, { period }) {

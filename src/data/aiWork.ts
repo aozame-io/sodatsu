@@ -27,7 +27,11 @@ export function parseWork(text: string): AiWork[] {
     if (tool === '') return [];
     const active = /^(\d+)s$/.exec(fields.get('active') ?? '')?.[1];
     return [
-      { tool, model: fields.get('model') || null, seconds: active === undefined ? null : Number(active) },
+      {
+        tool,
+        model: fields.get('model') || null,
+        seconds: active === undefined ? null : Number(active),
+      },
     ];
   });
 }

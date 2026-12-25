@@ -1,8 +1,8 @@
 import { TruckIcon } from '@soroe/icons/preact';
 
+import { changes, ENOUGH } from '../findings.ts';
 import type { Pull } from '../github/pulls.ts';
 import type { Repo, Run } from '../github/repo.ts';
-import { changes, ENOUGH } from '../findings.ts';
 import { median, numbers, percent, quantile, round1 } from '../math.ts';
 import { inside, type Period, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
@@ -39,9 +39,14 @@ type Data = {
 };
 
 /** 出せた時刻と、失敗も入れた回 */
-async function deploysOf({ options, data, releases }: Repo): Promise<Pick<Data, 'tries' | 'source'> & { times: number[] }> {
+async function deploysOf({
+  options,
+  data,
+  releases,
+}: Repo): Promise<Pick<Data, 'tries' | 'source'> & { times: number[] }> {
   const from = options.deploys ?? 'releases';
-  if (from === 'releases') return { source: 'リリースを出した回数', tries: null, times: await releases() };
+  if (from === 'releases')
+    return { source: 'リリースを出した回数', tries: null, times: await releases() };
   const tries =
     'environment' in from
       ? (await data.deployments()).flatMap(({ environment, result, finishedAt }) =>
@@ -55,7 +60,10 @@ async function deploysOf({ options, data, releases }: Repo): Promise<Pick<Data, 
             : [],
         );
   const times = tries.filter(({ ok }) => ok).map(({ at }) => at);
-  const source = 'environment' in from ? `環境「${from.environment}」に出した回数` : `${from.workflow} が通った回数`;
+  const source =
+    'environment' in from
+      ? `環境「${from.environment}」に出した回数`
+      : `${from.workflow} が通った回数`;
   return { source, tries, times: times.toSorted((a, b) => a - b) };
 }
 
@@ -69,7 +77,9 @@ async function outsideTrouble(repo: Repo, merged: readonly Pull[]): Promise<Trou
   const fixed = all.flatMap(({ fixedBy }) => fixedBy ?? []);
   return {
     list: all.map(({ startedAt, resolvedAt }) => ({ at: startedAt, end: resolvedAt })),
-    fixes: all.some(({ fixedBy }) => fixedBy !== null) ? new Set(merged.filter(({ number }) => fixed.includes(number))) : null,
+    fixes: all.some(({ fixedBy }) => fixedBy !== null)
+      ? new Set(merged.filter(({ number }) => fixed.includes(number)))
+      : null,
   };
 }
 
@@ -79,7 +89,8 @@ async function troubleOf(repo: Repo, merged: readonly Pull[], label: string): Pr
     ? (await repo.data.issues()).filter(({ labels }) => labels.includes(label))
     : [];
   const own = new Set(issues.map(({ number }) => number));
-  const closing = (pr: Pull): boolean => closesOf(pr.body, repo.name).some((number) => own.has(number));
+  const closing = (pr: Pull): boolean =>
+    closesOf(pr.body, repo.name).some((number) => own.has(number));
   const list: Trouble[] = [
     ...issues.map(({ createdAt, closedAt }) => ({ at: createdAt, end: closedAt })),
     // Issue を閉じる PR は、同じ障害。2 回数えない
@@ -96,7 +107,9 @@ export function judge(
   merged: readonly (Pick<Pull, 'kind'> & { merged: number })[],
   trouble: { list: readonly Trouble[]; fixes: ReadonlySet<unknown> | null } | null,
 ): Deploy[] {
-  const blamed = new Set((trouble?.list ?? []).map(({ at }) => times.findLast((time) => time <= at)));
+  const blamed = new Set(
+    (trouble?.list ?? []).map(({ at }) => times.findLast((time) => time <= at)),
+  );
   return times.map((at, i) => {
     const mine = merged.filter((pr) => pr.merged <= at && pr.merged > (times[i - 1] ?? 0));
     const fixes = trouble?.fixes ?? null;
@@ -121,7 +134,11 @@ function measure(all: readonly Data[], span: Span) {
   const tries = all.flatMap((d) => d.tries ?? []).filter(({ at }) => inside(at, span));
   // 障害で数えるリポジトリと、CI で代わりにするリポジトリが混ざることがある
   const judged = [
-    ...all.filter((d) => d.incidents).flatMap((d) => d.deploys).filter(({ at }) => inside(at, span)).map(({ failed }) => failed),
+    ...all
+      .filter((d) => d.incidents)
+      .flatMap((d) => d.deploys)
+      .filter(({ at }) => inside(at, span))
+      .map(({ failed }) => failed),
     ...decided(all.filter((d) => !d.incidents).flatMap((d) => d.mainRuns))
       .filter((run) => inside(run.start, span))
       .map((run) => run.conclusion === 'failure'),
@@ -217,7 +234,10 @@ export const delivery = definePlugin<Data>({
       recoveries:
         trouble === null
           ? await repo.red()
-          : trouble.list.map(({ at, end }) => ({ from: at, minutes: end === null ? null : minutes(at, end) })),
+          : trouble.list.map(({ at, end }) => ({
+              from: at,
+              minutes: end === null ? null : minutes(at, end),
+            })),
       mainRuns: trouble === null ? await repo.mainRuns() : [],
       days: pulls.length === 0 ? 0 : Math.max(last - first, HOUR) / (24 * HOUR),
     };
@@ -312,7 +332,15 @@ export const delivery = definePlugin<Data>({
   overview: (all, { period }) => [
     perRepo(
       `直近${period.label}`,
-      ['マージ', 'デプロイ', 'リードタイム（時間）', '失敗率（%）', '復旧（分）', 'やり直し（%）', 'マージ待ち（分）'],
+      [
+        'マージ',
+        'デプロイ',
+        'リードタイム（時間）',
+        '失敗率（%）',
+        '復旧（分）',
+        'やり直し（%）',
+        'マージ待ち（分）',
+      ],
       all,
       (data) => {
         const m = measure(data, period.last);

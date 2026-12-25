@@ -55,7 +55,10 @@ export function elapsed(from: number, to: number, tz: number, work?: WorkHours):
   let total = 0;
   for (let day = Math.floor(start / DAY) * DAY; day < end; day += DAY) {
     if (!days.includes(new Date(day).getUTCDay())) continue;
-    total += Math.max(0, Math.min(end, day + work.to * HOUR) - Math.max(start, day + work.from * HOUR));
+    total += Math.max(
+      0,
+      Math.min(end, day + work.to * HOUR) - Math.max(start, day + work.from * HOUR),
+    );
   }
   return total;
 }

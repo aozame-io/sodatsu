@@ -8,12 +8,23 @@ import { prRisk, type Reading } from './pr-risk.ts';
  */
 export function readSoroe(comment: string): Reading | null {
   if (!comment.includes('<!-- soroe-review-notes -->')) return null;
-  const items = [...comment.matchAll(/^\| \S+ [高中低] \*\*(\d(?:\.\d+)?)\*\* \|(.*)\|\s*$/gmu)].map((row) => {
+  const items = [
+    ...comment.matchAll(/^\| \S+ [高中低] \*\*(\d(?:\.\d+)?)\*\* \|(.*)\|\s*$/gmu),
+  ].map((row) => {
     // 表の中の縦棒は \| と書いてある
     const look = (row[2] ?? '').split(/(?<!\\)\|/u).at(-1) ?? '';
-    return { score: Number(row[1]), look: look.replaceAll(String.raw`\|`, '|').replaceAll('`', '').trim() };
+    return {
+      score: Number(row[1]),
+      look: look
+        .replaceAll(String.raw`\|`, '|')
+        .replaceAll('`', '')
+        .trim(),
+    };
   });
-  return items.reduce<Reading | null>((top, item) => (top === null || item.score > top.score ? item : top), null);
+  return items.reduce<Reading | null>(
+    (top, item) => (top === null || item.score > top.score ? item : top),
+    null,
+  );
 }
 
 export default defineConfig({

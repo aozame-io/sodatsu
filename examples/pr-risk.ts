@@ -5,7 +5,15 @@
  */
 import { type ComponentChild, h } from 'preact';
 
-import { definePlugin, type Finding, median, percent, type Plugin, type Run, sum } from '../src/index.ts';
+import {
+  definePlugin,
+  type Finding,
+  median,
+  percent,
+  type Plugin,
+  type Run,
+  sum,
+} from '../src/index.ts';
 
 type Cell = string | number | null;
 export type Band = '高' | '中' | '低';
@@ -84,14 +92,22 @@ const rate = (values: readonly (boolean | null)[]): Rate => ({
 const brokeRate = (prs: readonly Scored[]): Rate => rate(prs.map((pr) => pr.brokeMain));
 const failRate = (prs: readonly Scored[]): Rate =>
   rate(prs.map((pr) => (pr.fails === null ? null : pr.fails > 0)));
-const shown = ({ hit, all }: Rate): Cell => (all === 0 ? null : `${percent(hit, all)}%（${hit} / ${all}）`);
+const shown = ({ hit, all }: Rate): Cell =>
+  all === 0 ? null : `${percent(hit, all)}%（${hit} / ${all}）`;
 const mergedOnly = (prs: readonly Scored[]): Scored[] => prs.filter((pr) => pr.state === 'merged');
-const inBand = (prs: readonly Scored[], band: Band): Scored[] => prs.filter((pr) => pr.band === band);
+const inBand = (prs: readonly Scored[], band: Band): Scored[] =>
+  prs.filter((pr) => pr.band === band);
 
 function bandRows(prs: readonly Scored[]): Cell[][] {
   return BANDS.map((band) => {
     const own = inBand(mergedOnly(prs), band);
-    return [band, own.length, median(own.map((pr) => pr.lines)), shown(failRate(own)), shown(brokeRate(own))];
+    return [
+      band,
+      own.length,
+      median(own.map((pr) => pr.lines)),
+      shown(failRate(own)),
+      shown(brokeRate(own)),
+    ];
   });
 }
 
@@ -101,7 +117,10 @@ export function verdict(prs: readonly Scored[], branch: string): Finding {
   const [high, low] = [of('高'), of('低')];
   const text = `${branch} の CI が落ちたのは、点が「高」の PR で ${high.hit} / ${high.all} 本、「低」で ${low.hit} / ${low.all} 本`;
   if (high.all < ENOUGH || low.all < ENOUGH)
-    return { tone: 'thin', text: `${text}。どちらかが ${ENOUGH} 本に届かず、点が当たっているかはまだ言えない` };
+    return {
+      tone: 'thin',
+      text: `${text}。どちらかが ${ENOUGH} 本に届かず、点が当たっているかはまだ言えない`,
+    };
   return high.hit / high.all > low.hit / low.all
     ? { tone: 'good', text: `${text}。点が高い方がよく落ちている` }
     : { tone: 'bad', text: `${text}。点が高くても、落ちやすくはなっていない` };
@@ -113,7 +132,12 @@ const LEFT = 56;
 const FLOOR = H - 26;
 
 /** 横がマージした時刻、縦が点。既定ブランチが落ちた PR は、色と形（×）で分ける */
-function dots(prs: readonly Scored[], { high, middle }: RiskOptions, branch: string, tz: number): ComponentChild {
+function dots(
+  prs: readonly Scored[],
+  { high, middle }: RiskOptions,
+  branch: string,
+  tz: number,
+): ComponentChild {
   const known = prs.flatMap((pr) => (pr.merged === null ? [] : [{ ...pr, merged: pr.merged }]));
   if (known.length === 0) return h('p', null, '点の付いた、マージ済みの PR がまだ無い');
   const from = Math.min(...known.map((pr) => pr.merged));
@@ -134,20 +158,39 @@ function dots(prs: readonly Scored[], { high, middle }: RiskOptions, branch: str
     .map((pr) => {
       const [cx, cy] = [x(pr.merged), y(pr.score)];
       const broke = pr.brokeMain === true;
-      const result = broke ? `${branch} の CI が落ちた` : pr.brokeMain === null ? '結果なし' : '通った';
+      const result = broke
+        ? `${branch} の CI が落ちた`
+        : pr.brokeMain === null
+          ? '結果なし'
+          : '通った';
       return h(
         'g',
         { 'data-tip': `#${pr.number} ${pr.title}: ${pr.score.toFixed(2)}、${result}` },
         broke
-          ? h('path', { d: `M${cx - 5},${cy - 5}l10,10m0,-10l-10,10`, style: 'stroke:var(--soroe-danger);stroke-width:3;stroke-linecap:round' })
-          : h('circle', { cx, cy, r: 4, style: 'fill:var(--soroe-accent);fill-opacity:.45;stroke:var(--soroe-surface)' }),
+          ? h('path', {
+              d: `M${cx - 5},${cy - 5}l10,10m0,-10l-10,10`,
+              style: 'stroke:var(--soroe-danger);stroke-width:3;stroke-linecap:round',
+            })
+          : h('circle', {
+              cx,
+              cy,
+              r: 4,
+              style: 'fill:var(--soroe-accent);fill-opacity:.45;stroke:var(--soroe-surface)',
+            }),
         h('circle', { cx, cy, r: 11, style: 'fill:transparent' }),
       );
     });
   return h(
     'div',
     { class: 'chart' },
-    h('p', null, h('span', { style: 'color:var(--soroe-accent)' }, '●'), ` ${branch} の CI が通った・結果なし　`, h('strong', { style: 'color:var(--soroe-danger)' }, '✕'), ` ${branch} の CI が落ちた`),
+    h(
+      'p',
+      null,
+      h('span', { style: 'color:var(--soroe-accent)' }, '●'),
+      ` ${branch} の CI が通った・結果なし　`,
+      h('strong', { style: 'color:var(--soroe-danger)' }, '✕'),
+      ` ${branch} の CI が落ちた`,
+    ),
     h(
       'svg',
       { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'PR ごとの点と、マージした時刻' },
@@ -164,7 +207,11 @@ function dots(prs: readonly Scored[], { high, middle }: RiskOptions, branch: str
 
 const waited = (from: number, now: number): string => {
   const hours = (now - from) / 3_600_000;
-  return hours < 1 ? '1 時間以内' : hours < 48 ? `${Math.floor(hours)} 時間前から` : `${Math.floor(hours / 24)} 日前から`;
+  return hours < 1
+    ? '1 時間以内'
+    : hours < 48
+      ? `${Math.floor(hours)} 時間前から`
+      : `${Math.floor(hours / 24)} 日前から`;
 };
 
 function next(all: readonly Open[], bandOf: (score: number) => Band, now: number): ComponentChild {
@@ -177,7 +224,8 @@ function next(all: readonly Open[], bandOf: (score: number) => Band, now: number
       ...(pr.ci === '結果なし' ? ['CI の結果なし'] : []),
       ...(pr.stale ? ['点を付けた後に push がある'] : []),
     ].join('、');
-  const mark = (pr: Open): string => (pr.score === null ? '' : `${bandOf(pr.score)} ${pr.score.toFixed(2)} `);
+  const mark = (pr: Open): string =>
+    pr.score === null ? '' : `${bandOf(pr.score)} ${pr.score.toFixed(2)} `;
   const ready = open.filter((pr) => holdOf(pr) === null);
   const held = open.filter((pr) => holdOf(pr) !== null);
   return h(
@@ -189,14 +237,27 @@ function next(all: readonly Open[], bandOf: (score: number) => Band, now: number
           'ol',
           { class: 'findings' },
           ready.map((pr) =>
-            h('li', { style: 'margin-block-end:var(--soroe-space-s)' }, h('strong', null, mark(pr)), link(pr), `（${facts(pr)}）`, pr.look === '' ? null : h('div', null, `見てほしいこと: ${pr.look}`)),
+            h(
+              'li',
+              { style: 'margin-block-end:var(--soroe-space-s)' },
+              h('strong', null, mark(pr)),
+              link(pr),
+              `（${facts(pr)}）`,
+              pr.look === '' ? null : h('div', null, `見てほしいこと: ${pr.look}`),
+            ),
           ),
         ),
     held.length === 0
       ? null
       : [
           h('p', null, h('strong', null, 'まだ見なくてよいか、点が無い PR')),
-          h('ul', { class: 'findings' }, held.map((pr) => h('li', null, `${holdOf(pr)}: ${mark(pr)}`, link(pr), `（${facts(pr)}）`))),
+          h(
+            'ul',
+            { class: 'findings' },
+            held.map((pr) =>
+              h('li', null, `${holdOf(pr)}: ${mark(pr)}`, link(pr), `（${facts(pr)}）`),
+            ),
+          ),
         ],
   );
 }
@@ -205,7 +266,8 @@ type Comment = { body?: string; issue_url: string; updated_at: string };
 type OpenRow = { number: number; draft?: boolean; head: { sha: string } };
 
 export function prRisk(options: RiskOptions): Plugin<RiskData> {
-  const bandOf = (score: number): Band => (score >= options.high ? '高' : score >= options.middle ? '中' : '低');
+  const bandOf = (score: number): Band =>
+    score >= options.high ? '高' : score >= options.middle ? '中' : '低';
   return definePlugin<RiskData>({
     name: 'pr-risk',
     title: 'PR のリスク（試作）',
@@ -213,11 +275,14 @@ export function prRisk(options: RiskOptions): Plugin<RiskData> {
     async collect({ repo }) {
       const scores = new Map<number, Reading & { at: number }>();
       for (let page = 1; ; page += 1) {
-        const rows = (await repo.api(`issues/comments?sort=created&direction=asc&per_page=100&page=${page}`)) as Comment[];
+        const rows = (await repo.api(
+          `issues/comments?sort=created&direction=asc&per_page=100&page=${page}`,
+        )) as Comment[];
         for (const { body, issue_url, updated_at } of rows) {
           const got = options.read(body ?? '');
           // 同じ PR に 2 つあれば、新しい方
-          if (got !== null) scores.set(Number(issue_url.split('/').at(-1)), { ...got, at: Date.parse(updated_at) });
+          if (got !== null)
+            scores.set(Number(issue_url.split('/').at(-1)), { ...got, at: Date.parse(updated_at) });
         }
         if (rows.length < 100) break;
       }
@@ -229,10 +294,25 @@ export function prRisk(options: RiskOptions): Plugin<RiskData> {
         const { number, title, state, merged } = pr;
         const { fails, brokeMain } = checks.get(number) ?? { fails: null, brokeMain: null };
         const url = `https://github.com/${repo.name}/pull/${number}`;
-        return [{ number, title, url, state, merged, score, band: bandOf(score), lines: pr.netAdditions + pr.netDeletions, fails, brokeMain }];
+        return [
+          {
+            number,
+            title,
+            url,
+            state,
+            merged,
+            score,
+            band: bandOf(score),
+            lines: pr.netAdditions + pr.netDeletions,
+            fails,
+            brokeMain,
+          },
+        ];
       });
       // 点を付け始める前の PR は、付け忘れに数えない
-      const missing = pulls.filter((pr) => pr.number >= first && pr.state !== 'closed' && !scores.has(pr.number));
+      const missing = pulls.filter(
+        (pr) => pr.number >= first && pr.state !== 'closed' && !scores.has(pr.number),
+      );
 
       const byNumber = new Map(pulls.map((pr) => [pr.number, pr]));
       const runs = await repo.pullRuns();
@@ -273,17 +353,47 @@ export function prRisk(options: RiskOptions): Plugin<RiskData> {
           type: 'text',
           text: 'CI が通っていて点の付いた PR を、点の高い順に並べた。同じ点なら、先に開いた方が上。このレポートを作った時点のもので、その後の push は入っていない。',
         },
-        { type: 'stat', label: '点の付いた PR', value: scored.length, unit: '本', hint: `付け始めてから、付いていないのは ${missing} 本` },
-        { type: 'stat', label: '「高」でマージした PR', value: highs.length, unit: '本', hint: `点の付いたマージ済み ${merged.length} 本のうち` },
-        { type: 'stat', label: '点の中央値', value: middle === null ? null : middle.toFixed(2), hint: '0〜1。開いている PR も含む' },
-        { type: 'html', title: `点と、入れた後の ${repo.branch} の CI`, node: dots(merged, options, repo.branch, period.tz) },
+        {
+          type: 'stat',
+          label: '点の付いた PR',
+          value: scored.length,
+          unit: '本',
+          hint: `付け始めてから、付いていないのは ${missing} 本`,
+        },
+        {
+          type: 'stat',
+          label: '「高」でマージした PR',
+          value: highs.length,
+          unit: '本',
+          hint: `点の付いたマージ済み ${merged.length} 本のうち`,
+        },
+        {
+          type: 'stat',
+          label: '点の中央値',
+          value: middle === null ? null : middle.toFixed(2),
+          hint: '0〜1。開いている PR も含む',
+        },
+        {
+          type: 'html',
+          title: `点と、入れた後の ${repo.branch} の CI`,
+          node: dots(merged, options, repo.branch, period.tz),
+        },
         {
           type: 'table',
           title: '点は当たっているか',
-          head: ['段', 'マージした PR', '行の中央値', 'PR の CI が落ちた', `${repo.branch} の CI が落ちた`],
+          head: [
+            '段',
+            'マージした PR',
+            '行の中央値',
+            'PR の CI が落ちた',
+            `${repo.branch} の CI が落ちた`,
+          ],
           rows: bandRows(scored),
         },
-        { type: 'text', text: `${verdict(scored, repo.branch).text}。落ちた回には、試験の不安定さや CI の環境が原因のものも入る。` },
+        {
+          type: 'text',
+          text: `${verdict(scored, repo.branch).text}。落ちた回には、試験の不安定さや CI の環境が原因のものも入る。`,
+        },
         { type: 'bars', title: '点の散らばり', unit: '本', points: steps },
       ];
     },
@@ -300,7 +410,10 @@ export function prRisk(options: RiskOptions): Plugin<RiskData> {
           shown(brokeRate(mergedOnly(data.scored))),
         ]),
       },
-      { type: 'text', text: `合わせて ${sum(all.map(({ data }) => data.scored.length))} 本。点の付け方がリポジトリで違うと、段は比べられない。` },
+      {
+        type: 'text',
+        text: `合わせて ${sum(all.map(({ data }) => data.scored.length))} 本。点の付け方がリポジトリで違うと、段は比べられない。`,
+      },
     ],
   });
 }

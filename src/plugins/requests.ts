@@ -37,7 +37,9 @@ export const requests = definePlugin<Data>({
     );
     // 2 つ以上閉じていれば、始めに書いてあるもの
     const idOf = (body: string): string | undefined =>
-      own?.pattern === undefined ? closesOf(body, repo.name)[0]?.toString() : own.pattern.exec(body)?.[1];
+      own?.pattern === undefined
+        ? closesOf(body, repo.name)[0]?.toString()
+        : own.pattern.exec(body)?.[1];
     const groups = Map.groupBy(await repo.pulls(), (pr) => idOf(pr.body));
     const rows: Row[] = [];
     for (const [id, pulls] of groups) {

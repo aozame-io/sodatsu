@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
-import { idleOf, spread } from '../src/plugins/ciTime.ts';
 import { change } from '../src/findings.ts';
-import { checksOf, linksOf, redSpans } from '../src/github/repo.ts';
 import type { Pull } from '../src/github/pulls.ts';
+import { checksOf, linksOf, redSpans } from '../src/github/repo.ts';
 import { median, percent, quantile } from '../src/math.ts';
+import { idleOf, spread } from '../src/plugins/ciTime.ts';
 import {
   aiNames,
   categoryNames,
@@ -71,7 +71,13 @@ describe('数え方', () => {
 });
 
 describe('CI', () => {
-  const run = (sha: string, start: number, conclusion: string, branch = 'b', headRepo: string | null = 'a/b') => ({
+  const run = (
+    sha: string,
+    start: number,
+    conclusion: string,
+    branch = 'b',
+    headRepo: string | null = 'a/b',
+  ) => ({
     sha,
     branch,
     headRepo,
@@ -81,16 +87,35 @@ describe('CI', () => {
   });
 
   test('赤かった区間は、落ちてから次に通るまで。続けて落ちても 1 つ', () => {
-    const runs = [run('a', 0, 'failure'), run('b', 60_000, 'failure'), run('c', 600_000, 'success')];
+    const runs = [
+      run('a', 0, 'failure'),
+      run('b', 60_000, 'failure'),
+      run('c', 600_000, 'success'),
+    ];
     expect(redSpans(runs)).toEqual([{ from: 1, minutes: 10 }]);
     expect(redSpans([run('a', 0, 'failure'), run('b', 5, 'cancelled')])).toEqual([
       { from: 1, minutes: null },
     ]);
   });
 
-  const pull = (number: number, shas: string[], span: [number, number | null], branch = `b${number}`, headRepo = 'a/b') => {
+  const pull = (
+    number: number,
+    shas: string[],
+    span: [number, number | null],
+    branch = `b${number}`,
+    headRepo = 'a/b',
+  ) => {
     const [created, closed] = span;
-    return { number, shas, branch, headRepo, created, closed, merged: closed, mergeSha: `m${number}` } as Pull;
+    return {
+      number,
+      shas,
+      branch,
+      headRepo,
+      created,
+      closed,
+      merged: closed,
+      mergeSha: `m${number}`,
+    } as Pull;
   };
 
   test('CI の回は、コミットの sha で PR に結ぶ', () => {
@@ -98,7 +123,12 @@ describe('CI', () => {
     const checks = checksOf(
       [pull(1, ['x'], [0, 9], 'b'), pull(2, ['y'], [0, 9], 'b'), pull(3, ['z'], [0, 9], 'b')],
       [run('m2', 0, 'failure')],
-      [run('x', 0, 'failure'), run('x', 1, 'success'), run('y', 2, 'success'), run('z', 3, 'cancelled')],
+      [
+        run('x', 0, 'failure'),
+        run('x', 1, 'success'),
+        run('y', 2, 'success'),
+        run('z', 3, 'cancelled'),
+      ],
     );
     expect(checks.get(1)).toEqual({ fails: 1, brokeMain: null });
     expect(checks.get(2)).toEqual({ fails: 0, brokeMain: true });
@@ -123,16 +153,32 @@ describe('CI', () => {
   });
 
   test('force-push で消えたコミットの回は、走ったときに同じブランチから開いていた PR に結ぶ', () => {
-    const pulls = [pull(1, ['x'], [0, 10], 'b'), pull(2, ['y'], [20, null], 'b'), pull(3, ['z'], [20, null], 'b', 'fork/b')];
+    const pulls = [
+      pull(1, ['x'], [0, 10], 'b'),
+      pull(2, ['y'], [20, null], 'b'),
+      pull(3, ['z'], [20, null], 'b', 'fork/b'),
+    ];
     const linked = (...runs: ReturnType<typeof run>[]) =>
-      [...checksOf(pulls, [], runs)].filter(([, { fails }]) => fails === 1).map(([number]) => number);
+      [...checksOf(pulls, [], runs)]
+        .filter(([, { fails }]) => fails === 1)
+        .map(([number]) => number);
     expect(linked(run('gone', 5, 'failure'))).toEqual([1]);
     expect(linked(run('gone', 25, 'failure'))).toEqual([2]);
     expect(linked(run('gone', 25, 'failure', 'b', 'fork/b'))).toEqual([3]);
     // 開いている PR が無い、別のフォーク、別のブランチ
-    expect(linked(run('gone', 15, 'failure'), run('gone', 25, 'failure', 'b', 'other/b'), run('gone', 25, 'failure', 'c'))).toEqual([]);
+    expect(
+      linked(
+        run('gone', 15, 'failure'),
+        run('gone', 25, 'failure', 'b', 'other/b'),
+        run('gone', 25, 'failure', 'c'),
+      ),
+    ).toEqual([]);
     // 同じブランチから 2 本開いていれば、決めない
-    const two = checksOf([pull(1, ['x'], [0, 9], 'b'), pull(2, ['y'], [0, 9], 'b')], [], [run('gone', 5, 'failure')]);
+    const two = checksOf(
+      [pull(1, ['x'], [0, 9], 'b'), pull(2, ['y'], [0, 9], 'b')],
+      [],
+      [run('gone', 5, 'failure')],
+    );
     expect([...two.values()].map(({ fails }) => fails)).toEqual([null, null]);
   });
 
@@ -141,22 +187,33 @@ describe('CI', () => {
       linksOf(pulls, runs).map((link) => [link.pull, link.by]);
     // b を使い回した。1 のコミットの回と、2 の消えたコミットの回
     const reused = [pull(1, ['x'], [0, 10], 'b'), pull(2, ['y'], [12, null], 'b')];
-    expect(by(reused, run('x', 5, 'success'), run('y', 15, 'success'), run('gone', 15, 'success'))).toEqual([
+    expect(
+      by(reused, run('x', 5, 'success'), run('y', 15, 'success'), run('gone', 15, 'success')),
+    ).toEqual([
       [1, 'sha'],
       [2, 'sha'],
       [2, 'branch'],
     ]);
     // ブランチの名前を変えた PR は、コミットで分かる
-    expect(by([pull(1, ['x'], [0, 30], 'new')], run('x', 5, 'success', 'old'))).toEqual([[1, 'sha']]);
+    expect(by([pull(1, ['x'], [0, 30], 'new')], run('x', 5, 'success', 'old'))).toEqual([
+      [1, 'sha'],
+    ]);
     // 1 を閉じた後、同じコミットで 2 を出し、force-push した。x は 1 にしか残っていないが、15 に走ったのは 2 の CI
     expect(by(reused, run('x', 15, 'success'))).toEqual([[2, 'branch']]);
     // PR ができる前の回は、読んでいない PR のもの
     expect(by([pull(2, ['x'], [12, null], 'b')], run('x', 5, 'success'))).toEqual([]);
     // 同じ名前のブランチが、うちとフォークの両方から開いている
-    const forks = [pull(1, ['x'], [0, 30], 'main', 'one/b'), pull(2, ['y'], [0, 30], 'main', 'two/b')];
-    expect(by(forks, run('gone', 5, 'success', 'main', 'two/b'), run('gone', 5, 'success', 'main', 'a/b'))).toEqual([
-      [2, 'branch'],
-    ]);
+    const forks = [
+      pull(1, ['x'], [0, 30], 'main', 'one/b'),
+      pull(2, ['y'], [0, 30], 'main', 'two/b'),
+    ];
+    expect(
+      by(
+        forks,
+        run('gone', 5, 'success', 'main', 'two/b'),
+        run('gone', 5, 'success', 'main', 'a/b'),
+      ),
+    ).toEqual([[2, 'branch']]);
   });
 
   test('走ったときの PR を読んでいなければ、同じコミットの別の PR には付けない', () => {
@@ -214,7 +271,13 @@ describe('変わった所', () => {
   });
 
   test('時間や行数は 1.5 倍から。ただし、差が小さすぎるものは取り上げない', () => {
-    const amount = { label: '待ち', kind: 'amount', unit: '分', better: 'down', least: 10 } as const;
+    const amount = {
+      label: '待ち',
+      kind: 'amount',
+      unit: '分',
+      better: 'down',
+      least: 10,
+    } as const;
     expect(change({ ...amount, last: side(2), prev: side(1) }, '7日')).toBeNull();
     expect(change({ ...amount, last: side(140), prev: side(100) }, '7日')).toBeNull();
     expect(change({ ...amount, last: side(150), prev: side(100) }, '7日')?.tone).toBe('bad');

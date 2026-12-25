@@ -17,28 +17,44 @@ async function temp(): Promise<string> {
   return dir;
 }
 const pulls = (count: number, over: Partial<FakePull> = {}): FakePull[] =>
-  Array.from({ length: count }, (_, i) => ({ title: `✨ ${i}`, opened: count - i + 1, merged: count - i, ...over }));
+  Array.from({ length: count }, (_, i) => ({
+    title: `✨ ${i}`,
+    opened: count - i + 1,
+    merged: count - i,
+    ...over,
+  }));
 
-async function open(repo: FakeRepo, over: Partial<DataOptions> = {}, wrap: (api: Api) => Api = (api) => api) {
+async function open(
+  repo: FakeRepo,
+  over: Partial<DataOptions> = {},
+  wrap: (api: Api) => Api = (api) => api,
+) {
   const { api, calls } = fakeGitHub({ 'acme/web': repo });
   const options = { repo: 'acme/web', since: null, maxPulls: 5000, cache: await temp(), ...over };
   return { data: await openData(wrap(api), options), calls };
 }
 /** 決めた回数だけ答えたら、上限に当たる */
-const only = (count: number) => (api: Api): Api => {
-  let left = count;
-  return async (path) => {
-    left -= 1;
-    if (left < 0) throw new RateLimitError(403, path, NOW);
-    return api(path);
+const only =
+  (count: number) =>
+  (api: Api): Api => {
+    let left = count;
+    return async (path) => {
+      left -= 1;
+      if (left < 0) throw new RateLimitError(403, path, NOW);
+      return api(path);
+    };
   };
-};
 const gaps = (rows: { data: string; gaps: { text: string }[] }[], data: string): string =>
-  rows.find((row) => row.data === data)?.gaps.map(({ text }) => text).join('\n') ?? '';
+  rows
+    .find((row) => row.data === data)
+    ?.gaps.map(({ text }) => text)
+    .join('\n') ?? '';
 
 describe('API の断られ方', () => {
   const answer = (status: number, headers: Record<string, string> = {}, body = '{}') => ({
-    status, body, header: (name: string) => headers[name] ?? null,
+    status,
+    body,
+    header: (name: string) => headers[name] ?? null,
   });
   const thrown = (given: ReturnType<typeof answer>): unknown => {
     try {
@@ -81,22 +97,36 @@ describe('API の断られ方', () => {
 
 describe('取りこぼし', () => {
   test('CI の実行は 1,000 回を越えても全部読む', async () => {
-    const { data } = await open({ pulls: pulls(3, { ci: Array.from({ length: 500 }, () => 'success' as const) }) });
+    const { data } = await open({
+      pulls: pulls(3, { ci: Array.from({ length: 500 }, () => 'success' as const) }),
+    });
     expect(await data.runs()).toHaveLength(1500);
     expect(gaps(data.coverage(), 'runs')).toBe('');
   });
 
   test('GitHub が後から動かした終わりの時刻は、ジョブの終わりで直す。ジョブも消えていれば、分からないとする', async () => {
-    const moved = (api: Api): Api => async (path) => {
-      if (/actions\/runs\/2\/.*jobs/.test(path)) throw new ApiError(404, path, '');
-      const got = await api(path);
-      if (!path.includes('/actions/runs?')) return got;
-      const { workflow_runs: runs, ...rest } = got as { workflow_runs: { id: number }[] };
-      // 3 番目だけは、そのまま
-      return { ...rest, workflow_runs: runs.map((run) => (run.id === 3 ? run : { ...run, updated_at: ago(-900) })) };
-    };
+    const moved =
+      (api: Api): Api =>
+      async (path) => {
+        if (/actions\/runs\/2\/.*jobs/.test(path)) throw new ApiError(404, path, '');
+        const got = await api(path);
+        if (!path.includes('/actions/runs?')) return got;
+        const { workflow_runs: runs, ...rest } = got as { workflow_runs: { id: number }[] };
+        // 3 番目だけは、そのまま
+        return {
+          ...rest,
+          workflow_runs: runs.map((run) =>
+            run.id === 3 ? run : { ...run, updated_at: ago(-900) },
+          ),
+        };
+      };
     const { data } = await open({ pulls: pulls(3) }, {}, moved);
-    const minutes = new Map((await data.runs()).map((run) => [run.id, run.endedAt === null ? null : (run.endedAt - run.startedAt) / 60_000]));
+    const minutes = new Map(
+      (await data.runs()).map((run) => [
+        run.id,
+        run.endedAt === null ? null : (run.endedAt - run.startedAt) / 60_000,
+      ]),
+    );
     // 最後のジョブは、回の終わりの 30 秒前に終わる
     expect([minutes.get(1), minutes.get(2), minutes.get(3)]).toEqual([5.5, null, 6]);
     expect(gaps(data.coverage(), 'runs')).toContain('古い 1 回は');
@@ -109,7 +139,9 @@ describe('取りこぼし', () => {
       if (path.includes('/pulls?') && path.endsWith('page=1')) repo.pulls.push(...pulls(1));
       return got;
     });
-    expect((await data.pulls()).map(({ number }) => number)).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
+    expect((await data.pulls()).map(({ number }) => number)).toEqual(
+      Array.from({ length: 150 }, (_, i) => i + 1),
+    );
   });
 
   test('上限で切ったら、切ったと言う', async () => {
@@ -120,8 +152,10 @@ describe('取りこぼし', () => {
   });
 
   test('GitHub が途中で切ったコミットを、合計と比べて見つける', async () => {
-    const { data } = await open({ pulls: pulls(1) }, {}, (api) => async (path) =>
-      path.endsWith('/pulls/1') ? { commits: 300 } : api(path),
+    const { data } = await open(
+      { pulls: pulls(1) },
+      {},
+      (api) => async (path) => (path.endsWith('/pulls/1') ? { commits: 300 } : api(path)),
     );
     await data.pulls();
     expect(gaps(data.coverage(), 'pulls')).toContain('1 本は、コミットが 250 個で切れている');
@@ -131,7 +165,9 @@ describe('取りこぼし', () => {
     const files = Array.from({ length: 250 }, (_, i) => ({ filename: `${i}.ts` }));
     const { data } = await open({}, {}, (api) => async (path) => {
       const page = /commits\/x\?per_page=100&page=(\d)/.exec(path)?.[1];
-      return page === undefined ? api(path) : { files: files.slice((Number(page) - 1) * 100, Number(page) * 100) };
+      return page === undefined
+        ? api(path)
+        : { files: files.slice((Number(page) - 1) * 100, Number(page) * 100) };
     });
     expect((await data.commitFiles(['x']))[0]).toHaveLength(250);
   });
@@ -154,9 +190,12 @@ describe('取りこぼし', () => {
       const second = path.includes('after=abc%3D');
       // 1 ページ目が 100 件に届かなくても、続きがあると言われたら読む
       const rows = second ? [issue(3)] : [issue(1), issue(2)];
-      const link = '<https://api.github.com/repositories/9/issues?per_page=100&after=abc%3D>; rel="next"';
+      const link =
+        '<https://api.github.com/repositories/9/issues?per_page=100&after=abc%3D>; rel="next"';
       return readAnswer(path, {
-        status: 200, body: JSON.stringify(rows), header: (name) => (name === 'link' && !second ? link : null),
+        status: 200,
+        body: JSON.stringify(rows),
+        header: (name) => (name === 'link' && !second ? link : null),
       });
     });
     expect((await data.issues()).map(({ number }) => number)).toEqual([1, 2, 3]);
@@ -168,10 +207,17 @@ describe('取りこぼし', () => {
     const { data } = await open({}, { maxRows: 50_000 }, () => async (path) => {
       if (!path.includes('/issues/events')) return {};
       const page = /page=(\d+)$/.exec(path)?.[1];
-      const rows = Array.from({ length: 100 }, (_, i) => ({ id: Number(page) * 100 + i, created_at: ago(1) }));
+      const rows = Array.from({ length: 100 }, (_, i) => ({
+        id: Number(page) * 100 + i,
+        created_at: ago(1),
+      }));
       return readAnswer(path, {
-        status: 200, body: JSON.stringify(rows),
-        header: (name) => (name === 'link' && page !== '300' ? `<https://x/y?per_page=100&page=${Number(page) + 1}>; rel="next"` : null),
+        status: 200,
+        body: JSON.stringify(rows),
+        header: (name) =>
+          name === 'link' && page !== '300'
+            ? `<https://x/y?per_page=100&page=${Number(page) + 1}>; rel="next"`
+            : null,
       });
     });
     expect(await data.events()).toHaveLength(30_000);
@@ -210,18 +256,54 @@ test('上限に当たって止まっても、次は続きから読み、止ま�
 describe('チームで使うもの', () => {
   const person = (login: string) => ({ login, type: 'User' });
   const more = {
-    milestones: [{ number: 3, title: 'v1', state: 'open', open_issues: 1, closed_issues: 2, created_at: ago(50), due_on: ago(-50) }],
+    milestones: [
+      {
+        number: 3,
+        title: 'v1',
+        state: 'open',
+        open_issues: 1,
+        closed_issues: 2,
+        created_at: ago(50),
+        due_on: ago(-50),
+      },
+    ],
     'issues/events': [
-      { id: 2, event: 'ready_for_review', issue: { number: 1 }, actor: person('aki'), created_at: ago(4) },
-      { id: 1, event: 'labeled', issue: { number: 1 }, actor: person('aki'), label: { name: 'bug' }, created_at: ago(5) },
+      {
+        id: 2,
+        event: 'ready_for_review',
+        issue: { number: 1 },
+        actor: person('aki'),
+        created_at: ago(4),
+      },
+      {
+        id: 1,
+        event: 'labeled',
+        issue: { number: 1 },
+        actor: person('aki'),
+        label: { name: 'bug' },
+        created_at: ago(5),
+      },
     ],
     'pulls/1/reviews': [
       { id: 9, state: 'APPROVED', user: person('ben'), commit_id: 'x', submitted_at: ago(3) },
       { id: 10, state: 'PENDING', user: person('ben') },
     ],
-    'pulls/comments': [{ id: 7, user: person('ben'), created_at: ago(3), pull_request_url: 'https://x/pulls/1' }],
-    'issues/comments': [{ id: 7, user: person('aki'), created_at: ago(2), issue_url: 'https://x/issues/1' }],
-    deployments: [{ id: 5, environment: 'production', sha: 'x', ref: 'main', creator: person('aki'), created_at: ago(2) }],
+    'pulls/comments': [
+      { id: 7, user: person('ben'), created_at: ago(3), pull_request_url: 'https://x/pulls/1' },
+    ],
+    'issues/comments': [
+      { id: 7, user: person('aki'), created_at: ago(2), issue_url: 'https://x/issues/1' },
+    ],
+    deployments: [
+      {
+        id: 5,
+        environment: 'production',
+        sha: 'x',
+        ref: 'main',
+        creator: person('aki'),
+        created_at: ago(2),
+      },
+    ],
     'deployments/5/statuses': [
       { id: 2, state: 'inactive', created_at: ago(1) },
       { id: 1, state: 'success', created_at: ago(1.9) },
@@ -230,37 +312,51 @@ describe('チームで使うもの', () => {
 
   test('レビュー、出来事、マイルストーン、コメント、デプロイ', async () => {
     const { data } = await open({ pulls: pulls(1), more });
-    expect(await data.reviews()).toMatchObject([{ number: 1, author: { login: 'ben' }, state: 'APPROVED' }]);
+    expect(await data.reviews()).toMatchObject([
+      { number: 1, author: { login: 'ben' }, state: 'APPROVED' },
+    ]);
     expect((await data.events()).map(({ event, label }) => [event, label])).toEqual([
       ['ready_for_review', null],
       ['labeled', 'bug'],
     ]);
-    expect(await data.milestones()).toMatchObject([{ title: 'v1', dueAt: Date.parse(ago(-50)), closedAt: null }]);
+    expect(await data.milestones()).toMatchObject([
+      { title: 'v1', dueAt: Date.parse(ago(-50)), closedAt: null },
+    ]);
     expect((await data.comments()).map(({ kind, number }) => [kind, number])).toEqual([
       ['conversation', 1],
       ['review', 1],
     ]);
     // 次のデプロイに替わった印（inactive）は、結果ではない
-    expect(await data.deployments()).toMatchObject([{ result: 'success', finishedAt: Date.parse(ago(1.9)) }]);
+    expect(await data.deployments()).toMatchObject([
+      { result: 'success', finishedAt: Date.parse(ago(1.9)) },
+    ]);
   });
 
   test('AI の記録は、コミットのものを、どのコミットのものか付きで読む', async () => {
     const message = '足す\n\nAI-Work: tool=codex; active=90s';
     const { data } = await open({ pulls: pulls(1, { message, body: 'AI-Work: tool=cursor' }) });
-    expect((await data.pulls())[0]?.aiWork).toEqual([{ tool: 'codex', model: null, seconds: 90, sha: 'web-head-1' }]);
+    expect((await data.pulls())[0]?.aiWork).toEqual([
+      { tool: 'codex', model: null, seconds: 90, sha: 'web-head-1' },
+    ]);
   });
 });
 
 describe('書き出し', () => {
   const read = async (dir: string, name: string) => readFile(join(dir, 'acme--web', name), 'utf8');
   const rows = async (dir: string, name: string) =>
-    (await read(dir, name)).trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+    (await read(dir, name))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
 
   test('種類ごとの JSON Lines。時刻は ISO 8601、CI には PR の番号が付く', async () => {
     const out = await temp();
     const { data } = await open({ pulls: pulls(2, { main: 'success' }) });
     const { manifest } = await exportData(data, out, { skip: HEAVY, now: NOW });
-    expect(await rows(out, 'pulls.jsonl')).toMatchObject([{ number: 1, createdAt: ago(3) }, { number: 2 }]);
+    expect(await rows(out, 'pulls.jsonl')).toMatchObject([
+      { number: 1, createdAt: ago(3) },
+      { number: 2 },
+    ]);
     const runs = await rows(out, 'runs.jsonl');
     expect(runs.map(({ event, pull }) => [event, pull])).toEqual([
       ['pull_request', 1],
@@ -277,7 +373,10 @@ describe('書き出し', () => {
 
   test('長い日本語の行が何千あっても、全部の行がそのまま読める', async () => {
     const out = await temp();
-    const labels = Array.from({ length: 3000 }, (_, i) => ({ name: `${i}`, description: 'あい'.repeat(i % 900) }));
+    const labels = Array.from({ length: 3000 }, (_, i) => ({
+      name: `${i}`,
+      description: 'あい'.repeat(i % 900),
+    }));
     const { data } = await open({ pulls: pulls(1), more: { labels } });
     await exportData(data, out, { skip: HEAVY });
     expect(await rows(out, 'labels.jsonl')).toEqual(labels);
@@ -287,7 +386,12 @@ describe('書き出し', () => {
     const out = await temp();
     const { data } = await open({ pulls: pulls(1) });
     await exportData(data, out);
-    expect((await rows(out, 'jobs.jsonl'))[0]).toMatchObject({ run: 1, attempt: 1, name: '用意', start: ago(2) });
+    expect((await rows(out, 'jobs.jsonl'))[0]).toMatchObject({
+      run: 1,
+      attempt: 1,
+      name: '用意',
+      start: ago(2),
+    });
   });
 
   test('読めなかったものは、前のファイルも消して、訳を残す。ほかは書く', async () => {
@@ -319,7 +423,10 @@ describe('書き出し', () => {
 describe('レポート', () => {
   const report = async (wrap: (api: Api) => Api, config = {}) => {
     const { api } = fakeGitHub({ 'acme/web': { pulls: pulls(12) } });
-    return build({ repos: ['acme/web'], ...config }, { api: wrap(api), now: NOW, cache: await temp() });
+    return build(
+      { repos: ['acme/web'], ...config },
+      { api: wrap(api), now: NOW, cache: await temp() },
+    );
   };
 
   test('欠けた訳を、読むときの注意に出す。設定で絞ったものは出さない', async () => {

@@ -35,7 +35,9 @@ export function landingsOf(commits: readonly MainCommitData[], pulls: readonly K
   const merged = pulls.filter((pr) => pr.merged !== null);
   const byMerge = new Map(merged.map((pr) => [pr.mergeSha, pr]));
   // 手元でマージして送った PR と、早送りで入った PR
-  const having = new Map(merged.flatMap((pr) => pr.commits.map(({ sha }) => [sha, pr.number] as const)));
+  const having = new Map(
+    merged.flatMap((pr) => pr.commits.map(({ sha }) => [sha, pr.number] as const)),
+  );
   const found = new Map<string, number>();
   line.forEach((commit, i) => {
     const pr = byMerge.get(commit.sha);
@@ -45,7 +47,11 @@ export function landingsOf(commits: readonly MainCommitData[], pulls: readonly K
     // rebase で入れると、PR のコミットが別の sha で並び、最後の 1 つだけが PR に結ばれる。前の分は文で確かめる
     const own = pr.commits.filter(({ merge }) => !merge).toReversed();
     if (own[0]?.message !== commit.message) return;
-    for (let back = 1; back < own.length && line[i + back]?.message === own[back]?.message; back += 1)
+    for (
+      let back = 1;
+      back < own.length && line[i + back]?.message === own[back]?.message;
+      back += 1
+    )
       found.set(line[i + back]?.sha ?? '', pr.number);
   });
   return line

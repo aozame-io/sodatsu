@@ -95,7 +95,12 @@ function chart(panel: Extract<Panel, { type: 'line' | 'bars' }>): ComponentChild
   );
 }
 
-function stack({ title, unit, series, points }: Extract<Panel, { type: 'stacked' }>): ComponentChild {
+function stack({
+  title,
+  unit,
+  series,
+  points,
+}: Extract<Panel, { type: 'stacked' }>): ComponentChild {
   const svg = stacked(series, points, unit ?? '');
   const html = `${legend(series)}${svg}`;
   return card(
@@ -182,10 +187,19 @@ const sectionOf = (section: Section, period: Period): ComponentChild =>
     h(
       Stack,
       { gap: 'm' },
-      h(Heading, { level: 2 }, section.icon === null ? null : [h(section.icon, null), ' '], section.title),
+      h(
+        Heading,
+        { level: 2 },
+        section.icon === null ? null : [h(section.icon, null), ' '],
+        section.title,
+      ),
       section.lead === '' ? null : h(Muted, null, section.lead),
       section.failed
-        ? h(Notice, { tone: 'warning', title: '取れなかった', children: '集めている途中で落ちた。訳は、作ったときのログにある。' })
+        ? h(Notice, {
+            tone: 'warning',
+            title: '取れなかった',
+            children: '集めている途中で落ちた。訳は、作ったときのログにある。',
+          })
         : panelsOf(section.panels, period),
     ),
   );
@@ -193,7 +207,9 @@ const sectionOf = (section: Section, period: Period): ComponentChild =>
 /** 分類ごとの並び。GROUPS の順で、知らない分類はその後ろ */
 export function byGroup<T extends { group: string }>(items: readonly T[]): [string, T[]][] {
   const place = (name: string): number =>
-    name === OTHER ? GROUPS.length + 1 : (GROUPS as readonly string[]).indexOf(name) + 1 || GROUPS.length;
+    name === OTHER
+      ? GROUPS.length + 1
+      : (GROUPS as readonly string[]).indexOf(name) + 1 || GROUPS.length;
   return [...Map.groupBy(items, ({ group }) => group)].toSorted(([a], [b]) => place(a) - place(b));
 }
 
@@ -254,7 +270,10 @@ export const MARK: Record<Finding['tone'], string> = {
 const TONE = { good: 'success', bad: 'danger', neutral: 'neutral', thin: 'neutral' } as const;
 
 /** 変わった所の一覧。言った節が分かれば、そこへのリンクを付ける */
-const listOf = (findings: readonly Finding[], sectionOf: (finding: Finding) => Place | null): ComponentChild =>
+const listOf = (
+  findings: readonly Finding[],
+  sectionOf: (finding: Finding) => Place | null,
+): ComponentChild =>
   h(List<{ id: string; finding: Finding }>, {
     label: '変わった所',
     items: findings.map((finding, i) => ({ id: String(i), finding })),
@@ -262,7 +281,13 @@ const listOf = (findings: readonly Finding[], sectionOf: (finding: Finding) => P
       const place = sectionOf(finding);
       return [
         h(Badge, { tone: TONE[finding.tone], children: MARK[finding.tone] }),
-        h('span', null, finding.text, ' ', place === null ? null : h(Link, { href: place.href }, place.title)),
+        h(
+          'span',
+          null,
+          finding.text,
+          ' ',
+          place === null ? null : h(Link, { href: place.href }, place.title),
+        ),
       ];
     },
   });
@@ -274,7 +299,9 @@ function findingsOf(page: Page, all: readonly Page[], links: Links): ComponentCh
     (sections: readonly Section[], file = '') =>
     ({ plugin }: Finding): Place | null => {
       const section = sections.find((one) => one.plugin === plugin);
-      return section === undefined ? null : { href: `${file}#${anchorOf(section.plugin)}`, title: section.title };
+      return section === undefined
+        ? null
+        : { href: `${file}#${anchorOf(section.plugin)}`, title: section.title };
     };
   let body: ComponentChild = listOf(page.findings, placeOf(page.sections));
   if (page.findings.length === 0) body = h(Muted, null, '大きく変わった数字は無い。');
@@ -282,7 +309,8 @@ function findingsOf(page: Page, all: readonly Page[], links: Links): ComponentCh
     body = [
       ...groups.flatMap(({ repo, findings }) => {
         const file = links.repos.find(({ name }) => name === repo)?.href;
-        const sections = file === undefined ? [] : (all.find((one) => one.repo === repo)?.sections ?? []);
+        const sections =
+          file === undefined ? [] : (all.find((one) => one.repo === repo)?.sections ?? []);
         return [h(Heading, { level: 3 }, repo), listOf(findings, placeOf(sections, file))];
       }),
       rest === '' ? null : h(Muted, null, rest),
@@ -314,7 +342,9 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
     h(AppLayout, {
       title: page.repo?.split('/')[1] ?? 'まとめ',
       width: 'l',
-      ...(page.repo === null || links.repos.length === 0 ? {} : { back: { href: links.home, label: 'まとめ' } }),
+      ...(page.repo === null || links.repos.length === 0
+        ? {}
+        : { back: { href: links.home, label: 'まとめ' } }),
       // 画面の「全部」が、この中身を移して見せる
       children: h(
         'div',
@@ -332,7 +362,11 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
               : h(
                   'nav',
                   { 'aria-label': 'リポジトリ' },
-                  h(Stack, { row: true, gap: 'l' }, links.repos.map(({ name, href }) => h(Link, { href }, name))),
+                  h(
+                    Stack,
+                    { row: true, gap: 'l' },
+                    links.repos.map(({ name, href }) => h(Link, { href }, name)),
+                  ),
                 ),
           ),
           findingsOf(page, report.pages, links),
@@ -343,7 +377,11 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
             : h(Notice, {
                 tone: 'info',
                 title: '読むときの注意',
-                children: h('ul', null, page.notes.map((note) => h('li', null, note))),
+                children: h(
+                  'ul',
+                  null,
+                  page.notes.map((note) => h('li', null, note)),
+                ),
               }),
           h(Muted, null, h(Link, { href: HOW }, '数え方（sodatsu の README）')),
         ),

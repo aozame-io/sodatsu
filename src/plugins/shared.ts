@@ -23,7 +23,9 @@ export function perRepo<Data>(
     row(data).map((cell) => {
       if (typeof cell !== 'object' || cell === null) return cell;
       const [value, count] = cell;
-      return value === null || count >= ENOUGH ? value : `${value.toLocaleString('ja-JP')}（${count}）`;
+      return value === null || count >= ENOUGH
+        ? value
+        : `${value.toLocaleString('ja-JP')}（${count}）`;
     });
   return {
     type: 'table',
@@ -50,7 +52,10 @@ export const firstPass = (checks: Checks | undefined): boolean | null =>
     : checks.fails === 0 && checks.brokeMain !== true;
 
 /** null を除いた中で、true の割合と、数えた数 */
-export function share(values: readonly (boolean | null)[]): { value: number | null; count: number } {
+export function share(values: readonly (boolean | null)[]): {
+  value: number | null;
+  count: number;
+} {
   const known = numbers(values.map((value) => (value === null ? null : Number(value))));
   return { value: percent(known.filter((v) => v === 1).length, known.length), count: known.length };
 }
@@ -73,4 +78,5 @@ export function mid(values: readonly number[]): number | null {
   return value === null ? null : Math.round(value);
 }
 
-export const dayOf = (at: number, tz: number): string => stamp(at, tz).slice(0, 10).replaceAll('-', '/');
+export const dayOf = (at: number, tz: number): string =>
+  stamp(at, tz).slice(0, 10).replaceAll('-', '/');

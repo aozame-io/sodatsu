@@ -10,24 +10,43 @@ import { ago, fakeGitHub, type FakePull } from './fakeGitHub.ts';
 const made: string[] = [];
 afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
 const pulls: FakePull[] = Array.from({ length: 50 }, (_, i) => ({
-  title: `✨ ${i}`, opened: 60 - i, ...(i === 49 ? {} : { merged: 59 - i }),
+  title: `✨ ${i}`,
+  opened: 60 - i,
+  ...(i === 49 ? {} : { merged: 59 - i }),
 }));
 
 const of = (nodes: object[], totalCount = nodes.length) => ({ totalCount, nodes });
 const pull = (number: number, over: object = {}) => ({
-  number, additions: 3, deletions: 1, changedFiles: 1,
+  number,
+  additions: 3,
+  deletions: 1,
+  changedFiles: 1,
   mergedBy: { login: 'merger', __typename: 'Bot' },
   commits: of([
     {
       commit: {
-        oid: `c${number}`, message: '直す\n\nAI-Work: tool=codex; active=60s', authoredDate: ago(9), committedDate: ago(8), parents: { totalCount: 2 },
-        author: { name: 'x', email: '49699333+dependabot[bot]@users.noreply.github.com', user: null },
+        oid: `c${number}`,
+        message: '直す\n\nAI-Work: tool=codex; active=60s',
+        authoredDate: ago(9),
+        committedDate: ago(8),
+        parents: { totalCount: 2 },
+        author: {
+          name: 'x',
+          email: '49699333+dependabot[bot]@users.noreply.github.com',
+          user: null,
+        },
       },
     },
   ]),
   files: of([{ path: 'src/a.ts', additions: 3, deletions: 1, changeType: 'DELETED' }]),
   reviews: of([
-    { databaseId: 7, state: 'APPROVED', submittedAt: ago(7), commit: { oid: 'z' }, author: { login: 'aki', __typename: 'User' } },
+    {
+      databaseId: 7,
+      state: 'APPROVED',
+      submittedAt: ago(7),
+      commit: { oid: 'z' },
+      author: { login: 'aki', __typename: 'User' },
+    },
     { databaseId: 8, state: 'PENDING', submittedAt: null, commit: null, author: null },
   ]),
   ...over,
@@ -38,7 +57,11 @@ const graphOf = (row: (number: number) => object | null): { graph: Graph; asked:
   const graph: Graph = async (query) => {
     const numbers = [...query.matchAll(/number: (\d+)/g)].map(([, number]) => Number(number));
     asked.push(numbers);
-    return { data: { repository: Object.fromEntries(numbers.map((number) => [`p${number}`, row(number)])) } };
+    return {
+      data: {
+        repository: Object.fromEntries(numbers.map((number) => [`p${number}`, row(number)])),
+      },
+    };
   };
   return { graph, asked };
 };
@@ -46,9 +69,14 @@ const open = async (graph: Graph, dir?: string) => {
   const cache = dir ?? (await mkdtemp(join(tmpdir(), 'sodatsu-bulk-')));
   if (dir === undefined) made.push(cache);
   const { api, calls } = fakeGitHub({ 'acme/web': { pulls } });
-  return { cache, calls, data: await openData(api, { repo: 'acme/web', since: null, maxPulls: 100, cache, graph }) };
+  return {
+    cache,
+    calls,
+    data: await openData(api, { repo: 'acme/web', since: null, maxPulls: 100, cache, graph }),
+  };
 };
-const single = (calls: readonly string[]): string[] => calls.filter((path) => /\/pulls\/\d+/.test(path));
+const single = (calls: readonly string[]): string[] =>
+  calls.filter((path) => /\/pulls\/\d+/.test(path));
 
 describe('PR をまとめて読む', () => {
   test('閉じた PR は 20 本ずつ読み、1 本ずつの API は、開いている PR にだけ使う', async () => {
@@ -57,7 +85,12 @@ describe('PR をまとめて読む', () => {
     const [first] = await data.pulls();
     expect(asked.map((numbers) => numbers.length)).toEqual([20, 20, 9]);
     expect(first).toMatchObject({
-      number: 1, additions: 3, deletions: 1, commitCount: 1, fileCount: 1, mergeable: null,
+      number: 1,
+      additions: 3,
+      deletions: 1,
+      commitCount: 1,
+      fileCount: 1,
+      mergeable: null,
       mergedBy: { login: 'merger[bot]', bot: true },
       commits: [{ sha: 'c1', author: { login: 'dependabot[bot]', bot: true }, merge: true }],
       files: [{ name: 'src/a.ts', status: 'removed', additions: 3, deletions: 1 }],
@@ -65,8 +98,16 @@ describe('PR をまとめて読む', () => {
     });
     const reviews = await data.reviews();
     expect(reviews).toHaveLength(49);
-    expect(reviews[0]).toMatchObject({ id: 7, number: 1, author: { login: 'aki', bot: false }, state: 'APPROVED', sha: 'z' });
-    expect(new Set(single(calls).map((path) => /\/pulls\/(\d+)/.exec(path)?.[1]))).toEqual(new Set(['50']));
+    expect(reviews[0]).toMatchObject({
+      id: 7,
+      number: 1,
+      author: { login: 'aki', bot: false },
+      state: 'APPROVED',
+      sha: 'z',
+    });
+    expect(new Set(single(calls).map((path) => /\/pulls\/(\d+)/.exec(path)?.[1]))).toEqual(
+      new Set(['50']),
+    );
     // 2 回目は、控えから読む
     asked.length = 0;
     await (await open(graph, cache)).data.pulls();
@@ -85,7 +126,8 @@ describe('PR をまとめて読む', () => {
     const { data, calls } = await open(graph);
     expect(await data.pulls()).toHaveLength(50);
     await data.reviews();
-    const read = (path: string): string[] => calls.flatMap((call) => new RegExp(`/pulls/(\\d+)${path}`).exec(call)?.[1] ?? []);
+    const read = (path: string): string[] =>
+      calls.flatMap((call) => new RegExp(`/pulls/(\\d+)${path}`).exec(call)?.[1] ?? []);
     expect(read('/files').toSorted()).toEqual(['1', '2', '3', '50']);
     expect(read('/reviews').toSorted()).toEqual(['1', '2', '3', '4', '50']);
   });

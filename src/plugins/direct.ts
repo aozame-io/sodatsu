@@ -31,7 +31,9 @@ type Data = { rows: Row[]; cut: boolean };
 /** 1 本の PR が rebase でいくつも並んでいても、変更は 1 つ。最初のコミットは、直接入れるしかないので除く */
 function changesOf(landings: readonly Landing[]): Landing[] {
   const out = new Map<string | number, Landing>();
-  for (const one of landings) if (one.pull !== null || one.commit.parents.length > 0) out.set(one.pull ?? one.commit.sha, one);
+  for (const one of landings)
+    if (one.pull !== null || one.commit.parents.length > 0)
+      out.set(one.pull ?? one.commit.sha, one);
   return [...out.values()].toSorted((a, b) => a.at - b.at);
 }
 
@@ -40,7 +42,9 @@ export async function landed(repo: Repo): Promise<Landing[]> {
   const pulls = await repo.pulls();
   const commits = await repo.landings();
   // PR を途中までしか読んでいなければ、それより前に入った PR が、直接入れたものに見えてしまう
-  const whole = repo.data.coverage().every(({ data, gaps }) => data !== 'pulls' || gaps.length === 0);
+  const whole = repo.data
+    .coverage()
+    .every(({ data, gaps }) => data !== 'pulls' || gaps.length === 0);
   const from = whole ? 0 : pulls.reduce((least, { created }) => Math.min(least, created), Infinity);
   return changesOf(commits).filter(({ at }) => at >= from);
 }
@@ -51,7 +55,8 @@ export function brokeBy(conclusions: readonly (string | null)[]): boolean | null
   return conclusions.includes('success') ? false : null;
 }
 
-const only = (rows: readonly Row[], direct: boolean): Row[] => rows.filter((row) => row.direct === direct);
+const only = (rows: readonly Row[], direct: boolean): Row[] =>
+  rows.filter((row) => row.direct === direct);
 const broke = (rows: readonly Row[]): Counted => {
   const { value, count } = share(rows.map((row) => row.broke));
   return [value, count];
@@ -60,8 +65,10 @@ const middle = (rows: readonly Row[]): Counted => {
   const known = rows.flatMap((row) => row.lines ?? []);
   return [mid(known), known.length];
 };
-const within = (rows: readonly Row[], span: Span): Row[] => rows.filter(({ at }) => inside(at, span));
-const directly = (rows: readonly Row[]): number | null => percent(only(rows, true).length, rows.length);
+const within = (rows: readonly Row[], span: Span): Row[] =>
+  rows.filter(({ at }) => inside(at, span));
+const directly = (rows: readonly Row[]): number | null =>
+  percent(only(rows, true).length, rows.length);
 
 export const direct = definePlugin<Data>({
   name: 'direct',
@@ -90,15 +97,23 @@ export const direct = definePlugin<Data>({
         const pr = byNumber.get(pull ?? 0);
         const own = changed.get(commit.sha);
         const ran = (results.get(commit.sha) ?? []).map(({ conclusion }) => conclusion);
-        const counted = own?.filter(({ name }) => isCounted(categoryOf(name, categories), categories));
+        const counted = own?.filter(({ name }) =>
+          isCounted(categoryOf(name, categories), categories),
+        );
         const ai = pr?.ai ?? aiNames(commit.message).length > 0;
         const bot = (pr?.author ?? commit.author)?.bot === true;
         const next = releases.find((release) => release >= at);
         return {
           at,
           direct: pull === null,
-          lines: pr !== undefined ? lines(pr) : counted === undefined ? null : sum(counted.map((f) => f.additions + f.deletions)),
-          tests: pr?.tests ?? own?.some(({ name }) => categoryOf(name, categories) === TESTS) ?? null,
+          lines:
+            pr !== undefined
+              ? lines(pr)
+              : counted === undefined
+                ? null
+                : sum(counted.map((f) => f.additions + f.deletions)),
+          tests:
+            pr?.tests ?? own?.some(({ name }) => categoryOf(name, categories) === TESTS) ?? null,
           broke: brokeBy(ran),
           viewpoint: pr?.viewpoint ?? viewpointOf(commit.message.split('\n', 1)[0] ?? ''),
           by: bot ? 'ボット' : ai ? 'AI と' : '人だけ',
@@ -112,7 +127,9 @@ export const direct = definePlugin<Data>({
     const mine = only(rows, true);
     const last = within(rows, period.last);
     const waits = mine.flatMap(({ released }) => released ?? []);
-    const viewpoints = [...Map.groupBy(mine, ({ viewpoint }) => viewpoint)].toSorted((a, b) => b[1].length - a[1].length);
+    const viewpoints = [...Map.groupBy(mine, ({ viewpoint }) => viewpoint)].toSorted(
+      (a, b) => b[1].length - a[1].length,
+    );
     const ways = [
       ['PR', only(rows, false)],
       ['直接', mine],
@@ -149,10 +166,24 @@ export const direct = definePlugin<Data>({
       {
         type: 'table',
         title: '入れ方ごとの違い（全期間）',
-        head: ['入れ方', '変更', `${repo.branch} の CI を落とした（%）`, 'CI が走った変更', '行数の中央値', 'テストも変えた（%）'],
+        head: [
+          '入れ方',
+          '変更',
+          `${repo.branch} の CI を落とした（%）`,
+          'CI が走った変更',
+          '行数の中央値',
+          'テストも変えた（%）',
+        ],
         rows: ways.map(([name, own]) => {
           const [rate, ran] = broke(own);
-          return [name, own.length, rate, ran, middle(own)[0], share(own.map(({ tests }) => tests)).value];
+          return [
+            name,
+            own.length,
+            rate,
+            ran,
+            middle(own)[0],
+            share(own.map(({ tests }) => tests)).value,
+          ];
         }),
       },
     );
@@ -184,11 +215,26 @@ export const direct = definePlugin<Data>({
     all.every(({ data }) => data.rows.length === 0)
       ? []
       : [
-          perRepo('全期間', ['直接入れた変更', '入った変更のうち（%）', 'CI を落とした（直接、%）', 'CI を落とした（PR、%）'], all, (data) => {
-            const rows = data.flatMap((d) => d.rows);
-            const mine = only(rows, true);
-            return [mine.length, [directly(rows), rows.length], broke(mine), broke(only(rows, false))];
-          }),
+          perRepo(
+            '全期間',
+            [
+              '直接入れた変更',
+              '入った変更のうち（%）',
+              'CI を落とした（直接、%）',
+              'CI を落とした（PR、%）',
+            ],
+            all,
+            (data) => {
+              const rows = data.flatMap((d) => d.rows);
+              const mine = only(rows, true);
+              return [
+                mine.length,
+                [directly(rows), rows.length],
+                broke(mine),
+                broke(only(rows, false)),
+              ];
+            },
+          ),
         ],
   findings({ rows }, { period }) {
     const side = (span: Span) => {
@@ -196,7 +242,16 @@ export const direct = definePlugin<Data>({
       return { value: directly(own), count: own.length };
     };
     const found = changes(
-      [{ label: 'PR を使わずに入れた変更の割合', kind: 'percent', unit: '%', counter: '個', last: side(period.last), prev: side(period.prev) }],
+      [
+        {
+          label: 'PR を使わずに入れた変更の割合',
+          kind: 'percent',
+          unit: '%',
+          counter: '個',
+          last: side(period.last),
+          prev: side(period.prev),
+        },
+      ],
       period.label,
     );
     return found.filter(({ tone }) => tone !== 'thin');

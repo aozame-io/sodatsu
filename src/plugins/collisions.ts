@@ -36,11 +36,14 @@ export const collisions = definePlugin<Data>({
     const names = new Map(
       merged.map((pr) => [
         pr.number,
-        pr.files.map(({ name }) => name).filter((name) => isCounted(categoryOf(name, repo.categories), repo.categories)),
+        pr.files
+          .map(({ name }) => name)
+          .filter((name) => isCounted(categoryOf(name, repo.categories), repo.categories)),
       ]),
     );
     const [pairs, touched] = [new Map<string, number>(), new Map<string, number>()];
-    const add = (to: Map<string, number>, name: string): void => void to.set(name, (to.get(name) ?? 0) + 1);
+    const add = (to: Map<string, number>, name: string): void =>
+      void to.set(name, (to.get(name) ?? 0) + 1);
     for (const [i, pr] of merged.entries()) {
       const mine = new Set(names.get(pr.number));
       for (const name of mine) add(touched, name);
@@ -51,7 +54,9 @@ export const collisions = definePlugin<Data>({
     return {
       rows: merged.map((pr) => ({
         weight: pr.weight,
-        others: pulls.filter((o) => o !== pr && o.created <= pr.created && (o.closed ?? Infinity) > pr.created).length,
+        others: pulls.filter(
+          (o) => o !== pr && o.created <= pr.created && (o.closed ?? Infinity) > pr.created,
+        ).length,
         passed: pass.get(pr.number) ?? null,
         lines: lines(pr),
         own: pr.commits.filter(({ merge }) => !merge).length,
@@ -91,7 +96,13 @@ export const collisions = definePlugin<Data>({
           b[0],
           band(b).length,
           mid(band(b).map((row) => row.lines)),
-          ...['小', '中', '大'].map((w) => ratio(band(b).filter((row) => row.weight === w).map((row) => row.passed))),
+          ...['小', '中', '大'].map((w) =>
+            ratio(
+              band(b)
+                .filter((row) => row.weight === w)
+                .map((row) => row.passed),
+            ),
+          ),
         ]),
       },
       {

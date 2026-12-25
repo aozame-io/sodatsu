@@ -6,16 +6,35 @@
   "license": "MIT",
   "homepage": "https://github.com/aozame-io/sodatsu#readme",
   "bugs": "https://github.com/aozame-io/sodatsu/issues",
-  "repository": { "type": "git", "url": "git+https://github.com/aozame-io/sodatsu.git" },
-  "bin": { "sodatsu": "dist/cli.js", "sodatsu-ai-work": "dist/record.js" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aozame-io/sodatsu.git"
+  },
+  "bin": {
+    "sodatsu": "dist/cli.js",
+    "sodatsu-ai-work": "dist/record.js"
+  },
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./ui": { "types": "./dist/ui.d.ts", "default": "./dist/ui.js" },
-    "./icons": { "types": "./dist/icons.d.ts", "default": "./dist/icons.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ui": {
+      "types": "./dist/ui.d.ts",
+      "default": "./dist/ui.js"
+    },
+    "./icons": {
+      "types": "./dist/icons.d.ts",
+      "default": "./dist/icons.js"
+    },
     "./package.json": "./package.json"
   },
-  "files": ["dist"],
-  "engines": { "node": ">=22.18" },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && bun build src/client/app.tsx --target browser --minify --outdir dist/client && cp src/client/app.css dist/client/app.css",
     "check": "tsc && bun test",
@@ -29,7 +48,14 @@
     "preact-render-to-string": "6.8.4"
   },
   "devDependencies": {
+    "@aozame/dev-tools": "0.1.0",
     "@types/bun": "1.5.0",
+    "knip": "6.58.0",
+    "markdownlint-cli2": "0.25.0",
+    "stylelint": "18.3.0",
+    "stylelint-config-recess-order": "7.10.2",
+    "stylelint-config-standard": "41.1.0",
+    "syncpack": "15.6.0",
     "typescript": "7.1.2"
   }
 }

@@ -49,7 +49,6 @@ import {
   spans,
   titleOf as nameOf,
 } from '../view/metrics.ts';
-import { HalfBars, PullList, ToneBadge, useApp, useRepoName } from './parts.tsx';
 import {
   type PanelId,
   type PanelPlace,
@@ -58,6 +57,7 @@ import {
   type View,
   viewText,
 } from '../view/view.ts';
+import { HalfBars, PullList, ToneBadge, useApp, useRepoName } from './parts.tsx';
 import { copyOf, groupOfSection, leadOfSection, SectionIcon, titleOfSection } from './whole.tsx';
 
 const SUMMARY = 'まとめ';
@@ -79,16 +79,24 @@ function titleOf(id: PanelId, branch: string): string {
   if (isMetric(id)) return nameOf(metricOf(id), branch);
   const plugin = pluginOf(id);
   if (plugin !== null) return titleOfSection(plugin);
-  return { changes: '変わった所', falls: '直近で落ちた PR', viewpoints: '種類ごとの、一発で通った割合' }[
-    id as 'changes' | 'falls' | 'viewpoints'
-  ];
+  return {
+    changes: '変わった所',
+    falls: '直近で落ちた PR',
+    viewpoints: '種類ごとの、一発で通った割合',
+  }[id as 'changes' | 'falls' | 'viewpoints'];
 }
 
 const ORDER: readonly string[] = [SUMMARY, ...GROUPS];
 /** 分類の並ぶ順。自分で付けた分類は、付いてくるものの後ろ */
-const placeOf = (group: string): number => (ORDER.includes(group) ? ORDER.indexOf(group) : ORDER.length);
+const placeOf = (group: string): number =>
+  ORDER.includes(group) ? ORDER.indexOf(group) : ORDER.length;
 /** 一覧での分類とアイコンと、探すための言葉 */
-function aboutOf(id: PanelId): { group: string; icon: VNode; description: string; keywords: string } {
+function aboutOf(id: PanelId): {
+  group: string;
+  icon: VNode;
+  description: string;
+  keywords: string;
+} {
   const plugin = pluginOf(id);
   if (plugin !== null)
     return {
@@ -101,7 +109,12 @@ function aboutOf(id: PanelId): { group: string; icon: VNode; description: string
   const repos = reposOf(id);
   const metric = metricOf(chart ?? repos ?? (isMetric(id) ? id : 'firstPass'));
   if (repos !== null)
-    return { group: metric.group, icon: <CompareIcon />, description: 'リポジトリごとの棒', keywords: `${id} ${metric.how}` };
+    return {
+      group: metric.group,
+      icon: <CompareIcon />,
+      description: 'リポジトリごとの棒',
+      keywords: `${id} ${metric.how}`,
+    };
   if (chart !== null || isMetric(id))
     return {
       group: metric.group,
@@ -109,14 +122,20 @@ function aboutOf(id: PanelId): { group: string; icon: VNode; description: string
       description: chart === null ? '数字 1 つ' : '棒グラフ',
       keywords: `${id} ${metric.how}`,
     };
-  return { group: id === 'changes' ? SUMMARY : metric.group, icon: <ListIcon />, description: '一覧', keywords: id };
+  return {
+    group: id === 'changes' ? SUMMARY : metric.group,
+    icon: <ListIcon />,
+    description: '一覧',
+    keywords: id,
+  };
 }
 
 function MetricPanel({ id }: { id: MetricId }) {
   const { screen, view } = useApp();
   const { metric, last, prev, finding } = compare(screen, metricOf(id), view.hours, view.limits);
   const goal = view.goals[id];
-  const tone = finding?.tone === 'bad' ? 'danger' : finding?.tone === 'good' ? 'success' : 'neutral';
+  const tone =
+    finding?.tone === 'bad' ? 'danger' : finding?.tone === 'good' ? 'success' : 'neutral';
   const same = last.value === prev.value;
   const met =
     goal === undefined || last.value === null
@@ -128,7 +147,9 @@ function MetricPanel({ id }: { id: MetricId }) {
     <Stat
       label={nameOf(metric, screen.branch)}
       value={last.value === null ? '—' : `${show(last.value)}${metric.unit}`}
-      change={prev.value === null ? 'その前は数字が無い' : `その前は ${show(prev.value)}${metric.unit}`}
+      change={
+        prev.value === null ? 'その前は数字が無い' : `その前は ${show(prev.value)}${metric.unit}`
+      }
       {...(same || last.value === null || prev.value === null
         ? {}
         : { trend: last.value > prev.value ? 'up' : 'down' })}
@@ -158,10 +179,16 @@ function Repos({ id }: { id: MetricId }) {
   // 本数の全体は足した数なので、ほかと同じ物差しに乗せると、棒がみんな短くなる
   const total = id === 'merged';
   const shown = total ? rows.slice(0, -1) : rows;
-  const max = metric.kind === 'percent' ? 100 : Math.max(1, ...shown.map(({ last }) => last.value ?? 0));
-  const put = (value: number | null): string => (value === null ? '—' : `${show(value)}${metric.unit}`);
+  const max =
+    metric.kind === 'percent' ? 100 : Math.max(1, ...shown.map(({ last }) => last.value ?? 0));
+  const put = (value: number | null): string =>
+    value === null ? '—' : `${show(value)}${metric.unit}`;
   // 字の幅が違うと棒の長さもずれて比べられないので、いちばん長い字にそろえる
-  const wide = Math.max(...shown.map(({ last }) => [...put(last.value)].reduce((sum, c) => sum + (c > 'ÿ' ? 1 : 0.65), 0)));
+  const wide = Math.max(
+    ...shown.map(({ last }) =>
+      [...put(last.value)].reduce((sum, c) => sum + (c > 'ÿ' ? 1 : 0.65), 0),
+    ),
+  );
   return (
     <div class="versus" style={{ '--versus-text': `${wide}em` }}>
       {rows.map(({ name, href, last, prev, finding }) => (
@@ -169,7 +196,9 @@ function Repos({ id }: { id: MetricId }) {
           <div class="item">
             {href === undefined ? <strong>{name}</strong> : <Link href={href}>{name}</Link>}
             <Stack row gap="s">
-              {finding === null || finding.tone === 'thin' ? null : <ToneBadge tone={finding.tone} />}
+              {finding === null || finding.tone === 'thin' ? null : (
+                <ToneBadge tone={finding.tone} />
+              )}
               {total && href === undefined ? <span class="digits">{put(last.value)}</span> : null}
               <Muted>その前は {put(prev.value)}</Muted>
             </Stack>
@@ -195,7 +224,12 @@ function Changes() {
   const moved = (screen.repo === null ? screen.members : [screen]).flatMap((from) =>
     compareAll(from, view.hours, view.limits)
       .filter(({ finding }) => finding !== null && finding.tone !== 'thin')
-      .map((item) => ({ ...item, id: `${from.repo} ${item.metric.id}`, repo: short(from.repo ?? ''), branch: from.branch })),
+      .map((item) => ({
+        ...item,
+        id: `${from.repo} ${item.metric.id}`,
+        repo: short(from.repo ?? ''),
+        branch: from.branch,
+      })),
   );
   if (moved.length === 0) return <Muted>大きく変わった数字は無い</Muted>;
   return (
@@ -271,17 +305,43 @@ function Limits() {
     <div>
       <SettingRow below title="割合は、何ポイント動いたら「変わった」にする？">
         {(control) => (
-          <Slider {...control} min={2} max={30} value={points} onChange={(v) => set({ points: v })} format={(v) => `${v}ポイント`} />
+          <Slider
+            {...control}
+            min={2}
+            max={30}
+            value={points}
+            onChange={(v) => set({ points: v })}
+            format={(v) => `${v}ポイント`}
+          />
         )}
       </SettingRow>
-      <SettingRow below title="時間や行数は、何倍から？" description="CI の時間だけは、この半分の変化から取り上げる">
+      <SettingRow
+        below
+        title="時間や行数は、何倍から？"
+        description="CI の時間だけは、この半分の変化から取り上げる"
+      >
         {(control) => (
-          <Slider {...control} min={1.1} max={3} step={0.1} value={ratio} onChange={(v) => set({ ratio: v })} format={(v) => `${v}倍`} />
+          <Slider
+            {...control}
+            min={1.1}
+            max={3}
+            step={0.1}
+            value={ratio}
+            onChange={(v) => set({ ratio: v })}
+            format={(v) => `${v}倍`}
+          />
         )}
       </SettingRow>
       <SettingRow below title="何本あれば比べる？">
         {(control) => (
-          <Slider {...control} min={3} max={50} value={count} onChange={(v) => set({ count: v })} format={(v) => `${v}本`} />
+          <Slider
+            {...control}
+            min={3}
+            max={50}
+            value={count}
+            onChange={(v) => set({ count: v })}
+            format={(v) => `${v}本`}
+          />
         )}
       </SettingRow>
     </div>
@@ -293,7 +353,11 @@ function Goals() {
   return (
     <div>
       {METRICS.filter((m) => m.better !== undefined).map((metric) => (
-        <SettingRow key={metric.id} title={nameOf(metric, screen.branch)} description={`${metric.better === 'down' ? 'これ以下' : 'これ以上'}（${metric.unit}）。空なら目標なし`}>
+        <SettingRow
+          key={metric.id}
+          title={nameOf(metric, screen.branch)}
+          description={`${metric.better === 'down' ? 'これ以下' : 'これ以上'}（${metric.unit}）。空なら目標なし`}
+        >
           {(control) => (
             <NumberField
               {...control}
@@ -331,7 +395,11 @@ function ConfigFile() {
       setError(null);
       toast('設定のとおりにした');
     } catch (cause) {
-      setError(cause instanceof SyntaxError ? 'JSON として読めない。カンマや括弧を確かめる' : (cause as Error).message);
+      setError(
+        cause instanceof SyntaxError
+          ? 'JSON として読めない。カンマや括弧を確かめる'
+          : (cause as Error).message,
+      );
     }
   };
   const copy = async (): Promise<void> => {
@@ -344,10 +412,23 @@ function ConfigFile() {
   };
   return (
     <Stack gap="l">
-      <p>画面で変えた形が、そのまま入っている。sodatsu.config.ts の {screen.repo === null ? 'overview' : 'view'} に貼ると、開いた人みんなの最初の形になる。</p>
-      <FormField label={screen.repo === null ? 'overview' : 'view'} {...(error === null ? {} : { error })}>
+      <p>
+        画面で変えた形が、そのまま入っている。sodatsu.config.ts の{' '}
+        {screen.repo === null ? 'overview' : 'view'} に貼ると、開いた人みんなの最初の形になる。
+      </p>
+      <FormField
+        label={screen.repo === null ? 'overview' : 'view'}
+        {...(error === null ? {} : { error })}
+      >
         {(control) => (
-          <TextArea {...control} code rows={16} spellcheck={false} value={text} onInput={(e) => setDraft(e.currentTarget.value)} />
+          <TextArea
+            {...control}
+            code
+            rows={16}
+            spellcheck={false}
+            value={text}
+            onInput={(e) => setDraft(e.currentTarget.value)}
+          />
         )}
       </FormField>
       <Stack row gap="m">
@@ -403,12 +484,20 @@ export function BoardView() {
           {changed ? (
             <>
               <MenuSeparator />
-              <MenuItem title="最初の形に戻す" icon={<ResetIcon />} onClick={() => change(initial, '最初の形に戻した')} />
+              <MenuItem
+                title="最初の形に戻す"
+                icon={<ResetIcon />}
+                onClick={() => change(initial, '最初の形に戻した')}
+              />
             </>
           ) : null}
         </Menu>
       </Stack>
-      {editing ? <Notice>左上のつまみで並べ替えて、× で外す。広い画面なら、右下の角で大きさも変えられる。</Notice> : null}
+      {editing ? (
+        <Notice>
+          左上のつまみで並べ替えて、× で外す。広い画面なら、右下の角で大きさも変えられる。
+        </Notice>
+      ) : null}
       <Dashboard
         label="自分のボード"
         items={items}
@@ -419,7 +508,10 @@ export function BoardView() {
         {({ id }) => <Panel id={id} />}
       </Dashboard>
       {screen.repo === null ? (
-        <Muted>「全体」は、全部のリポジトリの PR と CI を合わせて数え直したもの。PR の多いリポジトリに寄る。</Muted>
+        <Muted>
+          「全体」は、全部のリポジトリの PR と CI を合わせて数え直したもの。PR
+          の多いリポジトリに寄る。
+        </Muted>
       ) : null}
       <Muted>変えた形は、この端末だけに残る。</Muted>
 
@@ -437,7 +529,10 @@ export function BoardView() {
                   ...view,
                   panels: [
                     ...view.panels,
-                    { id: panel.id, ...(isMetric(panel.id) ? {} : { width: pluginOf(panel.id) === null ? 2 : 4 }) },
+                    {
+                      id: panel.id,
+                      ...(isMetric(panel.id) ? {} : { width: pluginOf(panel.id) === null ? 2 : 4 }),
+                    },
                   ],
                 },
                 `「${panel.title}」を最後に足した`,

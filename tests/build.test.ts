@@ -88,7 +88,9 @@ describe('標準の指標', () => {
 
   test('始めて 1 日に満たないリポジトリでは、1 日あたりに引き延ばさない', async () => {
     const hint = async (opened: number) => {
-      const { report } = await run({ 'acme/new': { pulls: [{ title: '✨ 足す', opened, merged: 1 }] } });
+      const { report } = await run({
+        'acme/new': { pulls: [{ title: '✨ 足す', opened, merged: 1 }] },
+      });
       return JSON.stringify(report.pages[0]?.sections[0]?.panels[0]);
     };
     expect(await hint(3)).not.toContain('1 日あたり');
@@ -158,7 +160,10 @@ describe('標準の指標', () => {
   });
 
   test('without で外せる', async () => {
-    const { report } = await run({ 'acme/web': web }, { plugins: standard({ without: ['people'] }) });
+    const { report } = await run(
+      { 'acme/web': web },
+      { plugins: standard({ without: ['people'] }) },
+    );
     expect(report.pages[0]?.sections.map((s) => s.plugin)).not.toContain('people');
   });
 });
@@ -213,7 +218,12 @@ describe('複数のリポジトリ', () => {
 
   test('変わった所は、リポジトリごとに分ける', async () => {
     const pulls = (hours: number, ci: FakePull['ci']): FakePull[] =>
-      Array.from({ length: 12 }, () => ({ title: '✨ 足す', opened: hours, merged: hours - 1, ci: ci ?? [] }));
+      Array.from({ length: 12 }, () => ({
+        title: '✨ 足す',
+        opened: hours,
+        merged: hours - 1,
+        ci: ci ?? [],
+      }));
     const worse: FakeRepo = { pulls: [...pulls(30, ['success']), ...pulls(5, ['failure'])] };
     const { report } = await run({ 'acme/worse': worse, 'acme/web': web }, { bucket: 'hour' });
     const out = await temp();
@@ -355,7 +365,12 @@ describe('書き出し', () => {
     const both = { 'acme/web': web, 'acme/himitsu': { ...web, private: true } };
     await write((await run(both, { audience: 'internal' })).report, out);
     await write((await run({ 'acme/web': web })).report, out);
-    expect((await readdir(out)).toSorted()).toEqual(['digest.txt', 'index.html', 'report.md', 'summary.json']);
+    expect((await readdir(out)).toSorted()).toEqual([
+      'digest.txt',
+      'index.html',
+      'report.md',
+      'summary.json',
+    ]);
     expect(await contents(out)).not.toContain('himitsu');
   });
 

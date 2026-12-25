@@ -1,9 +1,9 @@
-/** コミットの数と、変えた行。入れてすぐ書き直された行は、手元のクローンの履歴を順に当てて数える。 */
-import { CodeIcon } from '@soroe/icons/preact';
-
 import { execFile, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
+
+/** コミットの数と、変えた行。入れてすぐ書き直された行は、手元のクローンの履歴を順に当てて数える。 */
+import { CodeIcon } from '@soroe/icons/preact';
 
 import { percent, sum } from '../math.ts';
 import { inside, type Period, type Point } from '../period.ts';
@@ -36,7 +36,8 @@ export async function walk(
   let body = 0;
   /** このファイルで、ここまでにずれた行数 */
   let shift = 0;
-  const path = (raw: string): string => (raw === '/dev/null' ? '' : raw.slice(2).replace(/\t$/, ''));
+  const path = (raw: string): string =>
+    raw === '/dev/null' ? '' : raw.slice(2).replace(/\t$/, '');
   const fate = (name: string): Fate | null => {
     const category = categoryOf(name, categories);
     if (!isCounted(category, categories)) return null;
@@ -90,17 +91,55 @@ export async function walk(
 
 /** 履歴が途中までしか無いクローン。古い行が、いま入ったように見えてしまう */
 async function isShallow(clone: string): Promise<boolean> {
-  const { stdout } = await promisify(execFile)('git', ['-C', clone, 'rev-parse', '--is-shallow-repository']);
+  const { stdout } = await promisify(execFile)('git', [
+    '-C',
+    clone,
+    'rev-parse',
+    '--is-shallow-repository',
+  ]);
   return stdout.trim() === 'true';
 }
 
-async function readHistory(clone: string, categories: readonly Category[], window: number, now: number) {
-  const args = ['-C', clone, '-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
+async function readHistory(
+  clone: string,
+  categories: readonly Category[],
+  window: number,
+  now: number,
+) {
+  const args = [
+    '-C',
+    clone,
+    '-c',
+    'core.quotePath=false',
+    '-c',
+    'diff.noprefix=false',
+    '-c',
+    'diff.mnemonicPrefix=false',
+  ];
   // 既定ブランチから見た 1 回の変更ずつ。PR の途中の書き直しは入らない
-  args.push('log', '--first-parent', '-m', '--reverse', '-M', '-U0', '-p', '--no-color', '--no-ext-diff', '--format=commit %ct', 'HEAD');
+  args.push(
+    'log',
+    '--first-parent',
+    '-m',
+    '--reverse',
+    '-M',
+    '-U0',
+    '-p',
+    '--no-color',
+    '--no-ext-diff',
+    '--format=commit %ct',
+    'HEAD',
+  );
   const git = spawn('git', args, { stdio: ['ignore', 'pipe', 'inherit'] });
-  const done = new Promise<number | null>((resolve, reject) => git.on('close', resolve).on('error', reject));
-  const found = await walk(createInterface({ input: git.stdout, crlfDelay: Infinity }), categories, window, now);
+  const done = new Promise<number | null>((resolve, reject) =>
+    git.on('close', resolve).on('error', reject),
+  );
+  const found = await walk(
+    createInterface({ input: git.stdout, crlfDelay: Infinity }),
+    categories,
+    window,
+    now,
+  );
   if ((await done) !== 0) throw new Error('git log が失敗した');
   return found;
 }
@@ -124,8 +163,22 @@ export function totals(
   });
 }
 
-type Row = { merged: number; commits: number; after: number; add: Record<string, number>; del: Record<string, number> };
-type Data = { rows: Row[]; commits: number[]; names: string[]; fates: Fate[] | null; works: Work[]; shallow: boolean; window: number };
+type Row = {
+  merged: number;
+  commits: number;
+  after: number;
+  add: Record<string, number>;
+  del: Record<string, number>;
+};
+type Data = {
+  rows: Row[];
+  commits: number[];
+  names: string[];
+  fates: Fate[] | null;
+  works: Work[];
+  shallow: boolean;
+  window: number;
+};
 
 function breakdown(works: readonly Work[], span: string, { last, prev, label }: Period): Panel {
   const share = (list: readonly Work[], of: (work: Work) => number): number | null =>
@@ -161,7 +214,9 @@ export const codeChanges = definePlugin<Data>({
     const pulls = await repo.pulls();
     // 積んだ PR には同じコミットが入っているので、sha で 1 つにする
     const own = new Map(
-      pulls.flatMap((pr) => pr.commits.filter(({ merge }) => !merge).map(({ sha, at }) => [sha, at] as const)),
+      pulls.flatMap((pr) =>
+        pr.commits.filter(({ merge }) => !merge).map(({ sha, at }) => [sha, at] as const),
+      ),
     );
     const linesBy = (pr: Merged, of: 'additions' | 'deletions'): Record<string, number> => {
       const found: Record<string, number> = {};
@@ -174,7 +229,10 @@ export const codeChanges = definePlugin<Data>({
     const window = period.bucket === 'hour' ? DAY : 14 * DAY;
     const { clone } = repo.options;
     const shallow = clone !== undefined && (await isShallow(clone));
-    const history = clone === undefined || shallow ? null : await readHistory(clone, categories, window, period.now);
+    const history =
+      clone === undefined || shallow
+        ? null
+        : await readHistory(clone, categories, window, period.now);
     return {
       rows: mergedOf(pulls).map((pr) => {
         const mine = pr.commits.filter(({ merge }) => !merge);
@@ -196,10 +254,12 @@ export const codeChanges = definePlugin<Data>({
   },
   panels({ rows, commits, names, fates: found, works, shallow, window }, { period }) {
     if (rows.length === 0) return [];
-    const total = (of: 'add' | 'del', name: string): number => sum(rows.map((row) => row[of][name] ?? 0));
+    const total = (of: 'add' | 'del', name: string): number =>
+      sum(rows.map((row) => row[of][name] ?? 0));
     const all = (row: Row, of: 'add' | 'del'): number => sum(Object.values(row[of]));
     const span = window === DAY ? '24 時間' : '14 日';
-    const after = (from: number, to: number): number => rows.filter((row) => row.after >= from && row.after <= to).length;
+    const after = (from: number, to: number): number =>
+      rows.filter((row) => row.after >= from && row.after <= to).length;
     const panels: Panel[] = [
       {
         type: 'stat',
@@ -217,7 +277,10 @@ export const codeChanges = definePlugin<Data>({
       },
     ];
     if (found !== null) {
-      const [added, rewritten] = [sum(found.map((f) => f.added)), sum(found.map((f) => f.rewritten))];
+      const [added, rewritten] = [
+        sum(found.map((f) => f.added)),
+        sum(found.map((f) => f.rewritten)),
+      ];
       panels.push({
         type: 'stat',
         label: `${span}以内に書き直された行`,
@@ -226,12 +289,18 @@ export const codeChanges = definePlugin<Data>({
         hint: `入った ${added.toLocaleString('ja-JP')} 行のうち。消した行と、書き換えた行。ファイルの中で動かした行も入る`,
       });
     }
-    if (works.some(({ fresh, young, old }) => fresh + young + old > 0)) panels.push(breakdown(works, span, period));
+    if (works.some(({ fresh, young, old }) => fresh + young + old > 0))
+      panels.push(breakdown(works, span, period));
     panels.push(
       {
         type: 'table',
         title: '種類ごとの行（入った PR の合計）',
-        head: ['種類', '足した行', '消した行', ...(found === null ? [] : [`${span}以内に書き直された（%）`])],
+        head: [
+          '種類',
+          '足した行',
+          '消した行',
+          ...(found === null ? [] : [`${span}以内に書き直された（%）`]),
+        ],
         rows: names.map((name) => {
           const fate = found?.find(({ category }) => category === name);
           const share = fate === undefined ? null : percent(fate.rewritten, fate.added);
@@ -242,11 +311,40 @@ export const codeChanges = definePlugin<Data>({
         type: 'table',
         title: '開いた後に足したコミット',
         head: ['足した数', 'PR'],
-        rows: [['0', after(0, 0)], ['1', after(1, 1)], ['2', after(2, 2)], ['3 以上', after(3, Infinity)]],
+        rows: [
+          ['0', after(0, 0)],
+          ['1', after(1, 1)],
+          ['2', after(2, 2)],
+          ['3 以上', after(3, Infinity)],
+        ],
       },
-      { type: 'bars', title: `${period.bucketLabel}ごとの、足した行`, unit: '行', points: totals(rows.map((r) => [r.merged, all(r, 'add')]), period) },
-      { type: 'bars', title: `${period.bucketLabel}ごとの、消した行`, unit: '行', points: totals(rows.map((r) => [r.merged, all(r, 'del')]), period) },
-      { type: 'bars', title: `${period.bucketLabel}ごとのコミット`, unit: '個', points: totals(commits.map((at) => [at, 1]), period) },
+      {
+        type: 'bars',
+        title: `${period.bucketLabel}ごとの、足した行`,
+        unit: '行',
+        points: totals(
+          rows.map((r) => [r.merged, all(r, 'add')]),
+          period,
+        ),
+      },
+      {
+        type: 'bars',
+        title: `${period.bucketLabel}ごとの、消した行`,
+        unit: '行',
+        points: totals(
+          rows.map((r) => [r.merged, all(r, 'del')]),
+          period,
+        ),
+      },
+      {
+        type: 'bars',
+        title: `${period.bucketLabel}ごとのコミット`,
+        unit: '個',
+        points: totals(
+          commits.map((at) => [at, 1]),
+          period,
+        ),
+      },
     );
     if (shallow)
       panels.push({
@@ -261,12 +359,17 @@ export const codeChanges = definePlugin<Data>({
     const total = (list: readonly Row[], of: 'add' | 'del'): number =>
       sum(list.flatMap((row) => Object.values(row[of])));
     return [
-      perRepo('全期間', ['コミット', '足した行', '消した行', 'PR 1 本のコミット（中央値）'], all, (data) => [
-        data.reduce((n, d) => n + d.commits.length, 0),
-        total(rows(data), 'add'),
-        total(rows(data), 'del'),
-        [mid(rows(data).map((row) => row.commits)), rows(data).length],
-      ]),
+      perRepo(
+        '全期間',
+        ['コミット', '足した行', '消した行', 'PR 1 本のコミット（中央値）'],
+        all,
+        (data) => [
+          data.reduce((n, d) => n + d.commits.length, 0),
+          total(rows(data), 'add'),
+          total(rows(data), 'del'),
+          [mid(rows(data).map((row) => row.commits)), rows(data).length],
+        ],
+      ),
     ];
   },
 });

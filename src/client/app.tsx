@@ -1,5 +1,12 @@
 /** 見せ方を、同じデータで切り替える画面。 */
-import { CopyIcon, FileTextIcon, HistoryIcon, LayoutIcon, SearchIcon, UsersIcon } from '@soroe/icons/preact';
+import {
+  CopyIcon,
+  FileTextIcon,
+  HistoryIcon,
+  LayoutIcon,
+  SearchIcon,
+  UsersIcon,
+} from '@soroe/icons/preact';
 import {
   AppLayout,
   BottomNav,
@@ -18,9 +25,9 @@ import { type ComponentChildren, render, type VNode } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { clock, date, spanName } from '../view/metrics.ts';
+import { ROLES } from '../view/roles.ts';
 import type { PullRow } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
-import { ROLES } from '../view/roles.ts';
 import { type PageId, readView, type View } from '../view/view.ts';
 import { BoardView } from './board.tsx';
 import { Digest, RepoDigest } from './digest.tsx';
@@ -30,7 +37,9 @@ import { ROLE_DRAWER, RoleDrawer } from './roles.tsx';
 import { TimelineView } from './timeline.tsx';
 import { Tip, Whole } from './whole.tsx';
 
-const screen = JSON.parse(document.getElementById('screen')?.textContent ?? '{}') as Screen & { links: Links };
+const screen = JSON.parse(document.getElementById('screen')?.textContent ?? '{}') as Screen & {
+  links: Links;
+};
 const { repo, links: pages } = screen;
 
 type About = {
@@ -160,7 +169,9 @@ function App() {
     [view],
   );
   const page =
-    (isSection(hash) && view.pages.includes('report') ? 'report' : view.pages.find((id) => `#${id}` === hash)) ??
+    (isSection(hash) && view.pages.includes('report')
+      ? 'report'
+      : view.pages.find((id) => `#${id}` === hash)) ??
     view.pages[0] ??
     'report';
   const { title, lead, many, body, tuned } = PAGES[page];
@@ -176,8 +187,12 @@ function App() {
         <AppContext.Provider value={app}>
           <AppLayout
             title={repo === null ? 'まとめ' : shortName(repo, pages.repos)}
-            {...(repo === null || pages.repos.length === 0 ? {} : { back: { href: pages.home, label: 'まとめ' } })}
-            actions={<Muted>{`${date(screen.now, screen.tz)} ${clock(screen.now, screen.tz)} 時点`}</Muted>}
+            {...(repo === null || pages.repos.length === 0
+              ? {}
+              : { back: { href: pages.home, label: 'まとめ' } })}
+            actions={
+              <Muted>{`${date(screen.now, screen.tz)} ${clock(screen.now, screen.tz)} 時点`}</Muted>
+            }
             {...(links.length < 2
               ? {}
               : {
@@ -198,7 +213,10 @@ function App() {
                 <Stack row gap="m" align="between">
                   <SegmentedControl
                     label="直近の長さ"
-                    items={screen.choices.windows.map((hours) => ({ id: String(hours), title: spanName(hours) }))}
+                    items={screen.choices.windows.map((hours) => ({
+                      id: String(hours),
+                      title: spanName(hours),
+                    }))}
                     selected={String(view.hours)}
                     onSelect={(hours) => app.setView({ ...view, hours: Number(hours) })}
                   />

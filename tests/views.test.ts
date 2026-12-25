@@ -10,10 +10,10 @@ import { LIMITS } from '../src/findings.ts';
 import { build, type Config, definePlugin, GROUPS, standard, write } from '../src/index.ts';
 import { periodOf } from '../src/period.ts';
 import { HOUR } from '../src/time.ts';
-import { compare, compareAll, metricOf, METRICS, partsOf, titleOf } from '../src/view/metrics.ts';
 import { mergeRows, rowsIn } from '../src/view/merge.ts';
-import type { PullRow, Rows } from '../src/view/rows.ts';
+import { compare, compareAll, metricOf, METRICS, partsOf, titleOf } from '../src/view/metrics.ts';
 import { type RoleId, ROLES } from '../src/view/roles.ts';
+import type { PullRow, Rows } from '../src/view/rows.ts';
 import { choicesOf, screenOf } from '../src/view/screen.ts';
 import { themesOf } from '../src/view/themes.ts';
 import { readView, type View, viewText } from '../src/view/view.ts';
@@ -65,15 +65,18 @@ describe('画面の数字', () => {
   // 直近は 12 本で待ち 90 分、その前は 12 本で 60 分
   const rows = screen(
     rowsOf({
-    pulls: Array.from({ length: 24 }, (_, i) =>
-      i < 12 ? pull(i + 1, i + 0.5, { wait: 90 }) : pull(i + 1, i + 24.5),
-    ),
-  }));
+      pulls: Array.from({ length: 24 }, (_, i) =>
+        i < 12 ? pull(i + 1, i + 0.5, { wait: 90 }) : pull(i + 1, i + 24.5),
+      ),
+    }),
+  );
 
   test('しきい値を変えると、同じ数字でも「変わった」になったりならなかったりする', () => {
     expect(compare(rows, metricOf('wait'), 24, LIMITS).finding?.tone).toBe('bad');
     expect(compare(rows, metricOf('wait'), 24, { ...LIMITS, ratio: 1.6 }).finding).toBeNull();
-    expect(compare(rows, metricOf('wait'), 24, { ...LIMITS, count: 13 }).finding?.tone).toBe('thin');
+    expect(compare(rows, metricOf('wait'), 24, { ...LIMITS, count: 13 }).finding?.tone).toBe(
+      'thin',
+    );
   });
 
   test('悪くなったものを先に並べる', () => {
@@ -140,13 +143,17 @@ describe('設定の view', () => {
 
   test('付いてくる指標は、どれもアイコンと、決まった分類を持つ', () => {
     const lost = standard({ with: 'all' }).filter(
-      ({ icon, group }) => icon === undefined || !(GROUPS as readonly (string | undefined)[]).includes(group),
+      ({ icon, group }) =>
+        icon === undefined || !(GROUPS as readonly (string | undefined)[]).includes(group),
     );
     expect(lost.map(({ name }) => name)).toEqual([]);
   });
 
   test('画面から写した文を貼ると、同じ形になる', () => {
-    const view = readView({ hours: 12, goals: { wait: 30 }, pages: ['board'], panels: [] }, choices);
+    const view = readView(
+      { hours: 12, goals: { wait: 30 }, pages: ['board'], panels: [] },
+      choices,
+    );
     expect(readView(JSON.parse(viewText(view)), choices)).toEqual(view);
   });
 
@@ -176,7 +183,11 @@ describe('設定の view', () => {
 describe('「めくる」の並べ方', () => {
   // 直近だけ待ちが長く、行が多く、CI が落ちている
   const pulls = Array.from({ length: 24 }, (_, i) =>
-    pull(i, i < 12 ? 1 + i : 25 + i, i < 12 ? { wait: 300, lines: 500, firstPass: i > 1 } : { wait: 20, firstPass: true }),
+    pull(
+      i,
+      i < 12 ? 1 + i : 25 + i,
+      i < 12 ? { wait: 300, lines: 500, firstPass: i > 1 } : { wait: 20, firstPass: true },
+    ),
   );
   const from = (own: Partial<View> = {}) => {
     const made = screenOf(
@@ -199,7 +210,12 @@ describe('「めくる」の並べ方', () => {
 
   test('同じ分類の変化は 1 枚にまとめ、悪くなったものがある分類を先に出す', () => {
     const { list, bad } = from();
-    expect(list.map(({ group }) => group)).toEqual(['速さ', '量と大きさ', 'CI と品質', '自分の分類']);
+    expect(list.map(({ group }) => group)).toEqual([
+      '速さ',
+      '量と大きさ',
+      'CI と品質',
+      '自分の分類',
+    ]);
     expect(list[0]?.others.map(({ text }) => text)).toEqual(['待ちの気づき。']);
     expect(bad).toBe(3);
   });
@@ -207,7 +223,11 @@ describe('「めくる」の並べ方', () => {
   test('立場を選ぶと、その分類が先になる。出るものは変わらない', () => {
     const { list } = from({ role: 'ci' });
     expect(list[0]?.group).toBe('CI と品質');
-    expect(list.map(({ group }) => group).toSorted()).toEqual(from().list.map(({ group }) => group).toSorted());
+    expect(list.map(({ group }) => group).toSorted()).toEqual(
+      from()
+        .list.map(({ group }) => group)
+        .toSorted(),
+    );
   });
 
   test('レポートと違う長さで比べているときは、レポートの気づきを混ぜない', () => {
@@ -293,7 +313,9 @@ describe('書き出したページ', () => {
     const { report } = await page({ audience: 'internal' });
     const { screen: shown, findings } = report.pages[0]!;
     const own = METRICS.map((metric) => titleOf(metric, 'main'));
-    const fromReport = findings.filter(({ text }) => own.some((title) => text.startsWith(`${title}が、`)));
+    const fromReport = findings.filter(({ text }) =>
+      own.some((title) => text.startsWith(`${title}が、`)),
+    );
     const fromScreen = compareAll(shown!, 24, LIMITS).flatMap(({ metric, finding }) =>
       // 本数の増減は、レポートでは文にしない
       finding === null || finding.tone === 'thin' || metric.id === 'merged' ? [] : [finding],
@@ -329,9 +351,19 @@ test('画面の見た目と、レポートの見た目で、同じクラスの�
 });
 
 describe('まとめのページ', () => {
-  const run = (hoursAgo: number, id: number | null, ok = true) => ({ start: NOW - hoursAgo * HOUR, minutes: 5, ok, once: true, pull: id });
+  const run = (hoursAgo: number, id: number | null, ok = true) => ({
+    start: NOW - hoursAgo * HOUR,
+    minutes: 5,
+    ok,
+    once: true,
+    pull: id,
+  });
   // どちらのリポジトリにも、1 番の PR がある
-  const web = rowsOf({ pulls: [pull(1, 1, { wait: 10 }), pull(7, 2, { wait: 20 })], pullRuns: [run(1, 1)], mainRuns: [run(1, 1, false)] });
+  const web = rowsOf({
+    pulls: [pull(1, 1, { wait: 10 }), pull(7, 2, { wait: 20 })],
+    pullRuns: [run(1, 1)],
+    mainRuns: [run(1, 1, false)],
+  });
   const api = rowsOf({
     repo: 'acme/api',
     branch: 'master',
@@ -344,7 +376,9 @@ describe('まとめのページ', () => {
   test('番号が重なっても、CI の回を別のリポジトリの PR に付けない', () => {
     const all = mergeRows([web, api]);
     expect(new Set(all.pulls.map(({ id }) => id)).size).toBe(3);
-    const titleOfRun = all.pullRuns.map(({ pull: id }) => all.pulls.find((pr) => pr.id === id)?.repo);
+    const titleOfRun = all.pullRuns.map(
+      ({ pull: id }) => all.pulls.find((pr) => pr.id === id)?.repo,
+    );
     expect(titleOfRun).toEqual(['acme/web', 'acme/api']);
     const failed = metricOf('mainFail').pulls(all, [NOW - 24 * HOUR, NOW]);
     expect(failed.map(({ pull: { repo, number } }) => [repo, number])).toEqual([['acme/web', 1]]);
@@ -364,22 +398,49 @@ describe('まとめのページ', () => {
 
   test('同時に赤くても、赤い時間を二重に数えない', () => {
     const at = (minute: number): number => NOW + minute * 60_000;
-    expect(redMinutes({ red: [{ from: at(20), to: at(50) }, { from: at(0), to: at(30) }, { from: at(5), to: at(10) }] })).toBe(50);
+    expect(
+      redMinutes({
+        red: [
+          { from: at(20), to: at(50) },
+          { from: at(0), to: at(30) },
+          { from: at(5), to: at(10) },
+        ],
+      }),
+    ).toBe(50);
   });
 
   test('最初のパネルは、リポジトリを比べる形になる。リポジトリのページでは選べない', () => {
     const many = { ...choices, many: true };
-    expect(readView({}, many).panels.map(({ id }) => id)).toEqual(['changes', 'firstPass:repos', 'ciTime:repos', 'wait:repos', 'merged:repos']);
-    expect(() => readView({ panels: ['wait:repos'] }, choices)).toThrow('まとめのページ（設定の overview）');
+    expect(readView({}, many).panels.map(({ id }) => id)).toEqual([
+      'changes',
+      'firstPass:repos',
+      'ciTime:repos',
+      'wait:repos',
+      'merged:repos',
+    ]);
+    expect(() => readView({ panels: ['wait:repos'] }, choices)).toThrow(
+      'まとめのページ（設定の overview）',
+    );
   });
 
   const make = async (config: Partial<Config>) => {
     const pulls = [{ title: 'ひみつの題名', opened: 6, merged: 5 }];
     const commits = [
-      { sha: 'c1', parents: [{ sha: 'c0' }], commit: { message: 'ひみつの直し', author: { date: ago(2) }, committer: { date: ago(2) } } },
-      { sha: 'c0', parents: [], commit: { message: '始め', author: { date: ago(9) }, committer: { date: ago(9) } } },
+      {
+        sha: 'c1',
+        parents: [{ sha: 'c0' }],
+        commit: { message: 'ひみつの直し', author: { date: ago(2) }, committer: { date: ago(2) } },
+      },
+      {
+        sha: 'c0',
+        parents: [],
+        commit: { message: '始め', author: { date: ago(9) }, committer: { date: ago(9) } },
+      },
     ];
-    const { api: read } = fakeGitHub({ 'acme/web': { pulls, more: { commits } }, 'acme/api': { pulls } });
+    const { api: read } = fakeGitHub({
+      'acme/web': { pulls, more: { commits } },
+      'acme/api': { pulls },
+    });
     const dir = await mkdtemp(join(tmpdir(), 'sodatsu-overview-'));
     try {
       const report = await build(
@@ -395,11 +456,18 @@ describe('まとめのページ', () => {
   };
 
   test('内側では、PR と直接入れた変更を合わせて渡し、リポジトリごとの数字も付ける', async () => {
-    const { report, html } = await make({ audience: 'internal', view: { hours: 12, panels: ['wait'] }, overview: { goals: { wait: 5 } } });
+    const { report, html } = await make({
+      audience: 'internal',
+      view: { hours: 12, panels: ['wait'] },
+      overview: { goals: { wait: 5 } },
+    });
     const made = report.overview?.screen;
     expect(made?.rows?.pulls.map(({ repo }) => repo)).toEqual(['acme/web', 'acme/api']);
     expect(made?.rows?.direct.map(({ title }) => title)).toEqual(['ひみつの直し']);
-    expect(made?.members.map(({ repo, rows }) => [repo, rows])).toEqual([['acme/web', null], ['acme/api', null]]);
+    expect(made?.members.map(({ repo, rows }) => [repo, rows])).toEqual([
+      ['acme/web', null],
+      ['acme/api', null],
+    ]);
     // panels は引き継がず、ほかは view から引き継ぐ
     expect(made?.view).toMatchObject({ hours: 12, goals: { wait: 5 } });
     expect(made?.view.panels[0]?.id).toBe('changes');

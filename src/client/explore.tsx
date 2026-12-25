@@ -1,13 +1,23 @@
 /** さがす: 条件で絞って、残りの PR と比べる。気になった 1 本まで降りられる。 */
-import { Button, Card, Grid, Link, Muted, SegmentedControl, Select, Stack, Table } from '@soroe/ui/preact';
+import {
+  Button,
+  Card,
+  Grid,
+  Link,
+  Muted,
+  SegmentedControl,
+  Select,
+  Stack,
+  Table,
+} from '@soroe/ui/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { median, round1 } from '../math.ts';
 import { inside } from '../period.ts';
 import { share } from '../plugins/shared.ts';
 import { fell, long, show, spanName, spans } from '../view/metrics.ts';
-import { PullList, RepoFilter, useApp, useRows } from './parts.tsx';
 import type { PullRow } from '../view/rows.ts';
+import { PullList, RepoFilter, useApp, useRows } from './parts.tsx';
 import { hasSection, hrefOf, titleOfSection } from './whole.tsx';
 
 type Filter = { viewpoint: string; weight: string; result: string; when: string };
@@ -52,7 +62,8 @@ function Scatter({ pulls, chosen }: { pulls: readonly PullRow[]; chosen: Readonl
   const maxX = log(Math.max(10, ...pulls.map((pr) => pr.lines)));
   const maxY = log(Math.max(10, ...pulls.map((pr) => pr.wait)));
   const x = (value: number): number => left + ((width - left - right) * log(value)) / maxX;
-  const y = (value: number): number => height - bottom - ((height - bottom - top) * log(value)) / maxY;
+  const y = (value: number): number =>
+    height - bottom - ((height - bottom - top) * log(value)) / maxY;
   // 指より小さい点を、いちばん近いもので選ぶ
   const find = (e: { clientX: number; clientY: number }): PullRow | null => {
     const at = box.current?.getBoundingClientRect();
@@ -79,7 +90,12 @@ function Scatter({ pulls, chosen }: { pulls: readonly PullRow[]; chosen: Readonl
           if (pr !== null) openPull(pr);
         }}
       >
-        <svg viewBox={`0 0 ${width} ${height}`} height={height} role="img" aria-label="PR の行数と、マージ待ちの長さ。同じ PR は下の一覧にもある">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          height={height}
+          role="img"
+          aria-label="PR の行数と、マージ待ちの長さ。同じ PR は下の一覧にもある"
+        >
           {TICKS_Y.filter(([v]) => log(v) <= maxY).map(([v, label]) => (
             <g key={v}>
               <line class="grid" x1={left} x2={width - right} y1={y(v)} y2={y(v)} />
@@ -142,7 +158,10 @@ export const Explore = () => (
 function Search() {
   const { view } = useApp();
   const rows = useRows();
-  const [filter, setFilter] = useState<Filter>({ ...ALL, weight: rows.pulls.some((pr) => pr.weight === '大') ? '大' : '' });
+  const [filter, setFilter] = useState<Filter>({
+    ...ALL,
+    weight: rows.pulls.some((pr) => pr.weight === '大') ? '大' : '',
+  });
   const [order, setOrder] = useState<Order>('wait');
   const span = spans(rows.now, view.hours);
   const picked = rows.pulls.filter(
@@ -194,7 +213,11 @@ function Search() {
           onSelect={(weight) => set({ weight })}
         />
         <Grid column="s">
-          <Select aria-label="種類" value={filter.viewpoint} onChange={(e) => set({ viewpoint: e.currentTarget.value })}>
+          <Select
+            aria-label="種類"
+            value={filter.viewpoint}
+            onChange={(e) => set({ viewpoint: e.currentTarget.value })}
+          >
             <option value="">どの種類も</option>
             {viewpoints.map(([name, list]) => (
               <option key={name} value={name}>
@@ -202,12 +225,20 @@ function Search() {
               </option>
             ))}
           </Select>
-          <Select aria-label="結果" value={filter.result} onChange={(e) => set({ result: e.currentTarget.value })}>
+          <Select
+            aria-label="結果"
+            value={filter.result}
+            onChange={(e) => set({ result: e.currentTarget.value })}
+          >
             <option value="">通っても落ちても</option>
             <option value="pass">一発で通った</option>
             <option value="fell">CI が落ちた</option>
           </Select>
-          <Select aria-label="期間" value={filter.when} onChange={(e) => set({ when: e.currentTarget.value })}>
+          <Select
+            aria-label="期間"
+            value={filter.when}
+            onChange={(e) => set({ when: e.currentTarget.value })}
+          >
             <option value="">全期間</option>
             <option value="last">直近{spanName(view.hours)}</option>
             <option value="prev">その前の{spanName(view.hours)}</option>
@@ -224,9 +255,9 @@ function Search() {
             </tr>
           </thead>
           <tbody>
-          {line('一発で通った割合', mine.pass, other.pass, (v) => `${show(v)}%`)}
-          {line('マージ待ち', mine.wait, other.wait, long)}
-          {line('行数', mine.lines, other.lines, (v) => `${show(v)}行`)}
+            {line('一発で通った割合', mine.pass, other.pass, (v) => `${show(v)}%`)}
+            {line('マージ待ち', mine.wait, other.wait, long)}
+            {line('行数', mine.lines, other.lines, (v) => `${show(v)}行`)}
           </tbody>
         </Table>
       </Card>
@@ -240,7 +271,11 @@ function Search() {
       )}
       <Scatter pulls={rows.pulls} chosen={chosen} />
       <Stack gap="s">
-        <Select aria-label="並べ方" value={order} onChange={(e) => setOrder(e.currentTarget.value as Order)}>
+        <Select
+          aria-label="並べ方"
+          value={order}
+          onChange={(e) => setOrder(e.currentTarget.value as Order)}
+        >
           {Object.entries(ORDERS).map(([id, { title }]) => (
             <option key={id} value={id}>
               {title}

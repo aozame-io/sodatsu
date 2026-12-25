@@ -11,7 +11,14 @@ import { dayOf, lines, type Merged, mergedOf, mid } from './shared.ts';
 type Release = { tag: string; at: number; pre: boolean; notes: number; downloads: number | null };
 /** 中身は、その間の PR を全部は読んでいなければ null。0 本と見分けるため */
 type Row = Release & Record<'pulls' | 'features' | 'fixes' | 'lines' | 'early', number | null>;
-type Data = { source: 'Releases' | 'タグ' | null; unread: number; rows: Row[]; window: number; near: Pull['kind'][]; far: Pull['kind'][] };
+type Data = {
+  source: 'Releases' | 'タグ' | null;
+  unread: number;
+  rows: Row[];
+  window: number;
+  near: Pull['kind'][];
+  far: Pull['kind'][];
+};
 
 /** タグには時刻が無いので、指すコミットの時刻を使う。既定ブランチに無いコミットは 1 つにつき 1 回 API を呼ぶので、その数の上限 */
 const MAX_LOOKUPS = 50;
@@ -19,7 +26,9 @@ const PER_PAGE = 100;
 
 /** 名前がプレリリースの形か。1.0.0-rc.1 のほか、Python の 1.0.0b1 や 1.0.dev0 */
 export const isPre = (tag: string): boolean =>
-  /(?:^|[^a-z\d.])v?\d+(?:\.\d+)*(?:-[a-z]|[._]?(?:a|b|c|rc|alpha|beta|pre|preview|dev)\.?\d*$)/i.test(tag);
+  /(?:^|[^a-z\d.])v?\d+(?:\.\d+)*(?:-[a-z]|[._]?(?:a|b|c|rc|alpha|beta|pre|preview|dev)\.?\d*$)/i.test(
+    tag,
+  );
 
 type Tag = { name: string; commit: { sha: string } };
 /** 一覧は名前の順で、新しい順ではない。だから途中で切らずに読む */
@@ -37,7 +46,9 @@ async function commitTime(repo: Repo, sha: string): Promise<number> {
   return Date.parse(got.commit.committer.date);
 }
 
-async function readReleases(repo: Repo): Promise<Pick<Data, 'source' | 'unread'> & { list: Release[] }> {
+async function readReleases(
+  repo: Repo,
+): Promise<Pick<Data, 'source' | 'unread'> & { list: Release[] }> {
   const list = (await repo.data.releases()).map(
     ({ tag, publishedAt, prerelease, body, downloads }): Release => ({
       tag,
@@ -50,15 +61,25 @@ async function readReleases(repo: Repo): Promise<Pick<Data, 'source' | 'unread'>
   if (list.length > 0) return { source: 'Releases', unread: 0, list };
   const tags = await allTags(repo);
   // 既定ブランチのコミットなら、一覧に時刻がある
-  const known = new Map(tags.length === 0 ? [] : (await repo.data.commits()).map((c) => [c.sha, c.committedAt]));
-  const away = [...new Set(tags.map(({ commit }) => commit.sha))].filter((sha) => known.get(sha) == null);
-  const found = await Promise.all(away.slice(0, MAX_LOOKUPS).map(async (sha) => [sha, await commitTime(repo, sha)] as const));
+  const known = new Map(
+    tags.length === 0 ? [] : (await repo.data.commits()).map((c) => [c.sha, c.committedAt]),
+  );
+  const away = [...new Set(tags.map(({ commit }) => commit.sha))].filter(
+    (sha) => known.get(sha) == null,
+  );
+  const found = await Promise.all(
+    away.slice(0, MAX_LOOKUPS).map(async (sha) => [sha, await commitTime(repo, sha)] as const),
+  );
   const times = new Map([...known, ...found]);
   const dated = tags.flatMap(({ name, commit }): Release[] => {
     const at = times.get(commit.sha) ?? null;
     return at === null ? [] : [{ tag: name, at, pre: isPre(name), notes: 0, downloads: null }];
   });
-  return { source: dated.length === 0 ? null : 'タグ', unread: tags.length - dated.length, list: dated };
+  return {
+    source: dated.length === 0 ? null : 'タグ',
+    unread: tags.length - dated.length,
+    list: dated,
+  };
 }
 
 export const releaseContents = definePlugin<Data>({
@@ -72,10 +93,13 @@ export const releaseContents = definePlugin<Data>({
     const ordered = list.toSorted((a, b) => a.at - b.at);
     const pulls = await repo.pulls();
     const merged = mergedOf(pulls);
-    const cut = repo.data.coverage().some(({ data, gaps }) => data === 'pulls' && gaps.some(({ kind }) => kind !== 'failed'));
+    const cut = repo.data
+      .coverage()
+      .some(({ data, gaps }) => data === 'pulls' && gaps.some(({ kind }) => kind !== 'failed'));
     const readFrom = cut ? Math.min(...pulls.map(({ created }) => created)) : 0;
     const window = period.bucket === 'hour' ? 3 * HOUR : 3 * DAY;
-    const after = (pr: Merged): boolean => ordered.some(({ at }) => pr.merged > at && pr.merged <= at + window);
+    const after = (pr: Merged): boolean =>
+      ordered.some(({ at }) => pr.merged > at && pr.merged <= at + window);
     const since = ordered[0]?.at ?? Infinity;
     const later = merged.filter((pr) => pr.merged > since);
     return {
@@ -99,7 +123,9 @@ export const releaseContents = definePlugin<Data>({
           early:
             next > period.now || release.at < readFrom
               ? null
-              : merged.filter((pr) => pr.kind === '直し' && pr.merged > release.at && pr.merged <= next).length,
+              : merged.filter(
+                  (pr) => pr.kind === '直し' && pr.merged > release.at && pr.merged <= next,
+                ).length,
         };
       }),
     };
@@ -107,7 +133,9 @@ export const releaseContents = definePlugin<Data>({
   panels({ source, unread, rows, window, near, far }, { period }) {
     if (source === null) return [];
     const inHours = period.bucket === 'hour';
-    const steps = rows.slice(1).map((row, i) => (row.at - (rows[i]?.at ?? 0)) / (inHours ? HOUR : DAY));
+    const steps = rows
+      .slice(1)
+      .map((row, i) => (row.at - (rows[i]?.at ?? 0)) / (inHours ? HOUR : DAY));
     const perRelease = numbers(rows.map((row) => row.pulls));
     const partial = perRelease.length < rows.length;
     const downloads = rows.some((row) => row.downloads !== null);
@@ -122,8 +150,20 @@ export const releaseContents = definePlugin<Data>({
         unit: '回',
         hint: `${source === 'Releases' ? 'GitHub の Releases で' : `Releases が無いので、タグで${unread === 0 ? '' : `（時刻を読んでいないもの ${unread} 個は入れずに）`}`}数えた。うちプレリリース ${rows.filter(({ pre }) => pre).length} 回`,
       },
-      { type: 'stat', label: 'リリースの間隔', value: round1(median(steps)), unit: inHours ? '時間' : '日', hint: '中央値' },
-      { type: 'stat', label: 'リリース 1 回の PR', value: mid(perRelease), unit: '本', hint: partial ? `中央値。PR を全部読んだ ${perRelease.length} 回から` : '中央値' },
+      {
+        type: 'stat',
+        label: 'リリースの間隔',
+        value: round1(median(steps)),
+        unit: inHours ? '時間' : '日',
+        hint: '中央値',
+      },
+      {
+        type: 'stat',
+        label: 'リリース 1 回の PR',
+        value: mid(perRelease),
+        unit: '本',
+        hint: partial ? `中央値。PR を全部読んだ ${perRelease.length} 回から` : '中央値',
+      },
       {
         type: 'stat',
         label: `出してから ${span}の、直しの割合`,
@@ -134,7 +174,17 @@ export const releaseContents = definePlugin<Data>({
       {
         type: 'table',
         title: 'リリースごと（新しい方から 15）',
-        head: ['リリース', '出した日', 'PR', '機能', '直し', '行', `${span}以内の直し`, 'ノートの文字数', ...(downloads ? ['ダウンロード'] : [])],
+        head: [
+          'リリース',
+          '出した日',
+          'PR',
+          '機能',
+          '直し',
+          '行',
+          `${span}以内の直し`,
+          'ノートの文字数',
+          ...(downloads ? ['ダウンロード'] : []),
+        ],
         rows: rows
           .toReversed()
           .slice(0, 15)

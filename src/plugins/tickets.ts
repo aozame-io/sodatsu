@@ -18,14 +18,25 @@ type Data = { rows: Row[] };
 
 /** `web-12-fix-login` の中の `web-12` も当たるように、区切りごとの続きを全部作る */
 const LONGEST = 5;
-const split = (text: string): string[] => text.toLowerCase().split(/[-_]+/).filter((part) => part !== '');
+const split = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(/[-_]+/)
+    .filter((part) => part !== '');
 /** PR の題名、ブランチの名前、本文に id が書いてある課題。数字だけの id は、ただの数と見分けられないので結ばない */
-export function linker(tickets: readonly TicketData[]): (pr: Pick<Pull, 'title' | 'branch' | 'body'>) => TicketData[] {
-  const known = new Map(tickets.filter(({ id }) => /[a-z]/i.test(id) && /\d/.test(id)).map((one) => [split(one.id).join('-'), one]));
+export function linker(
+  tickets: readonly TicketData[],
+): (pr: Pick<Pull, 'title' | 'branch' | 'body'>) => TicketData[] {
+  const known = new Map(
+    tickets
+      .filter(({ id }) => /[a-z]/i.test(id) && /\d/.test(id))
+      .map((one) => [split(one.id).join('-'), one]),
+  );
   return ({ title, branch, body }) => {
     if (known.size === 0) return [];
     const found = new Set<TicketData>();
-    for (const word of `${title} ${branch} ${body}`.match(/[A-Za-z\d]+(?:[-_]+[A-Za-z\d]+)*/g) ?? []) {
+    for (const word of `${title} ${branch} ${body}`.match(/[A-Za-z\d]+(?:[-_]+[A-Za-z\d]+)*/g) ??
+      []) {
       const parts = split(word);
       for (let from = 0; from < parts.length; from += 1)
         for (let to = from + 1; to <= Math.min(parts.length, from + LONGEST); to += 1) {
@@ -37,13 +48,17 @@ export function linker(tickets: readonly TicketData[]): (pr: Pick<Pull, 'title' 
   };
 }
 
-const days = (from: number | null, to: number | null): number[] => (from === null || to === null ? [] : [(to - from) / DAY]);
+const days = (from: number | null, to: number | null): number[] =>
+  from === null || to === null ? [] : [(to - from) / DAY];
 /** やめたものは、終わった仕事ではない */
 const doneIn = (rows: readonly Row[], span: Span): Row[] =>
   rows.filter(({ closedAt, canceled }) => closedAt !== null && !canceled && inside(closedAt, span));
 
 /** 状態ごとに、いた時間を足す。同じ状態に戻れば、合わせる */
-export function stays({ states, closedAt }: Pick<TicketData, 'states' | 'closedAt'>): Map<string, number> {
+export function stays({
+  states,
+  closedAt,
+}: Pick<TicketData, 'states' | 'closedAt'>): Map<string, number> {
   const out = new Map<string, number>();
   if (closedAt === null) return out;
   for (const [i, { name, at }] of states.entries()) {
@@ -80,8 +95,16 @@ function statesTable(rows: readonly Row[]): Panel[] {
 
 function measure(rows: readonly Row[], span: Span) {
   const done = doneIn(rows, span);
-  const [lead, cycle] = [done.flatMap((row) => days(row.createdAt, row.closedAt)), done.flatMap((row) => days(row.startedAt, row.closedAt))];
-  return { done: done.length, lead: round1(median(lead)), cycle: round1(median(cycle)), cycles: cycle.length };
+  const [lead, cycle] = [
+    done.flatMap((row) => days(row.createdAt, row.closedAt)),
+    done.flatMap((row) => days(row.startedAt, row.closedAt)),
+  ];
+  return {
+    done: done.length,
+    lead: round1(median(lead)),
+    cycle: round1(median(cycle)),
+    cycles: cycle.length,
+  };
 }
 
 export const tickets = definePlugin<Data>({
@@ -110,11 +133,22 @@ export const tickets = definePlugin<Data>({
   panels({ rows }, { period }) {
     if (rows.length === 0) return [];
     const whole: Span = [0, period.now];
-    const [last, prev, ever] = [measure(rows, period.last), measure(rows, period.prev), measure(rows, whole)];
+    const [last, prev, ever] = [
+      measure(rows, period.last),
+      measure(rows, period.prev),
+      measure(rows, whole),
+    ];
     const open = rows.filter(({ closedAt }) => closedAt === null);
     const done = doneIn(rows, whole);
     const panels: Panel[] = [
-      { type: 'stat', label: '終わった課題', value: last.done, unit: '件', hint: 'やめたものは除く', compare: { prev: prev.done } },
+      {
+        type: 'stat',
+        label: '終わった課題',
+        value: last.done,
+        unit: '件',
+        hint: 'やめたものは除く',
+        compare: { prev: prev.done },
+      },
       {
         type: 'stat',
         label: '作ってから終わるまで',
@@ -156,10 +190,18 @@ export const tickets = definePlugin<Data>({
   overview: (all, { period }) => {
     if (all.every(({ data }) => data.rows.length === 0)) return [];
     return [
-      perRepo(`直近${period.label}`, ['終わった課題', '作ってから終わるまで（日）', '始めてから終わるまで（日）'], all, (data) => {
-        const last = measure(data.flatMap(({ rows }) => rows), period.last);
-        return [last.done, [last.lead, last.done], [last.cycle, last.cycles]];
-      }),
+      perRepo(
+        `直近${period.label}`,
+        ['終わった課題', '作ってから終わるまで（日）', '始めてから終わるまで（日）'],
+        all,
+        (data) => {
+          const last = measure(
+            data.flatMap(({ rows }) => rows),
+            period.last,
+          );
+          return [last.done, [last.lead, last.done], [last.cycle, last.cycles]];
+        },
+      ),
     ];
   },
   findings({ rows }, { period }) {
@@ -186,5 +228,8 @@ const trend = (done: readonly Row[], period: Period): Panel => ({
   type: 'bars',
   title: `${period.bucketLabel}ごとの、終わった課題`,
   unit: '件',
-  points: byBucket(done, ({ closedAt }) => closedAt ?? 0, period).map(({ label, items }) => ({ label, value: items.length })),
+  points: byBucket(done, ({ closedAt }) => closedAt ?? 0, period).map(({ label, items }) => ({
+    label,
+    value: items.length,
+  })),
 });

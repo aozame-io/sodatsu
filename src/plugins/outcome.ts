@@ -3,10 +3,16 @@ import { StarIcon } from '@soroe/icons/preact';
 import { list, num, rec } from '../json.ts';
 import { sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
-import { perRepo } from './shared.ts';
 import { DAY } from '../time.ts';
+import { perRepo } from './shared.ts';
 
-type Data = { stars: number; forks: number; issues: number; npm: string | null; downloads: number | null };
+type Data = {
+  stars: number;
+  forks: number;
+  issues: number;
+  npm: string | null;
+  downloads: number | null;
+};
 
 const day = (at: number): string => new Date(at).toISOString().slice(0, 10);
 

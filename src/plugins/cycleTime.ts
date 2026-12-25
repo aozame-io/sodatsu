@@ -9,7 +9,13 @@ import { type Facts, facts, type Hours, hoursOf } from './reviewed.ts';
 import { perRepo } from './shared.ts';
 
 /** 順番に並べると、始まりから入るまでが、重ならずに埋まる */
-export const STAGES = ['作業', '最初のレビュー待ち', 'レビュー', 'マージ待ち', 'レビューなしで入るまで'] as const;
+export const STAGES = [
+  '作業',
+  '最初のレビュー待ち',
+  'レビュー',
+  'マージ待ち',
+  'レビューなしで入るまで',
+] as const;
 export type Stage = (typeof STAGES)[number];
 type Row = {
   merged: number;
@@ -20,7 +26,11 @@ type Row = {
   stages: Record<Stage, number | null>;
 };
 
-export function stagesOf({ pull, start, ready, reviews }: Facts, merged: number, hours: Hours): Row {
+export function stagesOf(
+  { pull, start, ready, reviews }: Facts,
+  merged: number,
+  hours: Hours,
+): Row {
   const first = reviews[0]?.submittedAt ?? null;
   // 承認の後に足した質問で、レビューが続いていたことにしない。承認が無ければ、最後のレビューで終わったとみなす
   const done =
@@ -51,9 +61,12 @@ const RANGES: readonly (readonly [until: number, label: string])[] = [
   [Infinity, 'もっと長い'],
 ];
 
-const within = (rows: readonly Row[], span: Span): Row[] => rows.filter(({ merged }) => inside(merged, span));
-const middle = (rows: readonly Row[]): number | null => round1(median(rows.map(({ total }) => total)));
-const stage = (rows: readonly Row[], name: Stage): number[] => numbers(rows.map(({ stages }) => stages[name]));
+const within = (rows: readonly Row[], span: Span): Row[] =>
+  rows.filter(({ merged }) => inside(merged, span));
+const middle = (rows: readonly Row[]): number | null =>
+  round1(median(rows.map(({ total }) => total)));
+const stage = (rows: readonly Row[], name: Stage): number[] =>
+  numbers(rows.map(({ stages }) => stages[name]));
 
 export const cycleTime = definePlugin<Row[]>({
   name: 'cycle-time',
@@ -78,19 +91,24 @@ export const cycleTime = definePlugin<Row[]>({
         label: 'サイクルタイム',
         value: middle(last),
         unit: '時間',
-        hint: `中央値。全期間は ${middle(rows) ?? '—'} 時間、遅い方の 1 割は ${round1(quantile(rows.map(({ total }) => total), 0.9)) ?? '—'} 時間より長い`,
+        hint: `中央値。全期間は ${middle(rows) ?? '—'} 時間、遅い方の 1 割は ${
+          round1(
+            quantile(
+              rows.map(({ total }) => total),
+              0.9,
+            ),
+          ) ?? '—'
+        } 時間より長い`,
         compare: { prev: middle(prev), better: 'down' },
       },
-      ...used.map(
-        (name): Panel => ({
-          type: 'stat',
-          label: name,
-          value: round1(median(stage(last, name))),
-          unit: '時間',
-          hint: `中央値。直近の ${stage(last, name).length} 本`,
-          compare: { prev: round1(median(stage(prev, name))), better: 'down' },
-        }),
-      ),
+      ...used.map((name): Panel => ({
+        type: 'stat',
+        label: name,
+        value: round1(median(stage(last, name))),
+        unit: '時間',
+        hint: `中央値。直近の ${stage(last, name).length} 本`,
+        compare: { prev: round1(median(stage(prev, name))), better: 'down' },
+      })),
       {
         type: 'line',
         title: `${period.bucketLabel}ごとの、サイクルタイムの中央値`,

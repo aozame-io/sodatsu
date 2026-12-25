@@ -1,5 +1,13 @@
 /** レポートの期間と、比べる幅。 */
-import { type Bucket, BUCKET_LABEL, BUCKET_MS, floor, short, WINDOW_LABEL, WINDOW_MS } from './time.ts';
+import {
+  type Bucket,
+  BUCKET_LABEL,
+  BUCKET_MS,
+  floor,
+  short,
+  WINDOW_LABEL,
+  WINDOW_MS,
+} from './time.ts';
 
 export type Span = readonly [from: number, to: number];
 export type Period = {

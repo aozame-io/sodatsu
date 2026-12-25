@@ -1,10 +1,10 @@
+import type { Period } from '../period.ts';
 /**
  * 画面に渡すもの。公開向けでは、数えた後の数字だけを渡す。PR の題名と 1 本ごとの時刻は、
  * ページのどこかに入っていれば誰でも読めるので、出さないだけでなく、入れない。
  */
 import { type Finding, OTHER } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
-import type { Period } from '../period.ts';
 import type { Bucket } from '../time.ts';
 import { HOUR } from '../time.ts';
 import { type Counted, METRICS, type MetricId, numbersOf, titleOf } from './metrics.ts';
@@ -85,7 +85,10 @@ export function screenOf(
       .map(([name, pulls]) => ({ name, ...share(pulls.map((pr) => pr.firstPass)) }))
       .toSorted((a, b) => (a.value ?? 0) - (b.value ?? 0)),
     findings: findings
-      .filter(({ tone, text }) => tone !== 'thin' && !own.some((title) => text.startsWith(`${title}が、`)))
+      .filter(
+        ({ tone, text }) =>
+          tone !== 'thin' && !own.some((title) => text.startsWith(`${title}が、`)),
+      )
       .map((finding) => ({
         ...finding,
         group: sections.find(({ plugin }) => plugin === finding.plugin)?.group ?? OTHER,

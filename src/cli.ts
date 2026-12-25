@@ -25,7 +25,9 @@ const HELP = `使い方: sodatsu build [オプション]   レポートを作る
   --with <名前,…>       build: 最初は出さない指標（${EXTRA.join('、')}）を足す。all なら全部
                         data: 省くと読まないもの（${HEAVY.join('、')}）も読む
   --without <名前,…>    build: 指標を外す。data: 読まない
-                        build の名前: ${standard({ with: 'all' }).map(({ name }) => name).join('、')}
+                        build の名前: ${standard({ with: 'all' })
+                          .map(({ name }) => name)
+                          .join('、')}
                         data の名前: ${Object.keys(DATASETS).join('、')}
 
 設定も --repo も無ければ、GITHUB_REPOSITORY（GitHub Actions が入れる）を見る。
@@ -56,17 +58,27 @@ async function load(file: string | undefined): Promise<Partial<Config>> {
 }
 
 const split = (given = ''): string[] =>
-  given.split(',').map((name) => name.trim()).filter((name) => name !== '');
+  given
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '');
 
 function datasets(option: string, given?: string): Dataset[] {
   const names = split(given);
   const wrong = names.find((name) => !Object.hasOwn(DATASETS, name));
   if (wrong !== undefined)
-    throw new UsageError(`${option} の「${wrong}」という種類は無い。あるもの: ${Object.keys(DATASETS).join('、')}`);
+    throw new UsageError(
+      `${option} の「${wrong}」という種類は無い。あるもの: ${Object.keys(DATASETS).join('、')}`,
+    );
   return names as Dataset[];
 }
 
-async function data(config: Config, options: BuildOptions, out: string, skip: Dataset[]): Promise<number> {
+async function data(
+  config: Config,
+  options: BuildOptions,
+  out: string,
+  skip: Dataset[],
+): Promise<number> {
   const { repos, at } = await open(config, options);
   let complete = true;
   for (const [i, repo] of repos.entries()) {
@@ -123,20 +135,29 @@ async function main(): Promise<number> {
   if (values.clone !== undefined) {
     const [only] = repos;
     if (only === undefined || repos.length > 1)
-      throw new UsageError('--clone は、見るリポジトリが 1 つのときだけ。複数なら設定の clone に書く');
-    repos = [{ ...(typeof only === 'string' ? { repo: only } : only), clone: resolve(values.clone) }];
+      throw new UsageError(
+        '--clone は、見るリポジトリが 1 つのときだけ。複数なら設定の clone に書く',
+      );
+    repos = [
+      { ...(typeof only === 'string' ? { repo: only } : only), clone: resolve(values.clone) },
+    ];
   }
   const whole: Config = { ...config, repos, ...(values.internal ? { audience: 'internal' } : {}) };
   const options = { cache: resolve(values.cache), wait: values.wait };
   const out = resolve(values.out ?? (command === 'data' ? 'sodatsu-data' : 'sodatsu-report'));
   if (command === 'data') {
     const extra = datasets('--with', values.with);
-    const skip = [...HEAVY.filter((name) => !extra.includes(name)), ...datasets('--without', values.without)];
+    const skip = [
+      ...HEAVY.filter((name) => !extra.includes(name)),
+      ...datasets('--without', values.without),
+    ];
     return data(whole, options, out, skip);
   }
   const picked = values.with !== undefined || values.without !== undefined;
   if (picked && config.plugins !== undefined)
-    throw new UsageError('設定に plugins があるので、--with と --without は使えない。standard({ with: […] }) に書く');
+    throw new UsageError(
+      '設定に plugins があるので、--with と --without は使えない。standard({ with: […] }) に書く',
+    );
   const plugins = standard({
     with: values.with === 'all' ? 'all' : split(values.with),
     without: split(values.without),

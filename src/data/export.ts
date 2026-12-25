@@ -42,7 +42,8 @@ const line = (row: object): string =>
 
 /** 種類ごとの読み方。中に入れ子で持つもの（PR のコミットとファイル）も、そのまま 1 行に入れる */
 function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
-  const ran = async (): Promise<RunData[]> => (await data.runs()).filter((run) => run.conclusion !== null);
+  const ran = async (): Promise<RunData[]> =>
+    (await data.runs()).filter((run) => run.conclusion !== null);
   return {
     pulls: () => data.pulls(),
     runs: async () => {
@@ -154,7 +155,10 @@ export async function exportData(
     if (!rows.has(name) && gaps.every(({ kind }) => kind === 'setting'))
       gaps.push({
         kind: 'failed',
-        text: limited === null ? '元になるデータを読めなかった' : 'API の回数の上限に当たったので、読んでいない',
+        text:
+          limited === null
+            ? '元になるデータを読めなかった'
+            : 'API の回数の上限に当たったので、読んでいない',
       });
     manifest.data[name] = { rows: rows.get(name) ?? null, gaps };
   }

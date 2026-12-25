@@ -34,7 +34,10 @@ const WORDS: ReadonlyMap<string, string> = new Map(
     [
       [FEATURE, 'feature features feat enhancement'],
       [FIX, 'bug bugs bugfix fix fixes hotfix regression security'],
-      [CARE, 'chore refactor refactoring maintenance internal dependencies deps ci test tests testing perf performance cleanup build'],
+      [
+        CARE,
+        'chore refactor refactoring maintenance internal dependencies deps ci test tests testing perf performance cleanup build',
+      ],
       [DOC, 'doc docs documentation'],
     ] as const
   ).flatMap(([purpose, words]) => words.split(' ').map((word) => [word, purpose] as const)),
@@ -48,12 +51,16 @@ const UNSURE = /\b(?:not|no|non|needs?|missing|requires?|without|awaiting|waitin
  */
 const VERBS: readonly (readonly [RegExp, string])[] = [
   [/^(?:hot)?fix(?:e[sd]|ing)?\b/i, FIX],
-  [/^(?:refactor(?:s|ed|ing)?|clean(?:s|ed|ing)?[ -]?up|simplif(?:y|ies|ied)|renam(?:es?|ed|ing)|bump(?:s|ed|ing)?|upgrad(?:es?|ed|ing)|optimi[sz](?:es?|ed|ing)|releas(?:es?|ing)|version packages)\b/i, CARE],
+  [
+    /^(?:refactor(?:s|ed|ing)?|clean(?:s|ed|ing)?[ -]?up|simplif(?:y|ies|ied)|renam(?:es?|ed|ing)|bump(?:s|ed|ing)?|upgrad(?:es?|ed|ing)|optimi[sz](?:es?|ed|ing)|releas(?:es?|ing)|version packages)\b/i,
+    CARE,
+  ],
   [/^document(?:s|ed|ing)?\b/i, DOC],
   [/(?:不具合|バグ).*(?:修正|直)/, FIX],
 ];
 /** 設定、CI、依存関係だけのファイル */
-const CONFIG = /^(?:\.github|\.circleci|\.changeset|\.husky|\.vscode)\/|(?:^|\/)(?:package\.json|tsconfig[^/]*\.json|\.[^/]+|[^/]+\.config\.[cm]?[jt]s|renovate\.json5?|go\.mod|Cargo\.toml|Gemfile|requirements[^/]*\.txt)$/;
+const CONFIG =
+  /^(?:\.github|\.circleci|\.changeset|\.husky|\.vscode)\/|(?:^|\/)(?:package\.json|tsconfig[^/]*\.json|\.[^/]+|[^/]+\.config\.[cm]?[jt]s|renovate\.json5?|go\.mod|Cargo\.toml|Gemfile|requirements[^/]*\.txt)$/;
 /** 版を上げるたびに書き足すもの。文章を直したわけではない */
 const HISTORY = /(?:^|\/)(?:CHANGELOG|HISTORY|RELEASES?)[^/]*$/i;
 const TEXT = /\.(?:md|mdx|rst|adoc)$/i;
@@ -63,7 +70,9 @@ export type Verdict = { purpose: string; by: (typeof CLUES)[number]; detail: str
 type Clued = Pick<Pull, 'title' | 'labels' | 'viewpoint' | 'files' | 'branch'>;
 
 /** 言っていることが 1 つにそろっているときだけ決める */
-function agreed(found: readonly (readonly [detail: string, purpose: string])[]): Omit<Verdict, 'by'> | null {
+function agreed(
+  found: readonly (readonly [detail: string, purpose: string])[],
+): Omit<Verdict, 'by'> | null {
   const [first] = found;
   if (first === undefined || found.some(([, purpose]) => purpose !== first[1])) return null;
   return { detail: first[0], purpose: first[1] };
@@ -86,10 +95,14 @@ export function byLabels(labels: readonly string[]): Omit<Verdict, 'by'> | null 
 }
 
 /** 変えたファイルが、全部ドキュメントか、全部テスト・設定・生成物のとき */
-export function byFiles(files: Clued['files'], categories: readonly Category[]): Omit<Verdict, 'by'> | null {
+export function byFiles(
+  files: Clued['files'],
+  categories: readonly Category[],
+): Omit<Verdict, 'by'> | null {
   const kinds = files.map(({ name }) => {
     const category = categoryOf(name, categories);
-    if (category === GENERATED || category === TESTS || CONFIG.test(name) || HISTORY.test(name)) return CARE;
+    if (category === GENERATED || category === TESTS || CONFIG.test(name) || HISTORY.test(name))
+      return CARE;
     // docs/ や website/ には、サイトを動かすコードも入っている。文章のファイルだけを見る
     return TEXT.test(name) ? DOC : REST;
   });
@@ -101,7 +114,8 @@ export function byFiles(files: Clued['files'], categories: readonly Category[]):
 }
 
 export function byBranch(branch: string): Omit<Verdict, 'by'> | null {
-  if (/^(?:dependabot|renovate|changeset-release)\//.test(branch)) return { detail: branch.split('/')[0] ?? '', purpose: CARE };
+  if (/^(?:dependabot|renovate|changeset-release)\//.test(branch))
+    return { detail: branch.split('/')[0] ?? '', purpose: CARE };
   // `alice/fix-login` のように、名前の後に来ることもある
   const [, head = '', next] = /^([a-z]+)(?:$|[-_/])(?:([a-z]+)(?:$|[-_/]))?/i.exec(branch) ?? [];
   for (const word of [head, branch.startsWith(`${head}/`) ? next : undefined]) {
@@ -139,7 +153,8 @@ function told(pr: Clued, doubted: ReadonlySet<string>): Verdict | null {
 
 /** 書いた人が示していないときに見る、弱い手がかり。当てる順 */
 function hints(pr: Clued, closing: readonly string[], categories: readonly Category[]): Verdict[] {
-  const as = (by: Verdict['by'], found: Omit<Verdict, 'by'> | null): Verdict[] => (found === null ? [] : [{ ...found, by }]);
+  const as = (by: Verdict['by'], found: Omit<Verdict, 'by'> | null): Verdict[] =>
+    found === null ? [] : [{ ...found, by }];
   return [
     ...as('ブランチの名前', byBranch(pr.branch)),
     ...as('Issue や課題のラベル', byLabels(closing)),
@@ -164,11 +179,18 @@ export function doubtsOf(
   categories: readonly Category[] = defaultCategories,
 ): Doubt[] {
   // `feat: css` のように、機能の場所を指すラベルもある。先に、題名の印でラベルを確かめる
-  const labels = wrong(list.map(({ pr }) => ({ answer: markOf(pr), hints: [labelOf(pr) ?? []].flat() })));
+  const labels = wrong(
+    list.map(({ pr }) => ({ answer: markOf(pr), hints: [labelOf(pr) ?? []].flat() })),
+  );
   const doubted = new Set(labels.map(keyOf));
   return [
     ...labels,
-    ...wrong(list.map(({ pr, closing }) => ({ answer: told(pr, doubted), hints: hints(pr, closing, categories) }))),
+    ...wrong(
+      list.map(({ pr, closing }) => ({
+        answer: told(pr, doubted),
+        hints: hints(pr, closing, categories),
+      })),
+    ),
   ];
 }
 
@@ -200,11 +222,22 @@ export function judge(
   const doubted = new Set(doubts.map(keyOf));
   const answer = told(pr, doubted);
   if (answer !== null) return answer;
-  const [first, second] = hints(pr, closing, categories).filter((hint) => !doubted.has(keyOf(hint)));
+  const [first, second] = hints(pr, closing, categories).filter(
+    (hint) => !doubted.has(keyOf(hint)),
+  );
   if (first === undefined) return { purpose: REST, by: '手がかりが無い', detail: '' };
   // 文章だけの変更は、「Fix typo」でもドキュメント
-  if (first.by === '変えたファイル' && second !== undefined && first.purpose !== DOC && second.purpose !== first.purpose)
-    return { purpose: REST, by: '手がかりが食い違う', detail: `${first.detail} と ${second.detail}` };
+  if (
+    first.by === '変えたファイル' &&
+    second !== undefined &&
+    first.purpose !== DOC &&
+    second.purpose !== first.purpose
+  )
+    return {
+      purpose: REST,
+      by: '手がかりが食い違う',
+      detail: `${first.detail} と ${second.detail}`,
+    };
   return first;
 }
 
@@ -226,5 +259,7 @@ export const MOST = 7;
 export const byOwn = (pr: Clued, own: NonNullable<RepoOptions['investments']>): string =>
   own
     .slice(0, MOST)
-    .find(({ labels = [], title }) => labels.some((label) => pr.labels.includes(label)) || title?.test(pr.title) === true)
-    ?.name ?? REST;
+    .find(
+      ({ labels = [], title }) =>
+        labels.some((label) => pr.labels.includes(label)) || title?.test(pr.title) === true,
+    )?.name ?? REST;

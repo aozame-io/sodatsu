@@ -28,7 +28,10 @@ export function digest(report: Report, page: Page): string {
     ...(found.length === 0 ? ['大きく変わった数字は無い。'] : []),
     ...found
       .slice(0, most)
-      .map(({ tone, text, repo }) => `・${repo === undefined ? '' : `${repo} `}${MARK[tone]}: ${text.replaceAll(/\s+/g, ' ')}`),
+      .map(
+        ({ tone, text, repo }) =>
+          `・${repo === undefined ? '' : `${repo} `}${MARK[tone]}: ${text.replaceAll(/\s+/g, ' ')}`,
+      ),
     ...(rest > 0 ? [`ほかに ${rest} 件ある。`] : []),
     ...(failed > 0 ? [`取れなかった指標が ${failed} 個ある。`] : []),
     ...(url === undefined ? [] : ['', url]),

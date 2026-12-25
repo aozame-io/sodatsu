@@ -18,7 +18,8 @@ async function temp(): Promise<string> {
 async function read(repo: FakeRepo, cache?: string, ci?: string) {
   const { api, calls } = fakeGitHub({ 'acme/web': repo });
   // にせの GitHub は、ワークフローを決めた一覧も同じ答えにする
-  const all: typeof api = (path) => api(path.replace('actions/workflows/ci.yml/runs', 'actions/runs'));
+  const all: typeof api = (path) =>
+    api(path.replace('actions/workflows/ci.yml/runs', 'actions/runs'));
   const report = await build(
     { repos: [{ repo: 'acme/web', ...(ci === undefined ? {} : { ci }) }], plugins: [ciFalls] },
     { api: all, now: NOW, cache: cache ?? (await temp()) },
@@ -35,8 +36,17 @@ const table = (page: Page, title: string) => {
   const found = panels(page).find((p) => p.type === 'table' && p.title.startsWith(title));
   return found?.type === 'table' ? found.rows : [];
 };
-const pull = (commits: (string[] | null)[], tries: FakeTry[], over: Partial<FakePull> = {}): FakePull => ({
-  title: '✨ 足す', opened: 9, merged: 4, commits, tries, ...over,
+const pull = (
+  commits: (string[] | null)[],
+  tries: FakeTry[],
+  over: Partial<FakePull> = {},
+): FakePull => ({
+  title: '✨ 足す',
+  opened: 9,
+  merged: 4,
+  commits,
+  tries,
+  ...over,
 });
 const fell: FakeTry = { commit: 0, conclusion: 'failure', step: 'テスト' };
 const passed: FakeTry = { commit: 1, conclusion: 'success' };
@@ -49,13 +59,21 @@ describe('何をして通ったか', () => {
 
   test('足したコミットの中身で分ける', async () => {
     const src = ['src/a.ts'];
-    expect(await how([src, ['src/b.ts', 'tests/b.test.ts']], [fell, passed])).toEqual([['製品コードを直した', 1]]);
+    expect(await how([src, ['src/b.ts', 'tests/b.test.ts']], [fell, passed])).toEqual([
+      ['製品コードを直した', 1],
+    ]);
     expect(await how([src, ['tests/b.test.ts']], [fell, passed])).toEqual([
       ['テストを直した（製品コードはそのまま）', 1],
     ]);
-    expect(await how([src, ['README.md']], [fell, passed])).toEqual([['ほかを直した（設定やドキュメント）', 1]]);
-    expect(await how([src, null], [fell, passed])).toEqual([['既定ブランチなどを取りこんだだけ', 1]]);
-    expect(await how([src], [fell, { ...passed, commit: 0 }])).toEqual([['やり直しただけ（コードは同じ）', 1]]);
+    expect(await how([src, ['README.md']], [fell, passed])).toEqual([
+      ['ほかを直した（設定やドキュメント）', 1],
+    ]);
+    expect(await how([src, null], [fell, passed])).toEqual([
+      ['既定ブランチなどを取りこんだだけ', 1],
+    ]);
+    expect(await how([src], [fell, { ...passed, commit: 0 }])).toEqual([
+      ['やり直しただけ（コードは同じ）', 1],
+    ]);
     expect(await how([src], [fell])).toEqual([['その PR では、まだ通っていない', 1]]);
   });
 
@@ -80,9 +98,9 @@ describe('何をして通ったか', () => {
   });
 
   test('ほかのワークフローが通っても、通ったことにしない', async () => {
-    expect(await how([['src/a.ts'], ['src/b.ts']], [fell, { ...passed, workflow: '見た目' }])).toEqual([
-      ['その PR では、まだ通っていない', 1],
-    ]);
+    expect(
+      await how([['src/a.ts'], ['src/b.ts']], [fell, { ...passed, workflow: '見た目' }]),
+    ).toEqual([['その PR では、まだ通っていない', 1]]);
   });
 });
 
@@ -103,12 +121,16 @@ describe('force-push で消えたコミット', () => {
   });
 
   test('同じコミットのまま通ったなら、やり直しただけ', async () => {
-    const { page } = await read({ pulls: [pull([['src/a.ts']], [gone, { ...passed, commit: 9 }])] });
+    const { page } = await read({
+      pulls: [pull([['src/a.ts']], [gone, { ...passed, commit: 9 }])],
+    });
     expect(stat(page, 'コードを直さずに通った')).toBe(100);
   });
 
   test('どの PR のものか決まらなければ、割合を注意に書く', async () => {
-    const { page } = await read({ pulls: [pull([['src/a.ts']], [gone, { ...passed, commit: 0 }]), pull([['src/b.ts']], [])] });
+    const { page } = await read({
+      pulls: [pull([['src/a.ts']], [gone, { ...passed, commit: 0 }]), pull([['src/b.ts']], [])],
+    });
     expect(page.notes).toEqual([
       'PR の CI 2 回のうち 1 回（50%）は、どの PR のものか分からないので、PR ごとの数字（一発で通った PR など）に入れていない。',
     ]);
@@ -120,7 +142,10 @@ describe('やり直した回', () => {
 
   test('一覧では通って見えても、1 回目が落ちていれば数え、一発から外す', async () => {
     const { page } = await read({
-      pulls: [pull([['src/a.ts']], [{ commit: 0, conclusion: 'success' }]), pull([['src/a.ts']], [rerun])],
+      pulls: [
+        pull([['src/a.ts']], [{ commit: 0, conclusion: 'success' }]),
+        pull([['src/a.ts']], [rerun]),
+      ],
     });
     expect(stat(page, 'PR の CI が落ちた回')).toBe(1);
     expect(stat(page, 'コードを直さずに通った')).toBe(100);
@@ -130,7 +155,9 @@ describe('やり直した回', () => {
   });
 
   test('1 回目が取り消しなら、落ちたとは数えない', async () => {
-    const { page } = await read({ pulls: [pull([['src/a.ts']], [{ ...rerun, first: 'cancelled' }])] });
+    const { page } = await read({
+      pulls: [pull([['src/a.ts']], [{ ...rerun, first: 'cancelled' }])],
+    });
     expect(page.sections).toEqual([]);
   });
 });
@@ -147,7 +174,8 @@ test('2 度目は、控えから読む', async () => {
     pulls: [pull([['src/a.ts'], ['src/b.ts']], [fell, passed]), pull([['src/a.ts']], [rerun])],
   };
   const [first, second] = [await read(repo, cache), await read(repo, cache)];
-  const own = (calls: string[]) => calls.filter((c) => /\/jobs|\/attempts\/|\/commits\/acme|\/commits\/web/.test(c));
+  const own = (calls: string[]) =>
+    calls.filter((c) => /\/jobs|\/attempts\/|\/commits\/acme|\/commits\/web/.test(c));
   expect(own(first.calls)).toHaveLength(4);
   expect(own(second.calls)).toEqual([]);
   expect(second.page).toEqual(first.page);
@@ -162,13 +190,21 @@ test('落ちた回が多ければ、新しい方から決めた数だけを読�
 });
 
 test('一度も落ちていなければ、何も出さない', async () => {
-  const { page } = await read({ pulls: [pull([['src/a.ts']], [{ commit: 0, conclusion: 'success' }])] });
+  const { page } = await read({
+    pulls: [pull([['src/a.ts']], [{ commit: 0, conclusion: 'success' }])],
+  });
   expect(page.sections).toEqual([]);
 });
 
 test('手順は、先に落ちたジョブのものにする。後の「全部通ったか」のジョブに引っぱられない', () => {
   const job = (name: string, end: number, failedStep: string | null) => ({
-    name, queued: 0, start: 0, end, conclusion: 'failure', failedStep, runner: [],
+    name,
+    queued: 0,
+    start: 0,
+    end,
+    conclusion: 'failure',
+    failedStep,
+    runner: [],
   });
   const at = (...jobs: ReturnType<typeof job>[]) => stepOf({ conclusion: 'failure', end: 9, jobs });
   expect(at(job('まとめ', 9, '全部通ったか'), job('試験', 5, 'テスト'))).toBe('テスト');

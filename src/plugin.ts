@@ -17,7 +17,13 @@ export type Panel =
       /** その前の期間の値。渡すと、直近の value との差を矢印で出す。better は、どちらに動くと良いか */
       compare?: { prev: number | null; better?: 'up' | 'down' };
     }
-  | { type: 'line' | 'bars'; title: string; unit?: string; points: readonly Point[]; horizontal?: boolean }
+  | {
+      type: 'line' | 'bars';
+      title: string;
+      unit?: string;
+      points: readonly Point[];
+      horizontal?: boolean;
+    }
   /** 積み上げの棒。values は series と同じ順。series は 8 つまで。「その他」という名前は灰色になる */
   | {
       type: 'stacked';
@@ -32,7 +38,15 @@ export type Panel =
   | { type: 'html'; title: string; node: ComponentChild };
 
 /** 付いてくる指標の分類。画面では、この順に並ぶ */
-export const GROUPS = ['速さ', 'CI と品質', 'レビューと PR', 'リリース', '量と大きさ', '人と AI', 'Issue と反応'] as const;
+export const GROUPS = [
+  '速さ',
+  'CI と品質',
+  'レビューと PR',
+  'リリース',
+  '量と大きさ',
+  '人と AI',
+  'Issue と反応',
+] as const;
 export const OTHER = 'そのほか';
 
 /** レポートの先頭に出す「変わった所」。thin は、比べるだけの本数が無いもの */
@@ -63,7 +77,10 @@ export type Plugin<Data = any> = {
   /** リポジトリのページに出すパネル */
   panels?(data: Data, context: ViewContext): readonly Panel[];
   /** まとめのページに出すパネル。リポジトリが 2 つ以上のときに呼ばれる */
-  overview?(all: readonly { repo: string; data: Data }[], context: OverviewContext): readonly Panel[];
+  overview?(
+    all: readonly { repo: string; data: Data }[],
+    context: OverviewContext,
+  ): readonly Panel[];
   findings?(data: Data, context: ViewContext): readonly Finding[];
 };
 

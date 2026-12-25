@@ -5,23 +5,35 @@ import type { CoverageData, Ratio, TestData } from './types.ts';
 /** 中身を見る前に、拡張子で絞る */
 export const readable = (name: string): boolean => /\.(?:xml|info|lcov|json)$/i.test(name);
 
-const ENTITIES: Readonly<Record<string, string>> = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+const ENTITIES: Readonly<Record<string, string>> = {
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  amp: '&',
+};
 const decode = (text: string): string =>
-  text.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (whole, hex?: string, decimal?: string, name?: string) => {
-    const code = hex === undefined ? Number(decimal) : Number.parseInt(hex, 16);
-    if (name === undefined) return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    return ENTITIES[name] ?? whole;
-  });
+  text.replace(
+    /&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi,
+    (whole, hex?: string, decimal?: string, name?: string) => {
+      const code = hex === undefined ? Number(decimal) : Number.parseInt(hex, 16);
+      if (name === undefined) return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+      return ENTITIES[name] ?? whole;
+    },
+  );
 
 type Tag = { name: string; close: boolean; empty: boolean; attributes: Record<string, string> };
 /** XML のタグを順に返す。中の文は読まない */
 function* tags(xml: string): Generator<Tag> {
   // 注釈と CDATA の中にある、タグに見える文を飛ばす
-  const pattern = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(\/?)([A-Za-z_][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+  const pattern =
+    /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(\/?)([A-Za-z_][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
   for (const [, slash, name, rest = ''] of xml.matchAll(pattern)) {
     if (name === undefined) continue;
     const attributes: Record<string, string> = {};
-    for (const [, key = '', double, single] of rest.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g))
+    for (const [, key = '', double, single] of rest.matchAll(
+      /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
+    ))
       attributes[key] = decode(double ?? single ?? '');
     yield { name, close: slash === '/', empty: rest.trimEnd().endsWith('/'), attributes };
   }
@@ -51,7 +63,8 @@ export function junit(xml: string): TestData[] {
     else if (name === 'failure' || name === 'error') now.status = 'failed';
     else if (name === 'skipped') now.status = 'skipped';
     // やり直して通ったもの（Maven の Surefire など）
-    else if ((name === 'flakyFailure' || name === 'flakyError') && now.status === 'passed') now.status = 'flaky';
+    else if ((name === 'flakyFailure' || name === 'flakyError') && now.status === 'passed')
+      now.status = 'flaky';
   }
   return out;
 }
@@ -59,7 +72,8 @@ export function junit(xml: string): TestData[] {
 /** ファイルごとの、行の番号と、通った回数 */
 type Lines = Map<string, Map<number, number>>;
 type Branches = Map<string, Ratio>;
-const ratio = (covered: number, total: number): Ratio | null => (total === 0 ? null : { covered, total });
+const ratio = (covered: number, total: number): Ratio | null =>
+  total === 0 ? null : { covered, total };
 function totals(lines: Lines, branches: Branches): CoverageData | null {
   const all = [...lines.values()].flatMap((file) => [...file.values()]);
   const counted = ratio(all.filter((hits) => hits > 0).length, all.length);
@@ -87,7 +101,8 @@ function lcov(texts: readonly string[]): CoverageData | null {
       } else if (row.startsWith('DA:')) {
         const [line, hits] = row.slice(3).split(',').map(Number);
         const own = lines.get(file);
-        if (own !== undefined && line !== undefined) own.set(line, (own.get(line) ?? 0) + (hits ?? 0));
+        if (own !== undefined && line !== undefined)
+          own.set(line, (own.get(line) ?? 0) + (hits ?? 0));
       } else if (row.startsWith('BRDA:')) {
         const [line, block, branch, taken] = row.slice(5).split(',');
         const name = `${file}\n${line},${block},${branch}`;
@@ -172,7 +187,12 @@ export function readReports(files: readonly { name: string; text: string }[]): {
 } {
   const tests: TestData[] = [];
   let ran = false;
-  const found = { lcov: [] as string[], cobertura: [] as string[], final: [] as Json[], summary: [] as unknown[] };
+  const found = {
+    lcov: [] as string[],
+    cobertura: [] as string[],
+    final: [] as Json[],
+    summary: [] as unknown[],
+  };
   for (const { name, text } of files) {
     const body = text.replace(/^\uFEFF/, '');
     if (/^(?:TN|SF):/m.test(body.slice(0, 2000))) found.lcov.push(body);
@@ -183,19 +203,26 @@ export function readReports(files: readonly { name: string; text: string }[]): {
       } catch {
         continue;
       }
-      if (typeof rec(rec(rec(value)['total'])['lines'])['total'] === 'number') found.summary.push(value);
-      else if (typeof rec(Object.values(rec(value))[0])['statementMap'] === 'object') found.final.push(rec(value));
+      if (typeof rec(rec(rec(value)['total'])['lines'])['total'] === 'number')
+        found.summary.push(value);
+      else if (typeof rec(Object.values(rec(value))[0])['statementMap'] === 'object')
+        found.final.push(rec(value));
     } else {
       const [root] = tags(body);
       if (root?.name === 'testsuites' || root?.name === 'testsuite') {
         ran = true;
         tests.push(...junit(body));
-      } else if (root?.name === 'coverage' && root.attributes['line-rate'] !== undefined) found.cobertura.push(body);
+      } else if (root?.name === 'coverage' && root.attributes['line-rate'] !== undefined)
+        found.cobertura.push(body);
     }
   }
   return {
     tests: ran ? tests : null,
     // 同じ結果を 2 つの形で書くことがある。足すと 2 倍になるので、細かいほうだけを使う
-    coverage: lcov(found.lcov) ?? cobertura(found.cobertura) ?? istanbul(found.final) ?? summaries(found.summary),
+    coverage:
+      lcov(found.lcov) ??
+      cobertura(found.cobertura) ??
+      istanbul(found.final) ??
+      summaries(found.summary),
   };
 }

@@ -34,14 +34,21 @@ export const branches = definePlugin<Data>({
     const found: { name: string; sha: string }[] = [];
     for (let page = 1; ; page += 1) {
       const got = list(await repo.api(`branches?per_page=${PAGE}&page=${page}`));
-      for (const row of got) found.push({ name: str(row, 'name'), sha: str(rec(row['commit']), 'sha') });
+      for (const row of got)
+        found.push({ name: str(row, 'name'), sha: str(rec(row['commit']), 'sha') });
       if (got.length < PAGE) break;
     }
-    const pulls = (await repo.pulls()).filter(({ headRepo }) => headRepo === null || headRepo === repo.name);
+    const pulls = (await repo.pulls()).filter(
+      ({ headRepo }) => headRepo === null || headRepo === repo.name,
+    );
     const others = found.filter(({ name }) => name !== repo.branch);
     // 名前は使い回されるので、入った後にコミットが足されたブランチは、残りものとしない
-    const heads = new Set(pulls.filter(({ merged }) => merged !== null).flatMap(({ shas }) => shas.at(-1) ?? []));
-    const working = new Set(pulls.filter(({ state }) => state === 'open').map(({ branch }) => branch));
+    const heads = new Set(
+      pulls.filter(({ merged }) => merged !== null).flatMap(({ shas }) => shas.at(-1) ?? []),
+    );
+    const working = new Set(
+      pulls.filter(({ state }) => state === 'open').map(({ branch }) => branch),
+    );
     const left = others.filter(({ name, sha }) => !working.has(name) && heads.has(sha));
     const rest = others.filter(({ name, sha }) => !working.has(name) && !heads.has(sha));
     const idle = await pool(rest.slice(0, MOST), 8, async ({ sha }) => {
@@ -60,8 +67,20 @@ export const branches = definePlugin<Data>({
     if (all === 0) return [];
     const quiet = idle.filter((days) => days > QUIET).length;
     return [
-      { type: 'stat', label: 'ブランチ', value: all, unit: '本', hint: `既定ブランチを除く。開いている PR のものは ${open} 本` },
-      { type: 'stat', label: 'PR が入ったのに残っている', value: left, unit: '本', hint: '消してよいことが多い' },
+      {
+        type: 'stat',
+        label: 'ブランチ',
+        value: all,
+        unit: '本',
+        hint: `既定ブランチを除く。開いている PR のものは ${open} 本`,
+      },
+      {
+        type: 'stat',
+        label: 'PR が入ったのに残っている',
+        value: left,
+        unit: '本',
+        hint: '消してよいことが多い',
+      },
       {
         type: 'stat',
         label: 'PR が無く、止まっている',

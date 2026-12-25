@@ -65,7 +65,8 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
     const repo = repos[`${owner}/${name}`];
     if (repo === undefined) throw new Error(`gh api ${path}: HTTP 404`);
     const pulls = (repo.pulls ?? []).map((pull, i) => ({ ...pull, number: i + 1 }));
-    const sha = (n: number, commit = 0): string => `${name}-head-${n}${commit === 0 ? '' : `-${commit}`}`;
+    const sha = (n: number, commit = 0): string =>
+      `${name}-head-${n}${commit === 0 ? '' : `-${commit}`}`;
     /** tries の回。30 分ごとに始まり、6 分で終わる */
     const tries = pulls.flatMap((p) =>
       (p.tries ?? []).map((one, i) => ({
@@ -131,7 +132,17 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
           .toReversed(),
         url,
       );
-    if (['pulls/comments', 'issues/comments', 'issues/events', 'labels', 'milestones', 'tags', 'deployments'].includes(at))
+    if (
+      [
+        'pulls/comments',
+        'issues/comments',
+        'issues/events',
+        'labels',
+        'milestones',
+        'tags',
+        'deployments',
+      ].includes(at)
+    )
       return [];
     if (at === 'actions/runs') {
       const runs = pulls.flatMap((p) => [
@@ -160,8 +171,18 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
         })),
       ]);
       const every = [
-        ...runs.map((run) => ({ minutes: undefined, rerun: undefined, workflow: undefined, ...run })),
-        ...tries.map((run) => ({ workflow: undefined, ...run, event: 'pull_request', head_branch: 'work' })),
+        ...runs.map((run) => ({
+          minutes: undefined,
+          rerun: undefined,
+          workflow: undefined,
+          ...run,
+        })),
+        ...tries.map((run) => ({
+          workflow: undefined,
+          ...run,
+          event: 'pull_request',
+          head_branch: 'work',
+        })),
       ].toSorted((a, b) => a.at - b.at);
       return {
         total_count: every.length,
@@ -181,8 +202,14 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
     }
     const commit = /^commits\/(.+)$/.exec(at)?.[1];
     if (commit !== undefined) {
-      const files = pulls.flatMap((p) => (p.commits ?? []).filter((_, i) => sha(p.number, i) === commit))[0];
-      return { sha: commit, commit: { committer: { date: ago(/^old/.test(commit) ? 400 : 5) } }, files: (files ?? []).map((filename) => ({ filename })) };
+      const files = pulls.flatMap((p) =>
+        (p.commits ?? []).filter((_, i) => sha(p.number, i) === commit),
+      )[0];
+      return {
+        sha: commit,
+        commit: { committer: { date: ago(/^old/.test(commit) ? 400 : 5) } },
+        files: (files ?? []).map((filename) => ({ filename })),
+      };
     }
     const attempt = /^actions\/runs\/(\d+)\/(?:attempts\/\d+\/)?(jobs|attempts\/1)$/.exec(at);
     const tried = tries.find(({ id }) => id === Number(attempt?.[1]));
@@ -197,9 +224,17 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
         started_at: start,
         completed_at: end,
         conclusion,
-        steps: [{ name: '用意', conclusion: 'success' }, { name: step, conclusion }],
+        steps: [
+          { name: '用意', conclusion: 'success' },
+          { name: step, conclusion },
+        ],
       });
-      return { jobs: [job('用意', 'success', '入れる'), job('試験', failed ? 'failure' : 'success', tried.step ?? '試験')] };
+      return {
+        jobs: [
+          job('用意', 'success', '入れる'),
+          job('試験', failed ? 'failure' : 'success', tried.step ?? '試験'),
+        ],
+      };
     }
     const jobs = /^actions\/runs\/(\d+)\/jobs$/.exec(at.replace(/\/attempts\/\d+/, ''));
     if (jobs !== null) {
@@ -231,8 +266,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
         user: { login: 'someone' },
         author_association: 'NONE',
       }));
-    if (at === 'commits')
-      return pulls.map((p) => ({ commit: { message: p.message ?? '直す' } }));
+    if (at === 'commits') return pulls.map((p) => ({ commit: { message: p.message ?? '直す' } }));
     throw new Error(`にせの GitHub に無い: ${path}`);
   };
   return { api, calls };

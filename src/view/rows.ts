@@ -2,8 +2,8 @@
 import { RateLimitError } from '../github/client.ts';
 import { linksOf, type Repo, type Run } from '../github/repo.ts';
 import { brokeBy, landed } from '../plugins/direct.ts';
-import type { Weight } from '../rules.ts';
 import { firstPass, lines } from '../plugins/shared.ts';
+import type { Weight } from '../rules.ts';
 import { minutes } from '../time.ts';
 
 export type PullRow = {

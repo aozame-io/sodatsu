@@ -3,7 +3,15 @@ import type { Icon } from '@soroe/icons/preact';
 
 import { type Coverage, DATASETS } from './data/types.ts';
 import { UsageError } from './errors.ts';
-import { type Api, connect, connectDownload, connectGraph, type Download, type Graph, RateLimitError } from './github/client.ts';
+import {
+  type Api,
+  connect,
+  connectDownload,
+  connectGraph,
+  type Download,
+  type Graph,
+  RateLimitError,
+} from './github/client.ts';
 import { openRepo, type Repo, type RepoOptions } from './github/repo.ts';
 import { percent } from './math.ts';
 import { type Period, periodOf } from './period.ts';
@@ -102,12 +110,19 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   if (new Set(repos.map(({ repo }) => repo.toLowerCase())).size < repos.length)
     throw new UsageError('repos に同じリポジトリが 2 回ある');
   repos.forEach(({ workHours }, i) => {
-    if (workHours !== undefined && !(workHours.from >= 0 && workHours.from < workHours.to && workHours.to <= 24))
-      throw new UsageError(`repos の ${i + 1} 番目の workHours は、0 から 24 の間で、from を to より前にする`);
+    if (
+      workHours !== undefined &&
+      !(workHours.from >= 0 && workHours.from < workHours.to && workHours.to <= 24)
+    )
+      throw new UsageError(
+        `repos の ${i + 1} 番目の workHours は、0 から 24 の間で、from を to より前にする`,
+      );
   });
   repos.forEach(({ incident, files }, i) => {
     if (incident !== undefined && files?.incidents !== undefined)
-      throw new UsageError(`repos の ${i + 1} 番目に、incident と files の incidents がある。同じ障害を 2 回数えるので、どちらかにする`);
+      throw new UsageError(
+        `repos の ${i + 1} 番目に、incident と files の incidents がある。同じ障害を 2 回数えるので、どちらかにする`,
+      );
   });
   const names = plugins.map(({ name }) => name);
   const twice = names.find((name, i) => names.indexOf(name) !== i);
@@ -140,15 +155,22 @@ export const missing = (coverage: readonly Coverage[]): string[] =>
 /** コミットで PR に結べなかった CI があれば、その割合を注意に書く */
 async function loose(repo: Repo): Promise<string[]> {
   // CI を読めなかったことは、missing が書く
-  const { total, branch, none } = await repo.linked().catch(() => ({ total: 0, branch: 0, none: 0 }));
-  const share = (count: number): string => `PR の CI ${total} 回のうち ${count} 回（${percent(count, total)}%）は、`;
+  const { total, branch, none } = await repo
+    .linked()
+    .catch(() => ({ total: 0, branch: 0, none: 0 }));
+  const share = (count: number): string =>
+    `PR の CI ${total} 回のうち ${count} 回（${percent(count, total)}%）は、`;
   return [
     ...(branch === 0
       ? []
-      : [`${share(branch)}コミットが PR に残っていない（force-push など）ので、走ったときに開いていた同じブランチの PR のものとした。`]),
+      : [
+          `${share(branch)}コミットが PR に残っていない（force-push など）ので、走ったときに開いていた同じブランチの PR のものとした。`,
+        ]),
     ...(none === 0
       ? []
-      : [`${share(none)}どの PR のものか分からないので、PR ごとの数字（一発で通った PR など）に入れていない。`]),
+      : [
+          `${share(none)}どの PR のものか分からないので、PR ごとの数字（一発で通った PR など）に入れていない。`,
+        ]),
   ];
 }
 
@@ -159,11 +181,19 @@ async function loose(repo: Repo): Promise<string[]> {
 function worked({ options: { workHours } }: Repo, audience: Report['audience']): string[] {
   if (workHours === undefined) return [];
   const days = (workHours.days ?? [1, 2, 3, 4, 5]).map((day) => '日月火水木金土'[day]).join('');
-  const span = audience === 'public' ? '設定した働く時間' : `働く時間（${days}の ${workHours.from} 時から ${workHours.to} 時）`;
+  const span =
+    audience === 'public'
+      ? '設定した働く時間'
+      : `働く時間（${days}の ${workHours.from} 時から ${workHours.to} 時）`;
   return [`サイクルタイム、レビュー、目標の時間は、${span}だけで数えた。`];
 }
 
-type Opened = { repos: Repo[]; now: number; audience: 'public' | 'internal'; at: (error: RateLimitError) => string };
+type Opened = {
+  repos: Repo[];
+  now: number;
+  audience: 'public' | 'internal';
+  at: (error: RateLimitError) => string;
+};
 
 /** 設定を確かめて、リポジトリを開く。レポートを作るときも、データを書き出すときも、ここを通る */
 export async function open(config: Config, options: BuildOptions): Promise<Opened> {
@@ -214,7 +244,10 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   for (const [i, repo] of repos.entries()) {
     const pulls = await repo.pulls().catch((error: unknown) => {
       if (error instanceof RateLimitError) throw limited(at(error));
-      const why = repo.data.coverage().find(({ data }) => data === 'pulls')?.gaps.at(-1)?.text;
+      const why = repo.data
+        .coverage()
+        .find(({ data }) => data === 'pulls')
+        ?.gaps.at(-1)?.text;
       throw new UsageError(`repos の ${i + 1} 番目の PR を読めない。${why ?? ''}`);
     });
     for (const pr of pulls) created.push(pr.created);
@@ -222,11 +255,16 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   // PR を使わない開発なら、コミットで期間を決める。読めなかったことは、注意に出る
   if (created.length === 0)
     for (const repo of repos)
-      for (const { committedAt } of await repo.data.commits().catch(() => [])) created.push(committedAt ?? now);
+      for (const { committedAt } of await repo.data.commits().catch(() => []))
+        created.push(committedAt ?? now);
   const first = created.reduce((a, b) => Math.min(a, b), now);
   const period = periodOf(now, config.tz ?? 0, config.bucket ?? pickBucket(first, now));
 
-  const choices = choicesOf(period, audience === 'internal', used.map(({ name }) => name));
+  const choices = choicesOf(
+    period,
+    audience === 'internal',
+    used.map(({ name }) => name),
+  );
   const viewFrom = (name: 'view' | 'overview', given: ViewConfig, able: Choices): View => {
     try {
       return readView(given, able);
@@ -240,7 +278,13 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const both = viewFrom('overview', together, { ...choices, many: true });
 
   const failures: Report['failures'] = [];
-  const page = (repo: string | null): Page => ({ repo, findings: [], sections: [], notes: [], screen: null });
+  const page = (repo: string | null): Page => ({
+    repo,
+    findings: [],
+    sections: [],
+    notes: [],
+    screen: null,
+  });
   const pages = repos.map((repo) => page(repo.name));
   const overview = repos.length > 1 ? page(null) : null;
 
@@ -288,7 +332,12 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   }
 
   for (const [i, repo] of repos.entries())
-    pages[i]?.notes.push(...worked(repo, audience), ...repo.notes, ...(await loose(repo)), ...missing(repo.data.coverage()));
+    pages[i]?.notes.push(
+      ...worked(repo, audience),
+      ...repo.notes,
+      ...(await loose(repo)),
+      ...missing(repo.data.coverage()),
+    );
   const touched = ({ pages: ids }: View): boolean => ids.some((id) => id !== 'report');
   const comparing = overview !== null && touched(both);
   const read: Rows[] = [];
@@ -301,7 +350,15 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
         if (!touched(view)) continue;
         const { findings, sections, notes } = target;
         const own = { ...choices, shown: sections.map(({ plugin }) => plugin) };
-        target.screen = screenOf(rows, period, readView(config.view ?? {}, own), own, findings, sections, notes.length);
+        target.screen = screenOf(
+          rows,
+          period,
+          readView(config.view ?? {}, own),
+          own,
+          findings,
+          sections,
+          notes.length,
+        );
       } catch (error) {
         if (error instanceof RateLimitError) throw limited(at(error));
         target.notes.push('PR か CI を読めなかったので、全部の指標だけを出している。');
@@ -309,16 +366,30 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     }
   if (overview !== null && comparing) {
     if (read.length < pages.length)
-      overview.notes.push('PR か CI を読めなかったリポジトリがあるので、全部の指標だけを出している。');
+      overview.notes.push(
+        'PR か CI を読めなかったリポジトリがあるので、全部の指標だけを出している。',
+      );
     else {
       const own = { ...choices, many: true, shown: overview.sections.map(({ plugin }) => plugin) };
       const first = readView(together, own);
       const members = read.map((rows, i) => {
         const { findings, sections, notes, repo } = pages[i] as Page;
         const single = { ...choices, rows: false, shown: sections.map(({ plugin }) => plugin) };
-        return { ...screenOf(rows, period, first, single, findings, sections, notes.length), repo: repo ?? '' };
+        return {
+          ...screenOf(rows, period, first, single, findings, sections, notes.length),
+          repo: repo ?? '',
+        };
       });
-      overview.screen = screenOf(mergeRows(read), period, first, own, [], overview.sections, overview.notes.length, members);
+      overview.screen = screenOf(
+        mergeRows(read),
+        period,
+        first,
+        own,
+        [],
+        overview.sections,
+        overview.notes.length,
+        members,
+      );
     }
   }
   if (overview !== null)

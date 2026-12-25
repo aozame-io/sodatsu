@@ -34,8 +34,9 @@ type Data = {
 /** 端から端まで、同じ間隔で limit 個まで選ぶ。新しい方に偏らせない */
 export function spread<T>(items: readonly T[], limit: number): T[] {
   if (items.length <= limit) return [...items];
-  return Array.from({ length: limit }, (_, i) =>
-    items[Math.round((i * (items.length - 1)) / (limit - 1))] as T,
+  return Array.from(
+    { length: limit },
+    (_, i) => items[Math.round((i * (items.length - 1)) / (limit - 1))] as T,
   );
 }
 
@@ -99,7 +100,12 @@ function byJob(runs: readonly Detailed[]) {
       name,
       count: jobs.length,
       work: round1(median(jobs.map((job) => job.work))),
-      p75: round1(quantile(jobs.map((job) => job.work), 0.75)),
+      p75: round1(
+        quantile(
+          jobs.map((job) => job.work),
+          0.75,
+        ),
+      ),
       wait: round1(median(jobs.map((job) => job.wait))),
       last: percent(jobs.filter((job) => job.last).length, jobs.length),
     }))
@@ -204,7 +210,14 @@ export const ciTime = definePlugin<Data>({
       panels.push({
         type: 'table',
         title: `長いジョブ（PR の CI、直近${period.label}）`,
-        head: ['ジョブ', '実行の中央値（分）', '実行の75%点（分）', '始まるまでの待ち（秒）', '最後に終わった割合（%）', '回'],
+        head: [
+          'ジョブ',
+          '実行の中央値（分）',
+          '実行の75%点（分）',
+          '始まるまでの待ち（秒）',
+          '最後に終わった割合（%）',
+          '回',
+        ],
         rows: jobs.slice(0, TOP).map((j) => [j.name, j.work, j.p75, j.wait, j.last, j.count]),
       });
       panels.push({
@@ -220,7 +233,10 @@ export const ciTime = definePlugin<Data>({
       ['PR の CI（分）', '75%点（分）', '何も動いていない時間（秒）', '全部足した時間（分）', '回'],
       all,
       (data) => {
-        const m = measure(data.flatMap((d) => d.pulls), period.last);
+        const m = measure(
+          data.flatMap((d) => d.pulls),
+          period.last,
+        );
         const detail = data.flatMap((d) => d.detail.last);
         return [
           [m.median, m.count],

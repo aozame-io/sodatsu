@@ -26,7 +26,9 @@ async function clear(out: string): Promise<void> {
   const files = Array.isArray(before['files']) ? before['files'].map(String) : [];
   const mine = before['tool'] === 'sodatsu' ? files.filter((name) => name === basename(name)) : [];
   if (found.some((name) => !mine.includes(name)))
-    throw new UsageError(`${out} に、sodatsu が書いたのではないファイルがある。空のフォルダを指定する`);
+    throw new UsageError(
+      `${out} に、sodatsu が書いたのではないファイルがある。空のフォルダを指定する`,
+    );
   await Promise.all(mine.map((name) => rm(join(out, name), { force: true })));
 }
 
@@ -54,7 +56,8 @@ export async function write(report: Report, out: string): Promise<string[]> {
   const written = new Map<string, string>();
   const links = {
     home: 'index.html',
-    repos: overview === null ? [] : pages.map((page) => ({ name: page.repo ?? '', href: fileOf(page) })),
+    repos:
+      overview === null ? [] : pages.map((page) => ({ name: page.repo ?? '', href: fileOf(page) })),
   };
   written.set('index.html', await html(report, top, links));
   if (overview !== null)

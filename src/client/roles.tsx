@@ -7,7 +7,12 @@ import { panelsFor } from '../view/view.ts';
 import { useApp } from './parts.tsx';
 
 export const ROLE_DRAWER = 'role';
-const ICONS: Record<RoleId, typeof BugIcon> = { solo: UserIcon, team: UsersIcon, oss: HeartIcon, ci: FlaskIcon };
+const ICONS: Record<RoleId, typeof BugIcon> = {
+  solo: UserIcon,
+  team: UsersIcon,
+  oss: HeartIcon,
+  ci: FlaskIcon,
+};
 
 export function RoleDrawer() {
   const { screen, view, setView } = useApp();
@@ -19,7 +24,12 @@ export function RoleDrawer() {
       action: { label: '元に戻す', onPress: () => setView(before) },
     });
   };
-  const card = (role: RoleId | null, title: string, about: string, icon: preact.ComponentChildren) => (
+  const card = (
+    role: RoleId | null,
+    title: string,
+    about: string,
+    icon: preact.ComponentChildren,
+  ) => (
     <ChoiceCard
       key={title}
       type="radio"
@@ -35,7 +45,9 @@ export function RoleDrawer() {
   return (
     <Drawer id={ROLE_DRAWER} side="bottom" title="見る人に合わせる" closeLabel="閉じる">
       <Stack gap="l">
-        <Muted>「めくる」で先に出るものと、「組む」に並ぶものが変わる。数字は変わらない。自分で並べたパネルは置き換わる。</Muted>
+        <Muted>
+          「めくる」で先に出るものと、「組む」に並ぶものが変わる。数字は変わらない。自分で並べたパネルは置き換わる。
+        </Muted>
         <Choices role="radiogroup" label="見る人">
           {card(null, 'まんべんなく', '悪くなったものから、変化の大きい順', <GridIcon />)}
           {Object.entries(ROLES).map(([id, { title, about }]) => {

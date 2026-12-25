@@ -42,13 +42,20 @@ async function viaGh(path: string): Promise<Answer> {
       // 断られたときも、答えは標準出力に出る。無ければ、つながらなかったなど
       const stdout = rec(error)['stdout'];
       if (typeof stdout === 'string' && stdout.startsWith('HTTP/')) return stdout;
-      throw new Error(`gh api ${path}: ${String(rec(error)['stderr'] ?? error).trim().slice(0, 200)}`);
+      throw new Error(
+        `gh api ${path}: ${String(rec(error)['stderr'] ?? error)
+          .trim()
+          .slice(0, 200)}`,
+      );
     },
   );
   const [head = ''] = said.split(/\r?\n\r?\n/, 1);
   const [first = '', ...lines] = head.split(/\r?\n/);
   const headers = new Map(
-    lines.map((line) => [line.split(':', 1)[0]?.toLowerCase() ?? '', line.slice(line.indexOf(':') + 1).trim()]),
+    lines.map((line) => [
+      line.split(':', 1)[0]?.toLowerCase() ?? '',
+      line.slice(line.indexOf(':') + 1).trim(),
+    ]),
   );
   return {
     status: Number(first.split(' ')[1]),
@@ -85,7 +92,11 @@ export const lastOf = (answer: unknown): number | undefined =>
   typeof answer === 'object' && answer !== null ? lasts.get(answer) : undefined;
 
 /** 答えを JSON にするか、断られた訳を投げる */
-export function readAnswer(path: string, { status, header, body }: Answer, now = Date.now()): unknown {
+export function readAnswer(
+  path: string,
+  { status, header, body }: Answer,
+  now = Date.now(),
+): unknown {
   if (status >= 200 && status < 300) {
     const answer = body === '' ? null : (JSON.parse(body) as unknown);
     const next = /<[^>?]*\?([^>]*)>;\s*rel="next"/.exec(header('link') ?? '')?.[1] ?? null;
@@ -102,7 +113,8 @@ export function readAnswer(path: string, { status, header, body }: Answer, now =
     if (after !== null) throw new RateLimitError(status, path, now + Number(after) * 1000);
     if (header('x-ratelimit-remaining') === '0')
       throw new RateLimitError(status, path, Number(header('x-ratelimit-reset')) * 1000);
-    if (status === 429 || /rate limit/i.test(body)) throw new RateLimitError(status, path, now + 60_000);
+    if (status === 429 || /rate limit/i.test(body))
+      throw new RateLimitError(status, path, now + 60_000);
   }
   throw new ApiError(status, path, body);
 }
@@ -116,7 +128,12 @@ const SHORT = 2 * 60_000;
  */
 export function retrying(
   api: Api,
-  { pause = 1000, wait = false, now = Date.now, rest = sleep as (ms: number) => Promise<unknown> } = {},
+  {
+    pause = 1000,
+    wait = false,
+    now = Date.now,
+    rest = sleep as (ms: number) => Promise<unknown>,
+  } = {},
 ): Api {
   return async (path) => {
     let failed = 0;
@@ -145,7 +162,8 @@ export function retrying(
 /** gh は、見出しを付けると中身と混ざるので、付けずに読む */
 async function bytesViaGh(path: string): Promise<Uint8Array> {
   try {
-    return (await run('gh', ['api', path], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024 })).stdout;
+    return (await run('gh', ['api', path], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024 }))
+      .stdout;
   } catch (error) {
     const said = String(rec(error)['stderr'] ?? error);
     const status = Number(/\(HTTP (\d+)\)/.exec(said)?.[1]);
@@ -157,7 +175,11 @@ async function bytesViaGh(path: string): Promise<Uint8Array> {
 async function bytesViaFetch(path: string): Promise<Uint8Array> {
   const res = await fetch(`https://api.github.com/${path}`, { headers: headers() });
   if (!res.ok)
-    return readAnswer(path, { status: res.status, header: (name) => res.headers.get(name), body: await res.text() }) as never;
+    return readAnswer(path, {
+      status: res.status,
+      header: (name) => res.headers.get(name),
+      body: await res.text(),
+    }) as never;
   return new Uint8Array(await res.arrayBuffer());
 }
 
@@ -167,7 +189,8 @@ async function bytesViaFetch(path: string): Promise<Uint8Array> {
  */
 async function usesGh(): Promise<boolean> {
   const { GH_TOKEN, GITHUB_TOKEN, GH_HOST, HTTPS_PROXY, https_proxy } = process.env;
-  const direct = (GH_TOKEN ?? GITHUB_TOKEN ?? '') !== '' && !GH_HOST && !HTTPS_PROXY && !https_proxy;
+  const direct =
+    (GH_TOKEN ?? GITHUB_TOKEN ?? '') !== '' && !GH_HOST && !HTTPS_PROXY && !https_proxy;
   return (
     !direct &&
     (await run('gh', ['--version']).then(
@@ -192,7 +215,10 @@ export async function connect(options: { wait?: boolean } = {}): Promise<Api> {
 export async function connectGraph(): Promise<Graph> {
   if (await usesGh())
     return async (query, variables) => {
-      const given = Object.entries(variables).flatMap(([name, value]) => ['-f', `${name}=${value}`]);
+      const given = Object.entries(variables).flatMap(([name, value]) => [
+        '-f',
+        `${name}=${value}`,
+      ]);
       const said = await run('gh', ['api', 'graphql', '-f', `query=${query}`, ...given], {
         maxBuffer: 512 * 1024 * 1024,
       }).catch((error: unknown) => {
@@ -205,8 +231,16 @@ export async function connectGraph(): Promise<Graph> {
     };
   return async (query, variables) => {
     const body = JSON.stringify({ query, variables });
-    const res = await fetch('https://api.github.com/graphql', { method: 'POST', headers: headers(), body });
-    return readAnswer('graphql', { status: res.status, header: (name) => res.headers.get(name), body: await res.text() });
+    const res = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: headers(),
+      body,
+    });
+    return readAnswer('graphql', {
+      status: res.status,
+      header: (name) => res.headers.get(name),
+      body: await res.text(),
+    });
   };
 }
 

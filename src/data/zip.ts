@@ -24,7 +24,9 @@ export async function unzip(
     if (zip.readUInt32LE(at) !== ENTRY) throw new Error('zip の目次が壊れている');
     const method = zip.readUInt16LE(at + 10);
     const [packed, size] = [zip.readUInt32LE(at + 20), zip.readUInt32LE(at + 24)];
-    const [nameLength, extra, comment] = [28, 30, 32].map((offset) => zip.readUInt16LE(at + offset)) as [number, number, number];
+    const [nameLength, extra, comment] = [28, 30, 32].map((offset) =>
+      zip.readUInt16LE(at + offset),
+    ) as [number, number, number];
     const name = zip.toString('utf8', at + 46, at + 46 + nameLength);
     const local = zip.readUInt32LE(at + 42);
     at += 46 + nameLength + extra + comment;

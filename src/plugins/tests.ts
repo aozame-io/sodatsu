@@ -50,7 +50,8 @@ function runOf(results: readonly (ResultData & Tried)[]): Run {
   return {
     at: Math.max(...latest.map(({ createdAt }) => createdAt)),
     tests: names.size,
-    skipped: [...names.values()].filter((same) => same.every(({ status }) => status === 'skipped')).length,
+    skipped: [...names.values()].filter((same) => same.every(({ status }) => status === 'skipped'))
+      .length,
     seconds: sum(every.map(({ seconds }) => seconds ?? 0)),
   };
 }
@@ -72,17 +73,25 @@ function flakyOf(results: readonly Tried[]): Data['flaky'] {
       if (had.has('flaky') || (had.has('passed') && had.has('failed'))) own.commits.add(commit);
     }
   return [...found]
-    .flatMap(([name, { commits, runs }]) => (commits.size === 0 ? [] : [{ name, commits: commits.size, runs }]))
+    .flatMap(([name, { commits, runs }]) =>
+      commits.size === 0 ? [] : [{ name, commits: commits.size, runs }],
+    )
     .toSorted((a, b) => b.commits - a.commits || a.runs - b.runs);
 }
 
 function slowOf(results: readonly Tried[]): Data['slow'] {
   const took = Map.groupBy(
-    results.flatMap(({ tests }) => tests.filter(({ status, seconds }) => status !== 'skipped' && seconds !== null)),
+    results.flatMap(({ tests }) =>
+      tests.filter(({ status, seconds }) => status !== 'skipped' && seconds !== null),
+    ),
     ({ key }) => key,
   );
   return [...took]
-    .map(([name, same]) => ({ name, seconds: median(same.map(({ seconds }) => seconds ?? 0)) ?? 0, runs: same.length }))
+    .map(([name, same]) => ({
+      name,
+      seconds: median(same.map(({ seconds }) => seconds ?? 0)) ?? 0,
+      runs: same.length,
+    }))
     .filter(({ seconds }) => seconds > 0)
     .toSorted((a, b) => b.seconds - a.seconds)
     .slice(0, MOST);
@@ -93,7 +102,11 @@ const rate = ({ covered, total }: Ratio): number | null => percent(covered, tota
 const lastIn = <T extends { at: number }>(rows: readonly T[], span: Span): T | undefined =>
   rows.findLast(({ at }) => inside(at, span));
 /** 区切りごとに、最後の回の値。回が無かった区切りは出さない */
-const trend = <T extends { at: number }>(rows: readonly T[], period: Period, value: (row: T) => number | null) =>
+const trend = <T extends { at: number }>(
+  rows: readonly T[],
+  period: Period,
+  value: (row: T) => number | null,
+) =>
   byBucket(rows, ({ at }) => at, period).flatMap(({ label, items }) => {
     const last = items.at(-1);
     const shown = last === undefined ? null : value(last);
@@ -110,7 +123,9 @@ export const tests = definePlugin<Data>({
     const all = (await repo.data.results())
       .filter(({ createdAt }) => createdAt <= period.now)
       .map((one) => ({ ...one, tests: named(one.tests ?? []), ran: one.tests !== null }));
-    const own = all.filter(({ branch, fork }) => !fork && (branch === null || branch === repo.branch));
+    const own = all.filter(
+      ({ branch, fork }) => !fork && (branch === null || branch === repo.branch),
+    );
     const main = own.length > 0;
     const shown = main ? own : all;
     const ran = shown.filter((one) => one.ran);
@@ -124,8 +139,13 @@ export const tests = definePlugin<Data>({
       read: new Set(all.map(({ run, createdAt }) => run ?? `${createdAt}`)).size,
       runs: [...runs.values()].map(runOf).toSorted((a, b) => a.at - b.at),
       coverage: [...Map.groupBy(covered, ({ source }) => source)]
-        .map(([source, points]) => ({ source, points: points.map(({ at, lines, branches }) => ({ at, lines, branches })) }))
-        .toSorted((a, b) => (b.points.at(-1)?.lines.covered ?? 0) - (a.points.at(-1)?.lines.covered ?? 0)),
+        .map(([source, points]) => ({
+          source,
+          points: points.map(({ at, lines, branches }) => ({ at, lines, branches })),
+        }))
+        .toSorted(
+          (a, b) => (b.points.at(-1)?.lines.covered ?? 0) - (a.points.at(-1)?.lines.covered ?? 0),
+        ),
       flaky: flakyOf(all),
       slow: slowOf(recent.length > 0 ? recent : ran),
     };
@@ -187,7 +207,12 @@ export const tests = definePlugin<Data>({
       });
     if (runs.length > 0)
       panels.push(
-        { type: 'line', title: `${period.bucketLabel}ごとのテストの数`, unit: '個', points: trend(runs, period, (run) => run.tests) },
+        {
+          type: 'line',
+          title: `${period.bucketLabel}ごとのテストの数`,
+          unit: '個',
+          points: trend(runs, period, (run) => run.tests),
+        },
         {
           type: 'line',
           title: `${period.bucketLabel}ごとのテストの時間の合計`,
@@ -203,7 +228,14 @@ export const tests = definePlugin<Data>({
         rows: coverage.flatMap(({ source, points }) => {
           const last = points.at(-1);
           if (last === undefined) return [];
-          return [[source || '手元のフォルダ', rate(last.lines), last.lines.total, last.branches && rate(last.branches)]];
+          return [
+            [
+              source || '手元のフォルダ',
+              rate(last.lines),
+              last.lines.total,
+              last.branches && rate(last.branches),
+            ],
+          ];
         }),
       });
     if (flaky.length > 0)
@@ -218,27 +250,42 @@ export const tests = definePlugin<Data>({
         type: 'table',
         title: '時間のかかるテスト',
         head: ['テスト', '中央値（秒）', '走った回数'],
-        rows: slow.map(({ name, seconds, runs: count }) => [name, Math.round(seconds * 100) / 100, count]),
+        rows: slow.map(({ name, seconds, runs: count }) => [
+          name,
+          Math.round(seconds * 100) / 100,
+          count,
+        ]),
       });
     if (!main)
-      panels.push({ type: 'text', text: `${repo.branch} の回が無いので、PR などの回で出している。PR ごとの違いも、推移に混ざる。` });
+      panels.push({
+        type: 'text',
+        text: `${repo.branch} の回が無いので、PR などの回で出している。PR ごとの違いも、推移に混ざる。`,
+      });
     return panels;
   },
   overview: (all) =>
     all.every(({ data }) => data.read === 0)
       ? []
       : [
-          perRepo('最後の回', ['カバレッジ（行、%）', 'テスト', '飛ばしている', '不安定なテスト'], all, (data) => {
-            const parts = data.flatMap(({ coverage }) => coverage[0]?.points.at(-1)?.lines ?? []);
-            const ends = data.flatMap(({ runs }) => runs.at(-1) ?? []);
-            const tested = ends.length > 0;
-            return [
-              percent(sum(parts.map(({ covered }) => covered)), sum(parts.map(({ total }) => total))),
-              tested ? sum(ends.map(({ tests: count }) => count)) : null,
-              tested ? sum(ends.map(({ skipped }) => skipped)) : null,
-              tested ? sum(data.map(({ flaky }) => flaky.length)) : null,
-            ];
-          }),
+          perRepo(
+            '最後の回',
+            ['カバレッジ（行、%）', 'テスト', '飛ばしている', '不安定なテスト'],
+            all,
+            (data) => {
+              const parts = data.flatMap(({ coverage }) => coverage[0]?.points.at(-1)?.lines ?? []);
+              const ends = data.flatMap(({ runs }) => runs.at(-1) ?? []);
+              const tested = ends.length > 0;
+              return [
+                percent(
+                  sum(parts.map(({ covered }) => covered)),
+                  sum(parts.map(({ total }) => total)),
+                ),
+                tested ? sum(ends.map(({ tests: count }) => count)) : null,
+                tested ? sum(ends.map(({ skipped }) => skipped)) : null,
+                tested ? sum(data.map(({ flaky }) => flaky.length)) : null,
+              ];
+            },
+          ),
         ],
   findings({ coverage }, { period }) {
     const points = coverage[0]?.points ?? [];
@@ -251,7 +298,15 @@ export const tests = definePlugin<Data>({
     };
     // 1 回ごとに全部の行を数えた値なので、1 回ずつあれば比べられる
     const found = change(
-      { label: 'カバレッジ（行）', kind: 'percent', unit: '%', counter: '回', last: side(period.last), prev: side(period.prev), better: 'up' },
+      {
+        label: 'カバレッジ（行）',
+        kind: 'percent',
+        unit: '%',
+        counter: '回',
+        last: side(period.last),
+        prev: side(period.prev),
+        better: 'up',
+      },
       period.label,
       { ...LIMITS, points: POINTS, count: 1 },
     );

@@ -2,8 +2,8 @@
 import { Badge, Card, Carousel, List, Link, Muted, Stack, Stat } from '@soroe/ui/preact';
 import type { ComponentChildren } from 'preact';
 
-import { type Compared, show, spanName, spans, titleOf } from '../view/metrics.ts';
 import { rowsIn } from '../view/merge.ts';
+import { type Compared, show, spanName, spans, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
 import { type Theme, themesOf } from '../view/themes.ts';
 import { AppContext, HalfBars, PullList, ToneBadge, useApp, useRepoName } from './parts.tsx';
@@ -66,14 +66,21 @@ function Slide({ theme }: { theme: Theme }) {
   const { screen, view } = useApp();
   const { group, moved, others } = theme;
   const [main, ...rest] = moved;
-  const plugins = [...moved.map(({ metric }) => metric.plugin), ...others.map(({ plugin }) => plugin)];
+  const plugins = [
+    ...moved.map(({ metric }) => metric.plugin),
+    ...others.map(({ plugin }) => plugin),
+  ];
   const pulls =
     main === undefined || screen.rows === null
       ? []
       : main.metric.pulls(screen.rows, spans(screen.now, view.hours).last);
   const tone = main?.finding?.tone;
   return (
-    <Card title={main === undefined ? `${group}で変わったこと` : headline(main, screen.branch)} level={2} actions={<Badge>{group}</Badge>}>
+    <Card
+      title={main === undefined ? `${group}で変わったこと` : headline(main, screen.branch)}
+      level={2}
+      actions={<Badge>{group}</Badge>}
+    >
       <Stack gap="xl">
         {main === undefined ? null : (
           <>
@@ -90,7 +97,10 @@ function Slide({ theme }: { theme: Theme }) {
         )}
         {rest.length === 0 ? null : <Lines label={`${group}の、ほかに動いた数字`} items={rest} />}
         {others.length === 0 ? null : (
-          <List label="ほかの気づき" items={others.map((finding, i) => ({ id: String(i), finding }))}>
+          <List
+            label="ほかの気づき"
+            items={others.map((finding, i) => ({ id: String(i), finding }))}
+          >
             {({ finding }) => (
               <span>
                 <ToneBadge tone={finding.tone} /> {finding.text}
@@ -132,7 +142,10 @@ export function RepoDigest() {
   const span = spanName(view.hours);
   const within = (member: Screen & { repo: string }, children: ComponentChildren) => (
     <AppContext.Provider
-      value={{ ...app, screen: { ...member, rows: screen.rows === null ? null : rowsIn(screen.rows, member.repo) } }}
+      value={{
+        ...app,
+        screen: { ...member, rows: screen.rows === null ? null : rowsIn(screen.rows, member.repo) },
+      }}
     >
       {children}
     </AppContext.Provider>
@@ -151,19 +164,29 @@ export function RepoDigest() {
         {moved.map(({ member, theme }) => (
           <div key={member.repo}>
             <div>
-              <Link href={links.repos.find(({ name }) => name === member.repo)?.href ?? ''}>{theme.group}</Link>
+              <Link href={links.repos.find(({ name }) => name === member.repo)?.href ?? ''}>
+                {theme.group}
+              </Link>
             </div>
-            {theme.moved.length === 0 ? null : within(member, <Lines label={theme.group} items={theme.moved} />)}
-            {theme.others.length === 0 ? null : <Muted>ほかに気づきが {theme.others.length} つ</Muted>}
+            {theme.moved.length === 0
+              ? null
+              : within(member, <Lines label={theme.group} items={theme.moved} />)}
+            {theme.others.length === 0 ? null : (
+              <Muted>ほかに気づきが {theme.others.length} つ</Muted>
+            )}
           </div>
         ))}
         {quiet.length === 0 ? null : (
           <Muted>{quiet.join('、')} には、大きく変わった数字が無いか、比べるだけの数が無い。</Muted>
         )}
-        {moved.length === 0 ? null : <Muted>横にめくると、リポジトリごとに 1 枚ずつ見られる。</Muted>}
+        {moved.length === 0 ? null : (
+          <Muted>横にめくると、リポジトリごとに 1 枚ずつ見られる。</Muted>
+        )}
       </Stack>
     </Card>,
-    ...moved.map(({ member, theme }) => <div key={member.repo}>{within(member, <Slide theme={theme} />)}</div>),
+    ...moved.map(({ member, theme }) => (
+      <div key={member.repo}>{within(member, <Slide theme={theme} />)}</div>
+    )),
   ];
   return <Carousel key={`${view.hours} ${view.role}`} label="変わったこと" slides={slides} />;
 }

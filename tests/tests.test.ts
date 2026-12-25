@@ -52,7 +52,8 @@ function zip(files: Record<string, string>): Uint8Array {
   return Buffer.concat([...bodies, entries, end]);
 }
 
-const read = (...texts: string[]) => readReports(texts.map((text, i) => ({ name: `${i}.xml`, text })));
+const read = (...texts: string[]) =>
+  readReports(texts.map((text, i) => ({ name: `${i}.xml`, text })));
 
 describe('ファイルを読む', () => {
   test('JUnit の結果と、記号の戻し方。CDATA と注釈の中のタグは数えない', () => {
@@ -81,21 +82,35 @@ describe('ファイルを読む', () => {
 
   test('LCOV は、分けて走らせたものを行ごとに合わせる', () => {
     const one = 'TN:\nSF:a.ts\nDA:1,1\nDA:2,0\nBRDA:1,0,0,1\nBRDA:1,0,1,-\nend_of_record\n';
-    const two = 'SF:a.ts\r\nDA:1,0\r\nDA:2,3\r\nBRDA:1,0,1,0\r\nend_of_record\r\nSF:b.ts\r\nDA:1,0\r\nend_of_record\r\n';
-    expect(read(one, two).coverage).toEqual({ lines: { covered: 2, total: 3 }, branches: { covered: 1, total: 2 } });
+    const two =
+      'SF:a.ts\r\nDA:1,0\r\nDA:2,3\r\nBRDA:1,0,1,0\r\nend_of_record\r\nSF:b.ts\r\nDA:1,0\r\nend_of_record\r\n';
+    expect(read(one, two).coverage).toEqual({
+      lines: { covered: 2, total: 3 },
+      branches: { covered: 1, total: 2 },
+    });
   });
 
   test('Cobertura は、メソッドの中の行を 2 回数えない', () => {
-    const { coverage } = read(`<coverage line-rate="0.5"><packages><package><classes><class filename="a.py">
+    const { coverage } =
+      read(`<coverage line-rate="0.5"><packages><package><classes><class filename="a.py">
       <methods><method name="f"><lines><line number="1" hits="1"/></lines></method></methods>
       <lines><line number="1" hits="1" branch="true" condition-coverage="50% (1/2)"/><line number="2" hits="0"/></lines>
     </class></classes></package></packages></coverage>`);
-    expect(coverage).toEqual({ lines: { covered: 1, total: 2 }, branches: { covered: 1, total: 2 } });
+    expect(coverage).toEqual({
+      lines: { covered: 1, total: 2 },
+      branches: { covered: 1, total: 2 },
+    });
   });
 
   test('Istanbul の合計。同じ結果の LCOV があれば、そちらだけを使う', () => {
-    const summary = { name: 'coverage-summary.json', text: JSON.stringify({ total: { lines: { total: 10, covered: 9 } } }) };
-    expect(readReports([summary]).coverage).toEqual({ lines: { covered: 9, total: 10 }, branches: null });
+    const summary = {
+      name: 'coverage-summary.json',
+      text: JSON.stringify({ total: { lines: { total: 10, covered: 9 } } }),
+    };
+    expect(readReports([summary]).coverage).toEqual({
+      lines: { covered: 9, total: 10 },
+      branches: null,
+    });
     const lcov = { name: 'lcov.info', text: 'SF:a\nDA:1,1\nend_of_record' };
     expect(readReports([summary, lcov]).coverage?.lines).toEqual({ covered: 1, total: 1 });
     expect(readReports([{ name: 'a.json', text: '{' }])).toEqual({ tests: null, coverage: null });
@@ -104,7 +119,13 @@ describe('ファイルを読む', () => {
   test('Istanbul の細かいほうは、文の始まる行で数え、分けたものを合わせる', () => {
     const file = (s: number[], b: number[]) => ({
       name: 'coverage-final.json',
-      text: JSON.stringify({ '/a.ts': { statementMap: Object.fromEntries([1, 1, 2, 3].map((line, i) => [i, { start: { line } }])), s: { ...s }, b: { 0: b } } }),
+      text: JSON.stringify({
+        '/a.ts': {
+          statementMap: Object.fromEntries([1, 1, 2, 3].map((line, i) => [i, { start: { line } }])),
+          s: { ...s },
+          b: { 0: b },
+        },
+      }),
     });
     expect(readReports([file([0, 1, 0, 0], [1, 0]), file([0, 0, 2, 0], [1, 0])]).coverage).toEqual({
       lines: { covered: 2, total: 3 },
@@ -114,13 +135,17 @@ describe('ファイルを読む', () => {
 
   test('zip は、要るファイルだけを広げる。壊れていれば落ちる', async () => {
     const bytes = zip({ 'a/junit.xml': 'あ'.repeat(1000), 'video.webm': 'x' });
-    expect(await unzip(bytes, (name) => name.endsWith('.xml'))).toEqual([{ name: 'a/junit.xml', text: 'あ'.repeat(1000) }]);
+    expect(await unzip(bytes, (name) => name.endsWith('.xml'))).toEqual([
+      { name: 'a/junit.xml', text: 'あ'.repeat(1000) },
+    ]);
     expect(unzip(bytes.slice(0, 40), () => true)).rejects.toThrow('zip ではない');
   });
 
   test('フォルダの名前の時刻', () => {
     const at = Date.parse('2026-06-09T10:30:00Z');
-    expect(['2026-06-09T10-30-00Z', '2026-06-09T10:30Z', '2026-06-09T19-30-00+0900'].map(timeOf)).toEqual([at, at, at]);
+    expect(
+      ['2026-06-09T10-30-00Z', '2026-06-09T10:30Z', '2026-06-09T19-30-00+0900'].map(timeOf),
+    ).toEqual([at, at, at]);
     expect(timeOf('2026-06-09')).toBe(Date.parse('2026-06-09T00:00:00Z'));
     expect(['abcdef1', '2026-13-01', 'latest'].map(timeOf)).toEqual([null, null, null]);
   });
@@ -129,26 +154,52 @@ describe('ファイルを読む', () => {
 describe('レポート', () => {
   const junit = (cases: Record<string, 'ok' | 'ng' | 'skip'>): string =>
     `<testsuites>${Object.entries(cases)
-      .map(([name, is]) => `<testcase name="${name}" time="${name.length}">${{ ok: '', ng: '<failure/>', skip: '<skipped/>' }[is]}</testcase>`)
+      .map(
+        ([name, is]) =>
+          `<testcase name="${name}" time="${name.length}">${{ ok: '', ng: '<failure/>', skip: '<skipped/>' }[is]}</testcase>`,
+      )
       .join('')}</testsuites>`;
   const lcov = (covered: number): string =>
     `SF:a\n${Array.from({ length: 100 }, (_, i) => `DA:${i},${i < covered ? 1 : 0}`).join('\n')}\nend_of_record`;
-  type Stored = { files?: Record<string, string>; hours: number; run: number; name?: string; branch?: string; fork?: boolean; more?: object };
+  type Stored = {
+    files?: Record<string, string>;
+    hours: number;
+    run: number;
+    name?: string;
+    branch?: string;
+    fork?: boolean;
+    more?: object;
+  };
   const setUp = (stored: Stored[]) => {
     const repo: FakeRepo = {
       pulls: [{ title: '✨ 足す', opened: 6, merged: 5 }],
       more: {},
     };
-    const rows = stored.map(({ hours, run, name = 'results', branch = 'main', fork = false, more }, i) => ({
-      id: i + 1, name, size_in_bytes: 1000, expired: false, created_at: ago(hours),
-      workflow_run: { id: run, head_sha: `s${run}`, head_branch: branch, repository_id: 1, head_repository_id: fork ? 2 : 1 },
-      ...more,
-    }));
+    const rows = stored.map(
+      ({ hours, run, name = 'results', branch = 'main', fork = false, more }, i) => ({
+        id: i + 1,
+        name,
+        size_in_bytes: 1000,
+        expired: false,
+        created_at: ago(hours),
+        workflow_run: {
+          id: run,
+          head_sha: `s${run}`,
+          head_branch: branch,
+          repository_id: 1,
+          head_repository_id: fork ? 2 : 1,
+        },
+        ...more,
+      }),
+    );
     const fake = fakeGitHub({ 'acme/web': repo });
     const downloads: string[] = [];
     return {
       downloads,
-      api: async (path: string) => (path.includes('actions/artifacts') ? { total_count: rows.length, artifacts: rows } : fake.api(path)),
+      api: async (path: string) =>
+        path.includes('actions/artifacts')
+          ? { total_count: rows.length, artifacts: rows }
+          : fake.api(path),
       download: async (path: string) => {
         downloads.push(path);
         const files = stored[Number(/(\d+)\/zip$/.exec(path)?.[1]) - 1]?.files;
@@ -157,17 +208,28 @@ describe('レポート', () => {
       },
     };
   };
-  const report = async (from: ReturnType<typeof setUp>, results: object | undefined, cache?: string): Promise<Page> => {
+  const report = async (
+    from: ReturnType<typeof setUp>,
+    results: object | undefined,
+    cache?: string,
+  ): Promise<Page> => {
     const made = await build(
-      { repos: [{ repo: 'acme/web', ...(results === undefined ? {} : { results }) }], plugins: [plugin], bucket: 'day' },
+      {
+        repos: [{ repo: 'acme/web', ...(results === undefined ? {} : { results }) }],
+        plugins: [plugin],
+        bucket: 'day',
+      },
       { api: from.api, download: from.download, now: NOW, cache: cache ?? (await temp()) },
     );
     expect(made.failures).toEqual([]);
     return made.pages[0] as Page;
   };
-  const stat = (page: Page, label: string) => page.sections[0]?.panels.find((p) => p.type === 'stat' && p.label === label);
+  const stat = (page: Page, label: string) =>
+    page.sections[0]?.panels.find((p) => p.type === 'stat' && p.label === label);
   const table = (page: Page, title: string) => {
-    const found = page.sections[0]?.panels.find((p) => p.type === 'table' && p.title.startsWith(title));
+    const found = page.sections[0]?.panels.find(
+      (p) => p.type === 'table' && p.title.startsWith(title),
+    );
     return found?.type === 'table' ? found.rows : [];
   };
 
@@ -175,7 +237,11 @@ describe('レポート', () => {
     const page = await report(
       setUp([
         { hours: 200, run: 1, files: { 'junit.xml': junit({ い: 'ok' }), 'lcov.info': lcov(80) } },
-        { hours: 20, run: 2, files: { 'junit.xml': junit({ い: 'ok', ろは: 'skip' }), 'lcov.info': lcov(77) } },
+        {
+          hours: 20,
+          run: 2,
+          files: { 'junit.xml': junit({ い: 'ok', ろは: 'skip' }), 'lcov.info': lcov(77) },
+        },
         { hours: 10, run: 3, fork: true, files: { 'lcov.info': lcov(1) } },
         { hours: 5, run: 4, branch: 'work', files: { 'lcov.info': lcov(2) } },
       ]),
@@ -192,10 +258,26 @@ describe('レポート', () => {
   test('同じコミットで通って落ちたものだけを、不安定とする', async () => {
     const page = await report(
       setUp([
-        { hours: 9, run: 1, branch: 'work', files: { 'a.xml': junit({ 揺れる: 'ng', 壊れた: 'ng' }) } },
-        { hours: 8, run: 1, branch: 'work', files: { 'a.xml': junit({ 揺れる: 'ok', 壊れた: 'ng' }) } },
+        {
+          hours: 9,
+          run: 1,
+          branch: 'work',
+          files: { 'a.xml': junit({ 揺れる: 'ng', 壊れた: 'ng' }) },
+        },
+        {
+          hours: 8,
+          run: 1,
+          branch: 'work',
+          files: { 'a.xml': junit({ 揺れる: 'ok', 壊れた: 'ng' }) },
+        },
         // 環境の違うものは、同じコミットでも比べない
-        { hours: 8, run: 1, branch: 'work', name: 'results-windows', files: { 'a.xml': junit({ 壊れた: 'ok' }) } },
+        {
+          hours: 8,
+          run: 1,
+          branch: 'work',
+          name: 'results-windows',
+          files: { 'a.xml': junit({ 壊れた: 'ok' }) },
+        },
         { hours: 7, run: 2, files: { 'a.xml': junit({ 揺れる: 'ok', 壊れた: 'ok' }) } },
       ]),
       { artifacts: /^results/ },
@@ -225,7 +307,10 @@ describe('レポート', () => {
       { artifacts: /^results/ },
     );
     expect(stat(page, 'カバレッジ（行）')).toMatchObject({ value: 90 });
-    expect(table(page, '成果物ごと')).toEqual([['results', 90, 100, null], ['results-edge', 6.7, 150, null]]);
+    expect(table(page, '成果物ごと')).toEqual([
+      ['results', 90, 100, null],
+      ['results-edge', 6.7, 150, null],
+    ]);
   });
 
   test('消えた成果物も、前に読んでいれば使う。読めなかったものは、数を伝える', async () => {
@@ -242,7 +327,8 @@ describe('レポート', () => {
     expect(stat(page, 'テストの数')).toMatchObject({ value: 1 });
     expect(from.downloads).toHaveLength(1);
     const notes = page.notes.join('\n');
-    for (const text of ['1 個は、保存の期限', '1 個は、50 MB', '1 個には、読める形']) expect(notes).toContain(text);
+    for (const text of ['1 個は、保存の期限', '1 個は、50 MB', '1 個には、読める形'])
+      expect(notes).toContain(text);
   });
 
   test('手元のフォルダ', async () => {

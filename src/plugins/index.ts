@@ -77,20 +77,31 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
 for (const { plugin } of list({})) if (plugin !== authors) ship(plugin);
 
 /** 最初は出さないものの名前 */
-export const EXTRA: readonly string[] = list({}).flatMap(({ plugin, extra }) => (extra ? [plugin.name] : []));
+export const EXTRA: readonly string[] = list({}).flatMap(({ plugin, extra }) =>
+  extra ? [plugin.name] : [],
+);
 
 /** sodatsu に付いてくるプラグイン。with に名前を書くと足せて、without に書くと外せる */
 export function standard(options: StandardOptions = {}): Plugin[] {
   const { with: wanted = [], without = [] } = options;
   const all = list(options);
   const names = all.map(({ plugin }) => plugin.name);
-  const wrong = [...(wanted === 'all' ? [] : wanted), ...without].find((name) => !names.includes(name));
+  const wrong = [...(wanted === 'all' ? [] : wanted), ...without].find(
+    (name) => !names.includes(name),
+  );
   if (wrong !== undefined)
-    throw new UsageError(`standard() に「${wrong}」という名前のプラグインは無い。あるもの: ${names.join('、')}`);
+    throw new UsageError(
+      `standard() に「${wrong}」という名前のプラグインは無い。あるもの: ${names.join('、')}`,
+    );
   const chosen = (name: string): boolean =>
-    wanted === 'all' || wanted.includes(name) || (name === 'labels' && options.labels !== undefined);
+    wanted === 'all' ||
+    wanted.includes(name) ||
+    (name === 'labels' && options.labels !== undefined);
   return all
-    .filter(({ plugin, extra }) => (extra !== true || chosen(plugin.name)) && !without.includes(plugin.name))
+    .filter(
+      ({ plugin, extra }) =>
+        (extra !== true || chosen(plugin.name)) && !without.includes(plugin.name),
+    )
     .map(({ plugin }) => plugin);
 }
 

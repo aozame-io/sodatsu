@@ -76,4 +76,5 @@ export const ROLES: Record<RoleId, Role> = {
     ],
   },
 };
-export const isRole = (id: unknown): id is RoleId => typeof id === 'string' && Object.hasOwn(ROLES, id);
+export const isRole = (id: unknown): id is RoleId =>
+  typeof id === 'string' && Object.hasOwn(ROLES, id);

@@ -23,10 +23,19 @@ const stat = (page: Page, label: string) => {
   const found = page.sections[0]?.panels.find((p) => p.type === 'stat' && p.label === label);
   return found?.type === 'stat' ? found.value : undefined;
 };
-const pull = (merged: number, over: Partial<FakePull> = {}): FakePull => ({ title: '✨ 足す', opened: merged + 1, merged, ...over });
+const pull = (merged: number, over: Partial<FakePull> = {}): FakePull => ({
+  title: '✨ 足す',
+  opened: merged + 1,
+  merged,
+  ...over,
+});
 const issue = (number: number, opened: number, closed: number | null, label = 'incident') => ({
-  number, created_at: ago(opened), closed_at: closed === null ? null : ago(closed), state: closed === null ? 'open' : 'closed',
-  user: { login: 'someone' }, labels: [{ name: label }],
+  number,
+  created_at: ago(opened),
+  closed_at: closed === null ? null : ago(closed),
+  state: closed === null ? 'open' : 'closed',
+  user: { login: 'someone' },
+  labels: [{ name: label }],
 });
 
 describe('何をデプロイとみなすか', () => {
@@ -37,11 +46,20 @@ describe('何をデプロイとみなすか', () => {
 
   test('環境を決めると、そこに出せた回だけを数え、落ちた回は別に出す', async () => {
     const all = [
-      deployment(1, 'production', 9, 'success'), deployment(2, 'production', 5, 'failure'),
-      deployment(3, 'production', 4, 'success'), deployment(4, 'preview', 3, 'success'), deployment(5, 'production', 2, 'in_progress'),
+      deployment(1, 'production', 9, 'success'),
+      deployment(2, 'production', 5, 'failure'),
+      deployment(3, 'production', 4, 'success'),
+      deployment(4, 'preview', 3, 'success'),
+      deployment(5, 'production', 2, 'in_progress'),
     ];
-    const more = Object.assign({ deployments: all.map(({ row }) => row) }, ...all.map(({ row: _, ...states }) => states)) as Record<string, object[]>;
-    const page = await read({ pulls: [pull(6)], releases: [1], more }, { deploys: { environment: 'production' } });
+    const more = Object.assign(
+      { deployments: all.map(({ row }) => row) },
+      ...all.map(({ row: _, ...states }) => states),
+    ) as Record<string, object[]>;
+    const page = await read(
+      { pulls: [pull(6)], releases: [1], more },
+      { deploys: { environment: 'production' } },
+    );
     expect(stat(page, 'デプロイの頻度')).toBe(2);
     expect(stat(page, '出せなかったデプロイ')).toBe(33.3);
     // 8 時間前のコミットが、4 時間前に出た

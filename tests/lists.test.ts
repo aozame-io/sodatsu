@@ -27,10 +27,18 @@ const random = (seed: number) => (): number => {
 function server(count: number, before: (calls: number, add: () => void) => void = () => {}) {
   const old = Date.now() - 30 * 24 * 3_600_000;
   const rows: Row[] = Array.from({ length: count }, (_, i) => ({
-    id: count - i, state: 'open', created_at: iso(old + (count - i) * 1000), updated_at: iso(old + (count - i) * 1000),
+    id: count - i,
+    state: 'open',
+    created_at: iso(old + (count - i) * 1000),
+    updated_at: iso(old + (count - i) * 1000),
   }));
   const add = (): void => {
-    rows.unshift({ id: rows.length + 1, state: 'open', created_at: iso(Date.now()), updated_at: iso(Date.now()) });
+    rows.unshift({
+      id: rows.length + 1,
+      state: 'open',
+      created_at: iso(Date.now()),
+      updated_at: iso(Date.now()),
+    });
   };
   const calls: string[] = [];
   let [busy, most, served] = [0, 0, 0];
@@ -45,11 +53,21 @@ function server(count: number, before: (calls: number, add: () => void) => void 
       served += 1;
       const query = new URLSearchParams(path.split('?')[1]);
       const [size, page] = [Number(query.get('per_page')), Number(query.get('page'))];
-      const sorted = query.get('sort') === 'updated' ? rows.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at)) : rows;
+      const sorted =
+        query.get('sort') === 'updated'
+          ? rows.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at))
+          : rows;
       const last = Math.max(1, Math.ceil(rows.length / size));
-      const link = page >= last ? null : `<https://x/y?per_page=${size}&page=${page + 1}>; rel="next", <https://x/y?per_page=${size}&page=${last}>; rel="last"`;
+      const link =
+        page >= last
+          ? null
+          : `<https://x/y?per_page=${size}&page=${page + 1}>; rel="next", <https://x/y?per_page=${size}&page=${last}>; rel="last"`;
       const body = JSON.stringify(sorted.slice((page - 1) * size, page * size));
-      return readAnswer(path, { status: 200, header: (name) => (name === 'link' ? link : null), body });
+      return readAnswer(path, {
+        status: 200,
+        header: (name) => (name === 'link' ? link : null),
+        body,
+      });
     } finally {
       busy -= 1;
     }
@@ -71,11 +89,15 @@ const upTo = (count: number): number[] => Array.from({ length: count }, (_, i) =
 describe('長い一覧', () => {
   test('同時に読んでも、全部の行が、新しい順に 1 回ずつ出る。短い一覧は 1 ページずつ', async () => {
     const long = server(3050);
-    expect(ids((await open(long.api, await temp()).pages('things', listing)).rows)).toEqual(upTo(3050));
+    expect(ids((await open(long.api, await temp()).pages('things', listing)).rows)).toEqual(
+      upTo(3050),
+    );
     expect(long.most()).toBeGreaterThan(4);
     expect(long.calls.length).toBeLessThan(31 + 8);
     const short = server(350);
-    expect(ids((await open(short.api, await temp()).pages('things', listing)).rows)).toEqual(upTo(350));
+    expect(ids((await open(short.api, await temp()).pages('things', listing)).rows)).toEqual(
+      upTo(350),
+    );
     expect([short.most(), short.calls.length]).toEqual([1, 4]);
   });
 
@@ -117,15 +139,18 @@ describe('止まった後の続き', () => {
       let tries = 0;
       for (; got === undefined && tries < 30; tries += 1) {
         left = 12 + Math.floor(next() * 10);
-        got = (await open(from.api, cache).kept('things', listing).catch((error: unknown) => {
-          if (!(error instanceof RateLimitError)) throw error;
-          return undefined;
-        })) as typeof got;
+        got = (await open(from.api, cache)
+          .kept('things', listing)
+          .catch((error: unknown) => {
+            if (!(error instanceof RateLimitError)) throw error;
+            return undefined;
+          })) as typeof got;
         // 止まっている間に、増えて、古いものが閉じる
         if (got === undefined) {
           from.add();
           const old = from.rows[Math.floor(next() * from.rows.length)];
-          if (old !== undefined) Object.assign(old, { state: 'closed', updated_at: iso(Date.now()) });
+          if (old !== undefined)
+            Object.assign(old, { state: 'closed', updated_at: iso(Date.now()) });
         }
       }
       const rows = (got as { rows: { id: number; state: string }[] } | undefined)?.rows ?? [];

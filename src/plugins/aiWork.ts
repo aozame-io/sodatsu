@@ -22,7 +22,10 @@ const toolName = (id: string): string => TOOL_NAMES[id.toLowerCase()] ?? id;
 
 /** ツールが自分で残す署名。モデルの名前だけでは決めない（Claude のモデルは、ほかのツールでも動く） */
 const SIGNATURES: readonly (readonly [RegExp, string])[] = [
-  [/^Claude-Session: |Generated with \[Claude Code\]|^Co-authored-by: Claude\b.*<noreply@anthropic\.com>/im, 'Claude Code'],
+  [
+    /^Claude-Session: |Generated with \[Claude Code\]|^Co-authored-by: Claude\b.*<noreply@anthropic\.com>/im,
+    'Claude Code',
+  ],
   [/^Co-authored-by: .*(?:\bCodex\b|<[^>]*@openai\.com>)/im, 'Codex'],
   [/^Co-authored-by: .*\bCopilot\b/im, 'Copilot'],
   [/^Co-authored-by: .*(?:\bCursor\b|<cursoragent@cursor\.com>)/im, 'Cursor'],
@@ -37,7 +40,11 @@ const BRANCHES: readonly (readonly [RegExp, string])[] = [
 
 /** 決め手。上ほど確か */
 export const EVIDENCE = ['記録', '署名', 'ラベル', 'ブランチ名だけ'] as const;
-export type Origin = { tools: string[]; models: string[]; evidence: (typeof EVIDENCE)[number] | null };
+export type Origin = {
+  tools: string[];
+  models: string[];
+  evidence: (typeof EVIDENCE)[number] | null;
+};
 
 export type LabelMap = Readonly<Record<string, string>>;
 export type AiLabels = { tools?: LabelMap; models?: LabelMap };
@@ -72,10 +79,13 @@ export function originOf(pr: Pull, labels: AiLabels = {}): Origin {
   );
   const recorded = unique(works.flatMap(({ model }) => (model === null ? [] : modelName(model))));
   const named = unique(coauthors.filter((name) => /claude|gpt|gemini|codex/i.test(name)));
-  const models = [recorded, named, picked(pr.labels, labels.models)].find((m) => m.length > 0) ?? [];
+  const models =
+    [recorded, named, picked(pr.labels, labels.models)].find((m) => m.length > 0) ?? [];
 
   const byRecord = unique(works.map(({ tool }) => toolName(tool)));
-  const bySign = unique(SIGNATURES.flatMap(([pattern, tool]) => (pattern.test(signed) ? tool : [])));
+  const bySign = unique(
+    SIGNATURES.flatMap(([pattern, tool]) => (pattern.test(signed) ? tool : [])),
+  );
   const byLabel = picked(pr.labels, labels.tools);
   const byBranch = BRANCHES.flatMap(([pattern, tool]) => (pattern.test(pr.branch) ? tool : []));
   const found = [byRecord, bySign, byLabel, byBranch];
@@ -106,17 +116,25 @@ type Row = {
 type Rate = { value: number | null; count: number };
 const rate = (rows: readonly Row[]): Rate => {
   const judged = rows.filter((row) => row.passed !== null);
-  return { value: percent(judged.filter((row) => row.passed).length, judged.length), count: judged.length };
+  return {
+    value: percent(judged.filter((row) => row.passed).length, judged.length),
+    count: judged.length,
+  };
 };
-const shown = ({ value, count }: Rate): string | null => (value === null ? null : `${value}%（${count}）`);
+const shown = ({ value, count }: Rate): string | null =>
+  value === null ? null : `${value}%（${count}）`;
 /**
  * 同じ日・同じ重さの PR の中で、ほかのモデルとの差を見る。
  * モデルは時期で入れ替わり、任される仕事の大きさも違うので、全体の割合をそのまま比べると、時期と仕事の差が混ざる。
  */
-export function fairGap(rows: readonly Row[], model: string): { gap: number; error: number } | null {
+export function fairGap(
+  rows: readonly Row[],
+  model: string,
+): { gap: number; error: number } | null {
   let [diff, weight] = [0, 0];
   const judged = rows.filter((row) => row.passed !== null);
-  const share = (list: readonly Row[]): number => list.filter((row) => row.passed).length / list.length;
+  const share = (list: readonly Row[]): number =>
+    list.filter((row) => row.passed).length / list.length;
   for (const group of Map.groupBy(judged, (row) => `${row.day} ${row.weight}`).values()) {
     const mine = group.filter((row) => row.model === model);
     const others = group.filter((row) => row.model !== model);
@@ -208,15 +226,27 @@ export const aiWork = (labels: AiLabels = {}): Plugin<Row[]> =>
     overview: (all) => {
       if (all.every(({ data }) => data.every(({ evidence }) => evidence === null))) return [];
       return [
-        perRepo('全期間', ['AI を使った跡がある PR（%）', '時間の記録がある PR', 'AI が動いていた時間（分、中央値）'], all, (data) => {
-          const rows = data.flat();
-          const timed = minutesOf(rows);
-          return [
-            [percent(rows.filter(({ evidence }) => evidence !== null).length, rows.length), rows.length],
-            timed.length,
-            [round1(median(timed)), timed.length],
-          ];
-        }),
+        perRepo(
+          '全期間',
+          [
+            'AI を使った跡がある PR（%）',
+            '時間の記録がある PR',
+            'AI が動いていた時間（分、中央値）',
+          ],
+          all,
+          (data) => {
+            const rows = data.flat();
+            const timed = minutesOf(rows);
+            return [
+              [
+                percent(rows.filter(({ evidence }) => evidence !== null).length, rows.length),
+                rows.length,
+              ],
+              timed.length,
+              [round1(median(timed)), timed.length],
+            ];
+          },
+        ),
       ];
     },
   });
@@ -235,7 +265,14 @@ export const aiModels = (labels: AiLabels = {}): Plugin<Row[]> =>
         {
           type: 'table',
           title: 'モデルごと',
-          head: ['モデル', 'PR', '行の中央値', '時間の中央値（分）', '一発で通った', '同じ日・同じ重さの中での差'],
+          head: [
+            'モデル',
+            'PR',
+            '行の中央値',
+            '時間の中央値（分）',
+            '一発で通った',
+            '同じ日・同じ重さの中での差',
+          ],
           rows: groups(rows, 'model').map(([model, mine]) => [
             model,
             mine.length,

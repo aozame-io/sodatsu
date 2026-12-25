@@ -23,7 +23,11 @@ const matches = (wanted: string | RegExp, name: string): boolean =>
 export async function artifacts(
   rows: readonly Json[],
   wanted: string | RegExp,
-  { cache, gap, download }: { cache: string; gap: Report; download: (id: number) => Promise<Uint8Array> },
+  {
+    cache,
+    gap,
+    download,
+  }: { cache: string; gap: Report; download: (id: number) => Promise<Uint8Array> },
 ): Promise<ResultData[]> {
   const found = rows
     .filter((row) => matches(wanted, str(row, 'name')))
@@ -73,10 +77,15 @@ export async function artifacts(
 
 /** フォルダの名前を時刻に。ファイルの名前に使えない `:` は、`-` でもよい（`2026-12-24T10-30-00Z`） */
 export function timeOf(name: string): number | null {
-  const found = /^(\d{4}-\d{2}-\d{2})(?:[T_ ](\d{2})[:-]?(\d{2})(?:[:-]?(\d{2}))?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(name);
+  const found =
+    /^(\d{4}-\d{2}-\d{2})(?:[T_ ](\d{2})[:-]?(\d{2})(?:[:-]?(\d{2}))?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(
+      name,
+    );
   if (found === null) return null;
   const [, day, hour = '00', minute = '00', second = '00', zone = 'Z'] = found;
-  const at = Date.parse(`${day}T${hour}:${minute}:${second}${zone.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`);
+  const at = Date.parse(
+    `${day}T${hour}:${minute}:${second}${zone.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`,
+  );
   return Number.isNaN(at) ? null : at;
 }
 
@@ -86,7 +95,9 @@ export async function folder(
   commits: () => Promise<MainCommitData[]>,
   gap: Report,
 ): Promise<ResultData[]> {
-  const dirs = (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory());
+  const dirs = (await readdir(root, { withFileTypes: true })).filter((entry) =>
+    entry.isDirectory(),
+  );
   let unknown = 0;
   let empty = 0;
   const got = await pool(dirs, 4, async ({ name }): Promise<ResultData[]> => {
@@ -104,17 +115,33 @@ export async function folder(
     const files = await Promise.all(
       inside
         .filter((entry) => entry.isFile() && readable(entry.name))
-        .map(async (entry) => ({ name: entry.name, text: await readFile(join(entry.parentPath, entry.name), 'utf8') })),
+        .map(async (entry) => ({
+          name: entry.name,
+          text: await readFile(join(entry.parentPath, entry.name), 'utf8'),
+        })),
     );
     const read = readReports(files);
     if (read.tests === null && read.coverage === null) {
       empty += 1;
       return [];
     }
-    return [{ source: '', run: null, sha: commit?.sha ?? null, branch: null, fork: false, createdAt, ...read }];
+    return [
+      {
+        source: '',
+        run: null,
+        sha: commit?.sha ?? null,
+        branch: null,
+        fork: false,
+        createdAt,
+        ...read,
+      },
+    ];
   });
   if (unknown > 0)
-    gap('failed', `フォルダ ${unknown} 個は、名前が時刻でも、既定ブランチのコミットの sha でもない`);
+    gap(
+      'failed',
+      `フォルダ ${unknown} 個は、名前が時刻でも、既定ブランチのコミットの sha でもない`,
+    );
   if (empty > 0) gap('failed', `フォルダ ${empty} 個には、読める形のファイルが無い`);
   return got.flat();
 }

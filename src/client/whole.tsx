@@ -17,7 +17,8 @@ const sections = new Map(
 export const hasSection = (plugin: string): boolean => sections.has(plugin);
 /** 「全部」の中の、その節 */
 export const hrefOf = (plugin: string): string => `#section-${plugin}`;
-export const groupOfSection = (plugin: string): string => sections.get(plugin)?.dataset['group'] ?? OTHER;
+export const groupOfSection = (plugin: string): string =>
+  sections.get(plugin)?.dataset['group'] ?? OTHER;
 export const leadOfSection = (plugin: string): string | undefined =>
   sections.get(plugin)?.querySelector('h2 + .soroe-feedback-muted')?.textContent ?? undefined;
 /** 節の見出しに付いているアイコンの写し */

@@ -115,7 +115,12 @@ export const METRICS: readonly Metric[] = [
     least: 10,
     of: (rows, span) => middle(during(rows, span).map((pr) => pr.wait)),
     pullsTitle: '待ちが長かった PR',
-    pulls: (rows, span) => top(during(rows, span), (pr) => pr.wait, (pr) => long(pr.wait)),
+    pulls: (rows, span) =>
+      top(
+        during(rows, span),
+        (pr) => pr.wait,
+        (pr) => long(pr.wait),
+      ),
   },
   {
     id: 'lines',
@@ -130,7 +135,12 @@ export const METRICS: readonly Metric[] = [
     least: 50,
     of: (rows, span) => middle(during(rows, span).map((pr) => pr.lines)),
     pullsTitle: '行の多かった PR',
-    pulls: (rows, span) => top(during(rows, span), (pr) => pr.lines, (pr) => `${show(pr.lines)}行`),
+    pulls: (rows, span) =>
+      top(
+        during(rows, span),
+        (pr) => pr.lines,
+        (pr) => `${show(pr.lines)}行`,
+      ),
   },
   {
     id: 'mainFail',
@@ -144,7 +154,10 @@ export const METRICS: readonly Metric[] = [
     better: 'down',
     of: (rows, span) => {
       const runs = rows.mainRuns.filter((run) => inside(run.start, span));
-      return { value: percent(runs.filter((run) => !run.ok).length, runs.length), count: runs.length };
+      return {
+        value: percent(runs.filter((run) => !run.ok).length, runs.length),
+        count: runs.length,
+      };
     },
     pullsTitle: '落ちた回の PR（新しい順）',
     pulls: (rows, span) => {
@@ -180,8 +193,14 @@ export const METRICS: readonly Metric[] = [
     pullsTitle: 'リリースまで長かった PR',
     pulls: (rows, span) => {
       const lead = (pr: PullRow): number =>
-        pr.released === null || pr.firstCommit === null ? 0 : (pr.released - pr.firstCommit) / 60_000;
-      return top(during(rows, span).filter((pr) => lead(pr) > 0), lead, (pr) => long(lead(pr)));
+        pr.released === null || pr.firstCommit === null
+          ? 0
+          : (pr.released - pr.firstCommit) / 60_000;
+      return top(
+        during(rows, span).filter((pr) => lead(pr) > 0),
+        lead,
+        (pr) => long(lead(pr)),
+      );
     },
   },
   {
@@ -199,12 +218,17 @@ export const METRICS: readonly Metric[] = [
     },
     pullsTitle: '新しい PR',
     pulls: (rows, span) =>
-      top(during(rows, span), (pr) => pr.merged, (pr) => `${pr.viewpoint}・${show(pr.lines)}行`),
+      top(
+        during(rows, span),
+        (pr) => pr.merged,
+        (pr) => `${pr.viewpoint}・${show(pr.lines)}行`,
+      ),
   },
 ];
 export const metricOf = (id: MetricId): Metric => METRICS.find((m) => m.id === id) as Metric;
 
-export const titleOf = ({ title }: Metric, branch: string): string => title.replace('{branch}', branch);
+export const titleOf = ({ title }: Metric, branch: string): string =>
+  title.replace('{branch}', branch);
 
 /** 「直近」の長さの呼び方。24時間、7日 */
 export const spanName = (hours: number): string =>

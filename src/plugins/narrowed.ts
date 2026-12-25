@@ -7,7 +7,11 @@ import { isStandard, ship } from './shipped.ts';
  * ほかのプラグインを、条件に合う PR だけで動かす。
  * 既定ブランチの CI やリリースのように、PR ごとでないものは絞られない。
  */
-export function narrowed<Data>(plugin: Plugin<Data>, name: string, where: (pr: Pull) => boolean): Plugin<Data> {
+export function narrowed<Data>(
+  plugin: Plugin<Data>,
+  name: string,
+  where: (pr: Pull) => boolean,
+): Plugin<Data> {
   const made: Plugin<Data> = {
     ...plugin,
     name: `${plugin.name}:${name}`,

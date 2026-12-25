@@ -11,7 +11,9 @@ const [pack, unpack] = [promisify(gzip), promisify(gunzip)];
 export async function recall<T>(file: string, key: string): Promise<T | undefined> {
   try {
     const bytes = await readFile(file);
-    const got = JSON.parse((file.endsWith('.gz') ? await unpack(bytes) : bytes).toString('utf8')) as {
+    const got = JSON.parse(
+      (file.endsWith('.gz') ? await unpack(bytes) : bytes).toString('utf8'),
+    ) as {
       key: string;
       value: T;
     };
@@ -32,7 +34,11 @@ export async function save<T>(file: string, key: string, value: T): Promise<void
 }
 
 /** key が前と同じなら控えを返し、違えば読んで控える。key が null のものは、まだ変わるので控えない */
-export async function cached<T>(file: string, key: string | null, read: () => Promise<T>): Promise<T> {
+export async function cached<T>(
+  file: string,
+  key: string | null,
+  read: () => Promise<T>,
+): Promise<T> {
   if (key === null) return read();
   const had = await recall<T>(file, key);
   if (had !== undefined) return had;

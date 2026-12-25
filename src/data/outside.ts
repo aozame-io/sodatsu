@@ -16,20 +16,42 @@ function when(row: Json, key: string): number | null | undefined {
   const value = row[key] ?? null;
   if (value === null) return null;
   if (typeof value !== 'string' || !WHEN.test(value)) return undefined;
-  const at = Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, (all, hour: string, minute: string) => (value.includes('T') ? `${hour}:${minute}` : all)));
+  const at = Date.parse(
+    value.replace(/([+-]\d{2})(\d{2})$/, (all, hour: string, minute: string) =>
+      value.includes('T') ? `${hour}:${minute}` : all,
+    ),
+  );
   return Number.isNaN(at) ? undefined : at;
 }
-const idOf = (row: Json): string => (typeof row['id'] === 'number' ? String(row['id']) : str(row, 'id').trim());
+const idOf = (row: Json): string =>
+  typeof row['id'] === 'number' ? String(row['id']) : str(row, 'id').trim();
 /** 終わりが始まりより前のもの */
-const reversed = (from: number | null, to: number | null): boolean => from !== null && to !== null && to < from;
+const reversed = (from: number | null, to: number | null): boolean =>
+  from !== null && to !== null && to < from;
 
 export function ticketOf(row: Json): TicketData | null {
   const id = idOf(row);
-  const [createdAt, startedAt, closedAt] = [when(row, 'createdAt'), when(row, 'startedAt'), when(row, 'closedAt')];
-  const states = list(row['states']).map((one) => ({ name: str(one, 'name'), at: when(one, 'at') }));
-  if (id === '' || createdAt === undefined || createdAt === null || startedAt === undefined || closedAt === undefined) return null;
+  const [createdAt, startedAt, closedAt] = [
+    when(row, 'createdAt'),
+    when(row, 'startedAt'),
+    when(row, 'closedAt'),
+  ];
+  const states = list(row['states']).map((one) => ({
+    name: str(one, 'name'),
+    at: when(one, 'at'),
+  }));
+  if (
+    id === '' ||
+    createdAt === undefined ||
+    createdAt === null ||
+    startedAt === undefined ||
+    closedAt === undefined
+  )
+    return null;
   if (reversed(createdAt, closedAt) || reversed(startedAt, closedAt)) return null;
-  const known = states.flatMap(({ name, at }) => (name === '' || at === null || at === undefined ? [] : [{ name, at }]));
+  const known = states.flatMap(({ name, at }) =>
+    name === '' || at === null || at === undefined ? [] : [{ name, at }],
+  );
   if (known.length < states.length) return null;
   const { labels, points } = row;
   return {
@@ -47,7 +69,14 @@ export function ticketOf(row: Json): TicketData | null {
 export function incidentOf(row: Json): IncidentData | null {
   const id = idOf(row);
   const [startedAt, resolvedAt] = [when(row, 'startedAt'), when(row, 'resolvedAt')];
-  if (id === '' || startedAt === undefined || startedAt === null || resolvedAt === undefined || reversed(startedAt, resolvedAt)) return null;
+  if (
+    id === '' ||
+    startedAt === undefined ||
+    startedAt === null ||
+    resolvedAt === undefined ||
+    reversed(startedAt, resolvedAt)
+  )
+    return null;
   const { fixedBy } = row;
   return {
     id,
@@ -77,7 +106,12 @@ export async function readOutside<T extends { id: string }>(
     }
   };
   const body = text.replace(/^\uFEFF/, '').trim();
-  const whole = body.startsWith('[') ? parse(body) : body.split(/\r?\n/).filter((line) => line.trim() !== '').map(parse);
+  const whole = body.startsWith('[')
+    ? parse(body)
+    : body
+        .split(/\r?\n/)
+        .filter((line) => line.trim() !== '')
+        .map(parse);
   if (!Array.isArray(whole)) {
     gap('failed', '設定の files に書いたファイルが、JSON Lines でも JSON の配列でもない');
     throw new Error('設定の files に書いたファイルが、JSON Lines でも JSON の配列でもない');
@@ -89,6 +123,7 @@ export async function readOutside<T extends { id: string }>(
     if (one === null) broken += 1;
     else found.set(one.id, one);
   }
-  if (broken > 0) gap('failed', `${broken.toLocaleString('ja-JP')} 行は、id か時刻が読めないので使っていない`);
+  if (broken > 0)
+    gap('failed', `${broken.toLocaleString('ja-JP')} 行は、id か時刻が読めないので使っていない`);
   return [...found.values()];
 }
