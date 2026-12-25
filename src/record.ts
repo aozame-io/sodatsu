@@ -112,12 +112,19 @@ function save(file: string, state: State): void {
   renameSync(next, file);
 }
 
-/** コミットしたのがどのツールか。AI_WORK_SESSION（`ツール:id`）が先。人のコミットなら null */
-function current(): { tool: string; file: string } | null {
-  const claude = process.env['CLAUDE_CODE_SESSION_ID'];
-  const given = process.env['AI_WORK_SESSION'] ?? (claude === undefined ? '' : `claude-code:${claude}`);
-  const [, tool, session] = /^([^:]+):(.+)$/.exec(given) ?? [];
-  return tool === undefined || session === undefined ? null : { tool, file: fileOf(tool, session) };
+/**
+ * コミットしたのがどのツールか。AI_WORK_SESSION（`ツール:id`）が先。人のコミットなら null。
+ * Claude Code から Codex を動かすと、両方の印が見える。最後に出来事のあった方が、内側で動いている方
+ */
+export function current(env: NodeJS.ProcessEnv = process.env): { tool: string; file: string } | null {
+  const [, tool, session] = /^([^:]+):(.+)$/.exec(env['AI_WORK_SESSION'] ?? '') ?? [];
+  if (tool !== undefined && session !== undefined) return { tool, file: fileOf(tool, session) };
+  const seen = [
+    ['claude-code', env['CLAUDE_CODE_SESSION_ID']] as const,
+    // CODEX_THREAD_ID は、SESSION の無い版のため
+    ['codex', env['CODEX_SESSION_ID'] ?? env['CODEX_THREAD_ID']] as const,
+  ].flatMap(([name, id]) => (id === undefined || id === '' ? [] : [{ tool: name, file: fileOf(name, id) }]));
+  return seen.toSorted((a, b) => (read(b.file).mark ?? 0) - (read(a.file).mark ?? 0))[0] ?? null;
 }
 
 function main([command, ...rest]: string[]): void {
@@ -134,11 +141,23 @@ function main([command, ...rest]: string[]): void {
   const who = current();
   if (who === null) return;
   if (command === 'prepare' && rest[0] !== undefined) {
-    const { lines, state } = onPrepare(read(who.file), who.tool, now);
+    const { state, ...made } = onPrepare(read(who.file), who.tool, now);
+    let { lines } = made;
+    try {
+      save(who.file, state);
+    } catch {
+      // 書いたことを残せないと、次のコミットに同じ時間をもう一度書いてしまう
+      lines = [formatWork({ tool: who.tool, model: state.model, seconds: null })];
+      console.error(`AI の作業時間を書けなかった: ${DIR} に書き込めない。砂場の中なら、書き込める場所に足す`);
+    }
     const trailers = lines.flatMap((line) => ['--trailer', `AI-Work: ${line}`]);
-    execFileSync('git', ['interpret-trailers', '--in-place', '--if-exists', 'add', ...trailers, rest[0]]);
-    save(who.file, state);
-  } else if (command === 'committed') save(who.file, onCommitted(read(who.file)));
+    // パイプは使わない。Codex の砂場の中では、パイプを作る所で断られる
+    const stdio = ['ignore', 'ignore', 'inherit'] as const;
+    execFileSync('git', ['interpret-trailers', '--in-place', '--if-exists', 'add', ...trailers, rest[0]], { stdio: [...stdio] });
+  } else if (command === 'committed') {
+    const state = read(who.file);
+    if (Object.keys(state.pending).length > 0) save(who.file, onCommitted(state));
+  }
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename) {
