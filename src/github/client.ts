@@ -190,7 +190,7 @@ export async function connect(options: { wait?: boolean } = {}): Promise<Api> {
 
 /** GraphQL の回数は、REST とは別に数えられる。使えなければ REST で読めるので、待たずに、すぐ投げる */
 export async function connectGraph(): Promise<Graph> {
-  if (await hasGh())
+  if (await usesGh())
     return async (query, variables) => {
       const given = Object.entries(variables).flatMap(([name, value]) => ['-f', `${name}=${value}`]);
       const said = await run('gh', ['api', 'graphql', '-f', `query=${query}`, ...given], {
