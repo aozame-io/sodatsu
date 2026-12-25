@@ -54,6 +54,15 @@ describe('何のための PR か', () => {
     ).toEqual([['新しい機能', 25], ['直し', 25], ['保守と改善', 12.5], ['ドキュメント', 12.5], ['その他', 25]]);
   });
 
+  test('当てにしなかった手がかりを出す。無ければ出さない', async () => {
+    const marked = (title: string, count: number) => Array.from({ length: count }, (_, i) => pull(i + 1, { title, branch: 'fix/x' }));
+    const title = 'このリポジトリでは当てにしなかった手がかり';
+    const { page } = await run({ pulls: [...marked('🐛 直す', 5), ...marked('♻️ 整える', 5), ...marked('題名だけ', 1)] });
+    expect(table(page, title)).toEqual([['ブランチの名前', '直し', 50, 10]]);
+    expect(table(page, '何を見て分けたか')).toContainEqual(['手がかりが無い', 1, 9.1]);
+    expect(table((await run({ pulls: marked('🐛 直す', 10) })).page, title)).toBeUndefined();
+  });
+
   test('何を見て分けたかを出す。分け方を設定で決めていれば出さない', async () => {
     const pulls = [pull(1), pull(2, { title: '題名だけ', labels: ['bug'] }), pull(3, { title: '題名だけ' })];
     const { page } = await run({ pulls });
@@ -65,10 +74,10 @@ describe('何のための PR か', () => {
     expect(table(own.page, '何を見て分けたか')).toBeUndefined();
   });
 
-  test('閉じる Issue のラベルも見る', async () => {
+  test('Issue や課題のラベルも見る', async () => {
     const issue = { number: 100, created_at: ago(9), closed_at: ago(1), state: 'closed', state_reason: 'completed', user: { login: 'someone' }, labels: [{ name: 'bug' }] };
     const { page } = await run({ pulls: [pull(1, { title: '題名だけ', body: 'Closes #100' })], more: { issues: [issue] } });
-    expect(table(page, '新しい 1 本')).toEqual([['#1', '直し', '閉じる Issue のラベル（bug）']]);
+    expect(table(page, '新しい 1 本')).toEqual([['#1', '直し', 'Issue や課題のラベル（bug）']]);
   });
 
   test('設定した分け方は、上から順に当てる', async () => {

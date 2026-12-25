@@ -121,32 +121,91 @@ export function byWords(title: string): Omit<Verdict, 'by'> | null {
   return null;
 }
 
+const markOf = (pr: Clued): Verdict | null => {
+  const purpose = VIEWPOINTS[pr.viewpoint];
+  return purpose === undefined ? null : { purpose, by: '題名の印', detail: pr.viewpoint };
+};
+const labelOf = (pr: Clued): Verdict | null => {
+  const label = byLabels(pr.labels);
+  return label === null ? null : { ...label, by: 'ラベル' };
+};
+/** 書いた人がはっきり示したもの。題名の印か、PR のラベル */
+function told(pr: Clued, doubted: ReadonlySet<string>): Verdict | null {
+  const mark = markOf(pr);
+  if (mark !== null) return mark;
+  const label = labelOf(pr);
+  return label === null || doubted.has(keyOf(label)) ? null : label;
+}
+
+/** 書いた人が示していないときに見る、弱い手がかり。当てる順 */
+function hints(pr: Clued, closing: readonly string[], categories: readonly Category[]): Verdict[] {
+  const as = (by: Verdict['by'], found: Omit<Verdict, 'by'> | null): Verdict[] => (found === null ? [] : [{ ...found, by }]);
+  return [
+    ...as('ブランチの名前', byBranch(pr.branch)),
+    ...as('Issue や課題のラベル', byLabels(closing)),
+    ...as('変えたファイル', byFiles(pr.files, categories)),
+    ...as('題名の動詞', byWords(pr.title)),
+  ];
+}
+
+/** 手がかりと、それが言う分け方の組 */
+export type Doubt = { by: Verdict['by']; purpose: string; right: number; count: number };
+const keyOf = ({ by, purpose }: Pick<Verdict, 'by' | 'purpose'>): string => `${by} ${purpose}`;
+/** 比べるのに要る本数と、これより当たらなければ使わない割合 */
+const ENOUGH = 10;
+const TRUST = 0.8;
+
 /**
- * 上から順に当てる。題名の印、PR のラベル、ブランチの名前、閉じる Issue のラベル、変えたファイル、題名の動詞。
+ * このリポジトリでは当てにならない手がかり。題名の印かラベルのある PR で答え合わせをする。ラベルは、題名の印と比べる。
+ * 同じ `fix-…` というブランチでも、直しだけに使う所と、何にでも使う所がある
+ */
+export function doubtsOf(
+  list: readonly { pr: Clued; closing: readonly string[] }[],
+  categories: readonly Category[] = defaultCategories,
+): Doubt[] {
+  // `feat: css` のように、機能の場所を指すラベルもある。先に、題名の印でラベルを確かめる
+  const labels = wrong(list.map(({ pr }) => ({ answer: markOf(pr), hints: [labelOf(pr) ?? []].flat() })));
+  const doubted = new Set(labels.map(keyOf));
+  return [
+    ...labels,
+    ...wrong(list.map(({ pr, closing }) => ({ answer: told(pr, doubted), hints: hints(pr, closing, categories) }))),
+  ];
+}
+
+function wrong(list: readonly { answer: Verdict | null; hints: readonly Verdict[] }[]): Doubt[] {
+  const seen = new Map<string, Doubt>();
+  for (const { answer, hints: given } of list) {
+    if (answer === null) continue;
+    for (const { by, purpose } of given) {
+      const row = seen.get(keyOf({ by, purpose })) ?? { by, purpose, right: 0, count: 0 };
+      row.count += 1;
+      if (purpose === answer.purpose) row.right += 1;
+      seen.set(keyOf({ by, purpose }), row);
+    }
+  }
+  return [...seen.values()].filter(({ right, count }) => count >= ENOUGH && right / count < TRUST);
+}
+
+/**
+ * 上から順に当てる。題名の印、PR のラベル、ブランチの名前、Issue や課題のラベル、変えたファイル、題名の動詞。
  * 設定やテストだけを変えた「Fix …」のように、ファイルと動詞が食い違えば決めない。
- * closing は、この PR が閉じる Issue のラベル
+ * closing は、この PR が閉じる Issue と、id を書いた課題のラベル。doubts は doubtsOf の答えで、当てにしない手がかり
  */
 export function judge(
   pr: Clued,
   closing: readonly string[],
   categories: readonly Category[] = defaultCategories,
+  doubts: readonly Doubt[] = [],
 ): Verdict {
-  const mark = VIEWPOINTS[pr.viewpoint];
-  if (mark !== undefined) return { purpose: mark, by: '題名の印', detail: pr.viewpoint };
-  const label = byLabels(pr.labels);
-  if (label !== null) return { ...label, by: 'ラベル' };
-  const branch = byBranch(pr.branch);
-  if (branch !== null) return { ...branch, by: 'ブランチの名前' };
-  const issue = byLabels(closing);
-  if (issue !== null) return { ...issue, by: '閉じる Issue のラベル' };
-  const [files, words] = [byFiles(pr.files, categories), byWords(pr.title)];
+  const doubted = new Set(doubts.map(keyOf));
+  const answer = told(pr, doubted);
+  if (answer !== null) return answer;
+  const [first, second] = hints(pr, closing, categories).filter((hint) => !doubted.has(keyOf(hint)));
+  if (first === undefined) return { purpose: REST, by: '手がかりが無い', detail: '' };
   // 文章だけの変更は、「Fix typo」でもドキュメント
-  if (files !== null && (files.purpose === DOC || words === null || words.purpose === files.purpose))
-    return { ...files, by: '変えたファイル' };
-  if (files !== null && words !== null)
-    return { purpose: REST, by: '手がかりが食い違う', detail: `${files.detail} と ${words.detail}` };
-  if (words !== null) return { ...words, by: '題名の動詞' };
-  return { purpose: REST, by: '手がかりが無い', detail: '' };
+  if (first.by === '変えたファイル' && second !== undefined && first.purpose !== DOC && second.purpose !== first.purpose)
+    return { purpose: REST, by: '手がかりが食い違う', detail: `${first.detail} と ${second.detail}` };
+  return first;
 }
 
 /** 手がかりを表に並べる順。judge が当てる順と同じで、最後の 2 つは決められなかったもの */
@@ -154,7 +213,7 @@ export const CLUES = [
   '題名の印',
   'ラベル',
   'ブランチの名前',
-  '閉じる Issue のラベル',
+  'Issue や課題のラベル',
   '変えたファイル',
   '題名の動詞',
   '手がかりが食い違う',

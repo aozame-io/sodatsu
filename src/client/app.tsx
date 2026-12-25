@@ -9,6 +9,7 @@ import {
   Muted,
   NavList,
   SegmentedControl,
+  Select,
   Stack,
   Toasts,
   UiProvider,
@@ -22,21 +23,21 @@ import type { Screen } from '../view/screen.ts';
 import { ROLES } from '../view/roles.ts';
 import { type PageId, readView, type View } from '../view/view.ts';
 import { BoardView } from './board.tsx';
-import { Digest } from './digest.tsx';
+import { Digest, RepoDigest } from './digest.tsx';
 import { Explore } from './explore.tsx';
-import { AppContext, PullDrawer, showPull } from './parts.tsx';
+import { AppContext, type Links, PullDrawer, shortName, showPull } from './parts.tsx';
 import { ROLE_DRAWER, RoleDrawer } from './roles.tsx';
 import { TimelineView } from './timeline.tsx';
 import { Tip, Whole } from './whole.tsx';
 
-const screen = JSON.parse(document.getElementById('screen')?.textContent ?? '{}') as Screen & {
-  /** まとめのページ。リポジトリが 1 つなら null */
-  home: string | null;
-};
+const screen = JSON.parse(document.getElementById('screen')?.textContent ?? '{}') as Screen & { links: Links };
+const { repo, links: pages } = screen;
 
 type About = {
   title: string;
   lead: string;
+  /** まとめのページでの lead。省くと同じ */
+  many?: string;
   icon: VNode;
   body: (hash: string) => ComponentChildren;
   /** 「直近」の長さと、見る人を選べる */
@@ -46,13 +47,15 @@ const PAGES: Record<PageId, About> = {
   digest: {
     title: 'めくる',
     lead: '変わったことを、分類ごとに 1 枚ずつ',
+    many: '変わったことを、リポジトリごとに 1 枚ずつ',
     icon: <CopyIcon />,
-    body: () => <Digest />,
+    body: () => (repo === null ? <RepoDigest /> : <Digest />),
     tuned: true,
   },
   board: {
     title: '組む',
     lead: '見たい数字だけを、自分で並べる',
+    many: '見たい数字だけを並べて、リポジトリを比べる',
     icon: <LayoutIcon />,
     body: () => <BoardView />,
     tuned: true,
@@ -83,7 +86,7 @@ const PAGES: Record<PageId, About> = {
 /** 「全部」の中の節を指すリンク */
 const isSection = (hash: string): boolean => hash.startsWith('#section-');
 
-const KEY = `sodatsu:view:${screen.repo}`;
+const KEY = `sodatsu:view:${repo ?? pages.repos.map(({ name }) => name).join(' ')}`;
 function kept(): View {
   try {
     const text = localStorage.getItem(KEY);
@@ -98,6 +101,25 @@ const themeNow = (): 'light' | 'dark' | 'system' => {
   const { theme } = document.documentElement.dataset;
   return theme === 'light' || theme === 'dark' ? theme : 'system';
 };
+
+/** 見せ方を変えずに、ほかのリポジトリへ移る */
+const RepoSwitch = ({ page }: { page: PageId }) => (
+  <Select
+    aria-label="リポジトリを切り替える"
+    value={repo ?? ''}
+    onChange={(e) => {
+      const to = pages.repos.find(({ name }) => name === e.currentTarget.value);
+      location.href = `${to?.href ?? pages.home}#${page}`;
+    }}
+  >
+    <option value="">まとめ（{pages.repos.length} つのリポジトリ）</option>
+    {pages.repos.map(({ name }) => (
+      <option key={name} value={name}>
+        {name}
+      </option>
+    ))}
+  </Select>
+);
 
 function App() {
   const [hash, setHash] = useState(location.hash);
@@ -120,6 +142,7 @@ function App() {
   const app = useMemo(
     () => ({
       screen,
+      links: pages,
       view,
       setView: (next: View) => {
         change(next);
@@ -140,7 +163,7 @@ function App() {
     (isSection(hash) && view.pages.includes('report') ? 'report' : view.pages.find((id) => `#${id}` === hash)) ??
     view.pages[0] ??
     'report';
-  const { title, lead, body, tuned } = PAGES[page];
+  const { title, lead, many, body, tuned } = PAGES[page];
   const links = view.pages.map((id) => ({
     title: PAGES[id].title,
     href: `#${id}`,
@@ -152,8 +175,8 @@ function App() {
       <Toasts>
         <AppContext.Provider value={app}>
           <AppLayout
-            title={screen.repo.split('/')[1]}
-            {...(screen.home === null ? {} : { back: { href: screen.home, label: 'まとめ' } })}
+            title={repo === null ? 'まとめ' : shortName(repo, pages.repos)}
+            {...(repo === null || pages.repos.length === 0 ? {} : { back: { href: pages.home, label: 'まとめ' } })}
             actions={<Muted>{`${date(screen.now, screen.tz)} ${clock(screen.now, screen.tz)} 時点`}</Muted>}
             {...(links.length < 2
               ? {}
@@ -164,10 +187,11 @@ function App() {
             width="l"
           >
             <Stack gap="xl">
+              {pages.repos.length === 0 ? null : <RepoSwitch page={page} />}
               {page === 'report' ? null : (
                 <Stack gap="s">
                   <Heading level={1}>{title}</Heading>
-                  <Muted>{lead}</Muted>
+                  <Muted>{(repo === null ? many : undefined) ?? lead}</Muted>
                 </Stack>
               )}
               {tuned ? (

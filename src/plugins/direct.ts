@@ -2,6 +2,7 @@ import { LogInIcon } from '@soroe/icons/preact';
 
 import { changes } from '../findings.ts';
 import type { Landing } from '../github/landed.ts';
+import type { Repo } from '../github/repo.ts';
 import { median, percent, round1, sum } from '../math.ts';
 import { byBucket, inside, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
@@ -34,6 +35,22 @@ function changesOf(landings: readonly Landing[]): Landing[] {
   return [...out.values()].toSorted((a, b) => a.at - b.at);
 }
 
+/** 既定ブランチに入った変更。古い順 */
+export async function landed(repo: Repo): Promise<Landing[]> {
+  const pulls = await repo.pulls();
+  const commits = await repo.landings();
+  // PR を途中までしか読んでいなければ、それより前に入った PR が、直接入れたものに見えてしまう
+  const whole = repo.data.coverage().every(({ data, gaps }) => data !== 'pulls' || gaps.length === 0);
+  const from = whole ? 0 : pulls.reduce((least, { created }) => Math.min(least, created), Infinity);
+  return changesOf(commits).filter(({ at }) => at >= from);
+}
+
+/** 入れた後の CI を落としたか。走っていなければ null */
+export function brokeBy(conclusions: readonly (string | null)[]): boolean | null {
+  if (conclusions.includes('failure')) return true;
+  return conclusions.includes('success') ? false : null;
+}
+
 const only = (rows: readonly Row[], direct: boolean): Row[] => rows.filter((row) => row.direct === direct);
 const broke = (rows: readonly Row[]): Counted => {
   const { value, count } = share(rows.map((row) => row.broke));
@@ -54,10 +71,7 @@ export const direct = definePlugin<Data>({
   lead: 'PR を通すほうが良い、という数字ではない。PR の数字に入っていない分が、どれだけあるかを見る。',
   async collect({ repo }) {
     const pulls = await repo.pulls();
-    // PR を途中までしか読んでいなければ、それより前に入った PR が、直接入れたものに見えてしまう
-    const whole = repo.data.coverage().every(({ data, gaps }) => data !== 'pulls' || gaps.length === 0);
-    const from = whole ? 0 : pulls.reduce((least, { created }) => Math.min(least, created), Infinity);
-    const found = changesOf(await repo.landings()).filter(({ at }) => at >= from);
+    const found = await landed(repo);
     const mine = found.filter(({ pull }) => pull === null);
     if (mine.length === 0) return { rows: [], cut: false };
     repo.notes.push(
@@ -85,7 +99,7 @@ export const direct = definePlugin<Data>({
           direct: pull === null,
           lines: pr !== undefined ? lines(pr) : counted === undefined ? null : sum(counted.map((f) => f.additions + f.deletions)),
           tests: pr?.tests ?? own?.some(({ name }) => categoryOf(name, categories) === TESTS) ?? null,
-          broke: ran.includes('failure') ? true : ran.includes('success') ? false : null,
+          broke: brokeBy(ran),
           viewpoint: pr?.viewpoint ?? viewpointOf(commit.message.split('\n', 1)[0] ?? ''),
           by: bot ? 'ボット' : ai ? 'AI と' : '人だけ',
           released: next === undefined ? null : minutes(at, next),

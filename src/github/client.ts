@@ -158,20 +158,30 @@ async function bytesViaFetch(path: string): Promise<Uint8Array> {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-const hasGh = (): Promise<boolean> =>
-  run('gh', ['--version']).then(
-    () => true,
-    () => false,
+/**
+ * gh で読むか。1 回ごとに gh を起こすと遅いので、トークンが渡されていれば、直に読む。
+ * プロキシと、github.com でない GitHub は、gh に任せる
+ */
+async function usesGh(): Promise<boolean> {
+  const { GH_TOKEN, GITHUB_TOKEN, GH_HOST, HTTPS_PROXY, https_proxy } = process.env;
+  const direct = (GH_TOKEN ?? GITHUB_TOKEN ?? '') !== '' && !GH_HOST && !HTTPS_PROXY && !https_proxy;
+  return (
+    !direct &&
+    (await run('gh', ['--version']).then(
+      () => true,
+      () => false,
+    ))
   );
+}
 
 /** 成果物を読む口。断られ方と待ち方は、connect と同じ */
 export async function connectDownload(options: { wait?: boolean } = {}): Promise<Download> {
-  const read = retrying((await hasGh()) ? bytesViaGh : bytesViaFetch, options);
+  const read = retrying((await usesGh()) ? bytesViaGh : bytesViaFetch, options);
   return async (path) => (await read(path)) as Uint8Array;
 }
 
 export async function connect(options: { wait?: boolean } = {}): Promise<Api> {
-  const ask = (await hasGh()) ? viaGh : viaFetch;
+  const ask = (await usesGh()) ? viaGh : viaFetch;
   return retrying(async (path) => readAnswer(path, await ask(path)), options);
 }
 

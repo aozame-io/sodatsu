@@ -300,7 +300,8 @@ function findingsOf(page: Page, all: readonly Page[], links: Links): ComponentCh
   );
 }
 
-export type Links = { home: string | null; repos: readonly { name: string; href: string }[] };
+/** repos は、リポジトリが 2 つ以上のときの、全部のページ */
+export type Links = { home: string; repos: readonly { name: string; href: string }[] };
 
 export async function html(report: Report, page: Page, links: Links): Promise<string> {
   const { period } = report;
@@ -313,7 +314,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
     h(AppLayout, {
       title: page.repo?.split('/')[1] ?? 'まとめ',
       width: 'l',
-      ...(links.home === null ? {} : { back: { href: links.home, label: 'まとめ' } }),
+      ...(page.repo === null || links.repos.length === 0 ? {} : { back: { href: links.home, label: 'まとめ' } }),
       // 画面の「全部」が、この中身を移して見せる
       children: h(
         'div',
@@ -326,7 +327,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
             { gap: 's' },
             h(Heading, { level: 1 }, title),
             h(Muted, null, lead),
-            links.repos.length === 0
+            page.repo !== null
               ? null
               : h(
                   'nav',
@@ -360,7 +361,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
 <body>${screen === null ? '' : '<div id="app"></div>'}<div id="report">${renderToString(body)}</div><script>${TIP_JS}</script>${
     screen === null
       ? ''
-      : `<script type="application/json" id="screen">${json({ ...screen, home: links.home })}</script><script type="module">${script}</script>`
+      : `<script type="application/json" id="screen">${json({ ...screen, links })}</script><script type="module">${script}</script>`
   }</body></html>
 `;
 }

@@ -11,9 +11,10 @@ import { type Finding, OTHER, type Panel, type Plugin, type ViewContext } from '
 import { isStandard, standard } from './plugins/index.ts';
 import type { Digest } from './render/digest.ts';
 import { type Bucket, pickBucket, stamp } from './time.ts';
-import { rowsOf } from './view/rows.ts';
+import { mergeRows } from './view/merge.ts';
+import { type Rows, rowsOf } from './view/rows.ts';
 import { choicesOf, type Screen, screenOf } from './view/screen.ts';
-import { readView, type ViewConfig } from './view/view.ts';
+import { type Choices, readView, type View, type ViewConfig } from './view/view.ts';
 
 export type Config = {
   /**
@@ -39,6 +40,8 @@ export type Config = {
   bucket?: Bucket;
   /** リポジトリのページの見せ方。`{ pages: ['report'] }` なら、全部の指標を並べただけの 1 枚になる */
   view?: ViewConfig;
+  /** まとめのページの見せ方。書かなかったものは view と同じ。panels だけは引き継がず、リポジトリを比べる形になる */
+  overview?: ViewConfig;
   /** digest.txt（変わった所だけの、短い知らせの文面）の中身 */
   digest?: Digest;
 };
@@ -62,7 +65,7 @@ export type Page = {
   findings: (Finding & { repo?: string })[];
   sections: Section[];
   notes: string[];
-  /** 触れる見せ方に渡すもの。まとめのページと、全部の指標だけのページでは null */
+  /** 触れる見せ方に渡すもの。全部の指標だけのページでは null */
   screen: Screen | null;
 };
 export type Report = {
@@ -100,6 +103,10 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   repos.forEach(({ workHours }, i) => {
     if (workHours !== undefined && !(workHours.from >= 0 && workHours.from < workHours.to && workHours.to <= 24))
       throw new UsageError(`repos の ${i + 1} 番目の workHours は、0 から 24 の間で、from を to より前にする`);
+  });
+  repos.forEach(({ incident, files }, i) => {
+    if (incident !== undefined && files?.incidents !== undefined)
+      throw new UsageError(`repos の ${i + 1} 番目に、incident と files の incidents がある。同じ障害を 2 回数えるので、どちらかにする`);
   });
   const names = plugins.map(({ name }) => name);
   const twice = names.find((name, i) => names.indexOf(name) !== i);
@@ -217,13 +224,17 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const period = periodOf(now, config.tz ?? 0, config.bucket ?? pickBucket(first, now));
 
   const choices = choicesOf(period, audience === 'internal', used.map(({ name }) => name));
-  const view = (() => {
+  const viewFrom = (name: 'view' | 'overview', given: ViewConfig, able: Choices): View => {
     try {
-      return readView(config.view ?? {}, choices);
+      return readView(given, able);
     } catch (error) {
-      throw new UsageError(`設定の view が読めない。${(error as Error).message}`);
+      throw new UsageError(`設定の ${name} が読めない。${(error as Error).message}`);
     }
-  })();
+  };
+  const view = viewFrom('view', config.view ?? {}, choices);
+  const { panels: _, ...shared } = config.view ?? {};
+  const together: ViewConfig = { ...shared, ...config.overview };
+  const both = viewFrom('overview', together, { ...choices, many: true });
 
   const failures: Report['failures'] = [];
   const page = (repo: string | null): Page => ({ repo, findings: [], sections: [], notes: [], screen: null });
@@ -275,11 +286,16 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
 
   for (const [i, repo] of repos.entries())
     pages[i]?.notes.push(...worked(repo, audience), ...repo.notes, ...(await loose(repo)), ...missing(repo.data.coverage()));
-  if (view.pages.some((id) => id !== 'report'))
+  const touched = ({ pages: ids }: View): boolean => ids.some((id) => id !== 'report');
+  const comparing = overview !== null && touched(both);
+  const read: Rows[] = [];
+  if (touched(view) || comparing)
     for (const [i, repo] of repos.entries()) {
       const target = pages[i] as Page;
       try {
-        const rows = await rowsOf(repo, now, period.tz);
+        const rows = await rowsOf(repo, now, period.tz, choices.rows);
+        read.push(rows);
+        if (!touched(view)) continue;
         const { findings, sections, notes } = target;
         const own = { ...choices, shown: sections.map(({ plugin }) => plugin) };
         target.screen = screenOf(rows, period, readView(config.view ?? {}, own), own, findings, sections, notes.length);
@@ -288,6 +304,20 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
         target.notes.push('PR か CI を読めなかったので、全部の指標だけを出している。');
       }
     }
+  if (overview !== null && comparing) {
+    if (read.length < pages.length)
+      overview.notes.push('PR か CI を読めなかったリポジトリがあるので、全部の指標だけを出している。');
+    else {
+      const own = { ...choices, many: true, shown: overview.sections.map(({ plugin }) => plugin) };
+      const first = readView(together, own);
+      const members = read.map((rows, i) => {
+        const { findings, sections, notes, repo } = pages[i] as Page;
+        const single = { ...choices, rows: false, shown: sections.map(({ plugin }) => plugin) };
+        return { ...screenOf(rows, period, first, single, findings, sections, notes.length), repo: repo ?? '' };
+      });
+      overview.screen = screenOf(mergeRows(read), period, first, own, [], overview.sections, overview.notes.length, members);
+    }
+  }
   if (overview !== null)
     for (const { repo, findings } of pages)
       overview.findings.push(

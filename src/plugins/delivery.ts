@@ -30,8 +30,10 @@ type Data = {
   /** 直るまでの時間。続いていれば null */
   recoveries: { from: number; minutes: number | null }[];
   mainRuns: Run[];
-  /** 障害のラベルが決めてあるか。無ければ、失敗率と復旧は CI で代わりにする */
+  /** 障害のラベルかファイルが決めてあるか。無ければ、失敗率と復旧は CI で代わりにする */
   incidents: boolean;
+  /** 障害を直した PR が分かるか。無ければ、直しの PR だけのデプロイで代わりにする */
+  fixesKnown: boolean;
   source: string;
   days: number;
 };
@@ -58,9 +60,21 @@ async function deploysOf({ options, data, releases }: Repo): Promise<Pick<Data, 
 }
 
 type Trouble = { at: number; end: number | null };
+/** fixes は、障害を直した PR。どれで直したかが分からなければ null */
+type Troubles = { list: Trouble[]; fixes: ReadonlySet<Pull> | null };
+
+/** 設定に書いたファイルの障害 */
+async function outsideTrouble(repo: Repo, merged: readonly Pull[]): Promise<Troubles> {
+  const all = await repo.data.incidents();
+  const fixed = all.flatMap(({ fixedBy }) => fixedBy ?? []);
+  return {
+    list: all.map(({ startedAt, resolvedAt }) => ({ at: startedAt, end: resolvedAt })),
+    fixes: all.some(({ fixedBy }) => fixedBy !== null) ? new Set(merged.filter(({ number }) => fixed.includes(number))) : null,
+  };
+}
 
 /** 障害の始まりと終わり、障害を直した PR */
-async function troubleOf(repo: Repo, merged: readonly Pull[], label: string) {
+async function troubleOf(repo: Repo, merged: readonly Pull[], label: string): Promise<Troubles> {
   const issues = repo.data.repo.issues
     ? (await repo.data.issues()).filter(({ labels }) => labels.includes(label))
     : [];
@@ -80,15 +94,16 @@ async function troubleOf(repo: Repo, merged: readonly Pull[], label: string) {
 export function judge(
   times: readonly number[],
   merged: readonly (Pick<Pull, 'kind'> & { merged: number })[],
-  trouble: { list: readonly Trouble[]; fixes: ReadonlySet<unknown> } | null,
+  trouble: { list: readonly Trouble[]; fixes: ReadonlySet<unknown> | null } | null,
 ): Deploy[] {
   const blamed = new Set((trouble?.list ?? []).map(({ at }) => times.findLast((time) => time <= at)));
   return times.map((at, i) => {
     const mine = merged.filter((pr) => pr.merged <= at && pr.merged > (times[i - 1] ?? 0));
+    const fixes = trouble?.fixes ?? null;
     const rework =
-      trouble === null
+      fixes === null
         ? mine.length > 0 && mine.every(({ kind }) => kind === '直し')
-        : mine.some((pr) => trouble.fixes.has(pr));
+        : mine.some((pr) => fixes.has(pr));
     return { at, failed: blamed.has(at), rework };
   });
 }
@@ -176,8 +191,10 @@ export const delivery = definePlugin<Data>({
     const pulls = await repo.pulls();
     const merged = mergedOf(pulls);
     const { times, tries, source } = await deploysOf(repo);
-    const { incident } = repo.options;
-    const trouble = incident === undefined ? null : await troubleOf(repo, merged, incident);
+    const { incident, files } = repo.options;
+    let trouble: Troubles | null = null;
+    if (files?.incidents !== undefined) trouble = await outsideTrouble(repo, merged);
+    else if (incident !== undefined) trouble = await troubleOf(repo, merged, incident);
     const first = Math.min(...pulls.map((pr) => pr.created));
     const last = Math.max(first, ...merged.map((pr) => pr.merged));
     return {
@@ -196,6 +213,7 @@ export const delivery = definePlugin<Data>({
       tries,
       source,
       incidents: trouble !== null,
+      fixesKnown: (trouble?.fixes ?? null) !== null,
       recoveries:
         trouble === null
           ? await repo.red()
@@ -207,7 +225,7 @@ export const delivery = definePlugin<Data>({
   panels(data, { repo, period }) {
     const [last, prev] = [measure([data], period.last), measure([data], period.prev)];
     const lv = levels(data, period);
-    const { incidents, source } = data;
+    const { incidents, fixesKnown, source } = data;
     const stage = (name: string, values: number[]): (string | number | null)[] => [
       name,
       round1(median(values)),
@@ -244,7 +262,7 @@ export const delivery = definePlugin<Data>({
         label: '復旧までの時間',
         value: last.recoverMin,
         unit: '分',
-        hint: `${incidents ? '障害が立ってから、閉じるまで' : `${repo.branch} が赤くなってから、緑に戻るまで`}（中央値）${lv.recover}`,
+        hint: `${incidents ? '障害が始まってから、直るまで' : `${repo.branch} が赤くなってから、緑に戻るまで`}（中央値）${lv.recover}`,
         compare: { prev: prev.recoverMin, better: 'down' },
       },
       {
@@ -252,7 +270,7 @@ export const delivery = definePlugin<Data>({
         label: 'やり直しのデプロイ',
         value: last.reworkPct,
         unit: '%',
-        hint: `${incidents ? '障害の直しが入ったデプロイ' : '直しの PR だけのデプロイで代わりにしている'}。全期間は ${percent(data.deploys.filter(({ rework }) => rework).length, data.deploys.length) ?? '—'}%`,
+        hint: `${fixesKnown ? '障害の直しが入ったデプロイ' : '直しの PR だけのデプロイで代わりにしている'}。全期間は ${percent(data.deploys.filter(({ rework }) => rework).length, data.deploys.length) ?? '—'}%`,
         compare: { prev: prev.reworkPct, better: 'down' },
       },
       ...(data.tries === null

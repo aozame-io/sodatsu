@@ -49,6 +49,7 @@ export {
   standard,
   type StandardOptions,
   tests,
+  tickets,
   velocity,
 } from './plugins/index.ts';
 export { type Category, defaultCategories } from './rules.ts';

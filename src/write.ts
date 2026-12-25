@@ -52,14 +52,13 @@ export async function write(report: Report, out: string): Promise<string[]> {
   if (top === undefined) throw new UsageError('書き出すページが無い');
   const fileOf = (page: Page): string => `${(page.repo ?? '').replace('/', '--')}.html`;
   const written = new Map<string, string>();
-  const links = pages.map((page) => ({ name: page.repo ?? '', href: fileOf(page) }));
-  written.set(
-    'index.html',
-    await html(report, top, { home: null, repos: overview === null ? [] : links }),
-  );
+  const links = {
+    home: 'index.html',
+    repos: overview === null ? [] : pages.map((page) => ({ name: page.repo ?? '', href: fileOf(page) })),
+  };
+  written.set('index.html', await html(report, top, links));
   if (overview !== null)
-    for (const page of pages)
-      written.set(fileOf(page), await html(report, page, { home: 'index.html', repos: [] }));
+    for (const page of pages) written.set(fileOf(page), await html(report, page, links));
   const all = overview === null ? pages : [overview, ...pages];
   written.set('report.md', all.map((page) => markdown(report, page)).join('\n'));
   written.set('digest.txt', digest(report, top));

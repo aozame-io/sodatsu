@@ -1,11 +1,11 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { fairGap, modelName, originOf, secondsOf, worksOf } from '../src/plugins/aiWork.ts';
-import { EMPTY, onCommitted, onHook, onPrepare, type State } from '../src/record.ts';
+import { current, EMPTY, onCommitted, onHook, onPrepare, type State } from '../src/record.ts';
 import { formatWork, parseWork } from '../src/data/aiWork.ts';
 import type { Pull, PullCommit } from '../src/index.ts';
 
@@ -127,7 +127,7 @@ describe('git のフック', () => {
   function repo() {
     const dir = mkdtempSync(join(tmpdir(), 'sodatsu-git-'));
     dirs.push(dir);
-    const { CLAUDE_CODE_SESSION_ID: _, AI_WORK_SESSION: __, ...rest } = process.env;
+    const { CLAUDE_CODE_SESSION_ID: _, AI_WORK_SESSION: __, CODEX_SESSION_ID: ___, CODEX_THREAD_ID: ____, ...rest } = process.env;
     const env = { ...rest, AI_WORK_DIR: join(dir, 'state') };
     const git = (args: string[], more: Record<string, string> = {}) =>
       execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
@@ -138,9 +138,9 @@ describe('git のフック', () => {
       const body = readFileSync(join(root, '.githooks', name), 'utf8').replace('src/record.ts', script);
       writeFileSync(join(dir, '.git/hooks', name), body, { mode: 0o755 });
     }
-    const hook = (input: object) =>
-      execFileSync('node', [script, 'hook', '--tool', 'claude-code'], { env, input: JSON.stringify(input) });
-    return { git, hook };
+    const hook = (input: object, tool = 'claude-code') =>
+      execFileSync('node', [script, 'hook', '--tool', tool], { env, input: JSON.stringify(input) });
+    return { git, hook, state: env.AI_WORK_DIR };
   }
 
   test('AI のコミットにだけ、ほかの末尾の行と並べて書く', () => {
@@ -155,4 +155,34 @@ describe('git のフック', () => {
     expect(body).toMatch(/anthropic\.com>\nAI-Work: tool=claude-code; model=claude-opus-5-6; active=\d+s\n/);
     expect(body).not.toMatch(/\d{4}-\d\d-\d\d|\d\d:\d\d/);
   }, 20_000);
+
+  test('Codex のコミットは、Codex が道具に渡すセッションの id で見分ける', () => {
+    const { git, hook } = repo();
+    hook({ session_id: 'c1', hook_event_name: 'UserPromptSubmit', model: 'gpt-test' }, 'codex');
+    hook({ session_id: 'c1', hook_event_name: 'PreToolUse', model: 'gpt-test' }, 'codex');
+    execFileSync('sleep', ['1']);
+    const inside = { CODEX_SESSION_ID: 'c1', CODEX_THREAD_ID: 'c1' };
+    git(['commit', '-q', '--allow-empty', '-m', 'a'], inside);
+    expect(git(['log', '-1', '--format=%B'])).toMatch(/AI-Work: tool=codex; model=gpt-test; active=\d+s\n/);
+    // Claude Code から動かした Codex には、両方の印が見える
+    git(['commit', '-q', '--allow-empty', '-m', 'b'], { ...inside, CLAUDE_CODE_SESSION_ID: 's1' });
+    expect(git(['log', '-1', '--format=%B'])).toContain('tool=codex');
+  }, 20_000);
+
+  // root は、書き込みを禁じたフォルダにも書ける
+  test.skipIf(process.getuid?.() === 0)('書いたことを残せなければ、同じ時間を 2 回書かないように、時間を書かない', () => {
+    const { git, hook, state } = repo();
+    hook({ session_id: 'c1', hook_event_name: 'PreToolUse', model: 'gpt-test' }, 'codex');
+    execFileSync('sleep', ['1']);
+    chmodSync(state, 0o555);
+    git(['commit', '-q', '--allow-empty', '-m', 'a'], { CODEX_SESSION_ID: 'c1' });
+    chmodSync(state, 0o755);
+    expect(git(['log', '-1', '--format=%B'])).toBe('a\n\nAI-Work: tool=codex; model=gpt-test\n\n');
+  }, 20_000);
+});
+
+test('AI_WORK_SESSION があれば、それを先に使う。印が無ければ、人のコミット', () => {
+  expect(current({ AI_WORK_SESSION: 'aider:1', CODEX_SESSION_ID: 'c1' })?.tool).toBe('aider');
+  expect(current({ CODEX_THREAD_ID: 'c1' })?.tool).toBe('codex');
+  expect(current({})).toBeNull();
 });
