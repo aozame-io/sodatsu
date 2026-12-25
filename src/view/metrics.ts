@@ -245,7 +245,7 @@ export const spans = (now: number, hours: number): { last: Span; prev: Span } =>
 });
 
 /** 棒 1 本ぶんの数字。from から to まで */
-export type Bar = Side & { from: number; to: number };
+type Bar = Side & { from: number; to: number };
 export type Numbers = { last: Side; prev: Side; /** 古い順。後ろの半分が直近 */ bars: Bar[] };
 
 /** 直近を何本の棒に分けるか。7 日と 14 日は 7 本、4 週は週ごと */

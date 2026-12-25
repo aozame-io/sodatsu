@@ -20,7 +20,7 @@ type Data = {
 
 const PAGE = 100;
 /** 日付はコミットを 1 つずつ読まないと分からないので、ここまでにする */
-export const MOST = 100;
+const MOST = 100;
 /** これより長く動いていなければ、止まっているとみなす */
 const QUIET = 7;
 

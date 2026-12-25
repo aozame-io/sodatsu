@@ -39,14 +39,14 @@ const BRANCHES: readonly (readonly [RegExp, string])[] = [
 ];
 
 /** 決め手。上ほど確か */
-export const EVIDENCE = ['記録', '署名', 'ラベル', 'ブランチ名だけ'] as const;
+const EVIDENCE = ['記録', '署名', 'ラベル', 'ブランチ名だけ'] as const;
 export type Origin = {
   tools: string[];
   models: string[];
   evidence: (typeof EVIDENCE)[number] | null;
 };
 
-export type LabelMap = Readonly<Record<string, string>>;
+type LabelMap = Readonly<Record<string, string>>;
 export type AiLabels = { tools?: LabelMap; models?: LabelMap };
 
 const unique = (values: readonly string[]): string[] => [...new Set(values)].toSorted();

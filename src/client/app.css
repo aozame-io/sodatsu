@@ -2,18 +2,20 @@
 #app * {
   box-sizing: border-box;
 }
+
 .digits {
   font-variant-numeric: tabular-nums;
 }
+
 /* 一覧の 1 行。名前が左、数字が右。入らなければ次の行へ */
 .item {
-  flex: 1;
-  min-inline-size: 0;
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   gap: var(--soroe-space-2xs) var(--soroe-space-l);
   align-items: center;
   justify-content: space-between;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
@@ -23,35 +25,40 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--soroe-space-l);
 }
+
 .versus .soroe-meter > :last-child {
   flex: none;
   inline-size: var(--versus-text);
-  text-align: end;
   font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 /* 印の見本 */
 .mark {
   display: inline-block;
+  flex: none;
   inline-size: var(--soroe-space-l);
   block-size: var(--soroe-space-l);
-  border-radius: var(--soroe-radius-full);
   background: var(--soroe-accent);
-  flex: none;
+  border-radius: var(--soroe-radius-full);
 }
+
 .mark.bad {
   background: none;
   border: 3px solid var(--soroe-danger);
 }
+
 .mark.direct {
   border-radius: 0;
   rotate: 45deg;
   scale: 0.72;
 }
+
 .mark.red {
-  border-radius: var(--soroe-radius-s);
   background: var(--soroe-danger);
+  border-radius: var(--soroe-radius-s);
 }
+
 .key {
   display: flex;
   flex-wrap: wrap;
@@ -59,10 +66,11 @@
   font-size: var(--soroe-text-s);
   color: var(--soroe-text-muted);
 }
+
 .key span {
   display: inline-flex;
-  align-items: center;
   gap: var(--soroe-space-xs);
+  align-items: center;
 }
 
 /* 直近とその前の棒。@soroe/charts が npm に出たら置き換える */
@@ -70,51 +78,60 @@
   display: grid;
   gap: var(--soroe-space-xs);
 }
+
 .bars .plot {
   position: relative;
-  block-size: 120px;
   display: grid;
+  block-size: 120px;
   border-block-end: 1px solid var(--soroe-border);
 }
+
 .bars button {
   all: unset;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  cursor: pointer;
   block-size: 120px;
+  cursor: pointer;
   border-radius: var(--soroe-radius-s) var(--soroe-radius-s) 0 0;
 }
+
 .bars button:hover,
 .bars button[aria-pressed="true"] {
   background: var(--soroe-surface-hover);
 }
+
 .bars button:focus-visible {
   outline: 2px solid var(--soroe-accent);
   outline-offset: -2px;
 }
+
 .bars i {
   inline-size: calc(100% - var(--soroe-space-2xs));
   max-inline-size: var(--soroe-space-2xl);
-  border-radius: var(--soroe-radius-s) var(--soroe-radius-s) 0 0;
   background: var(--soroe-base-gray-400);
+  border-radius: var(--soroe-radius-s) var(--soroe-radius-s) 0 0;
 }
+
 .bars .recent i {
   background: var(--soroe-accent);
 }
+
 .bars .goal {
   position: absolute;
   inset-inline: 0;
-  border-block-start: 1px dashed var(--soroe-text-muted);
   pointer-events: none;
+  border-block-start: 1px dashed var(--soroe-text-muted);
 }
+
 .bars .goal span {
   position: absolute;
-  inset-inline-end: 0;
   inset-block-end: var(--soroe-space-2xs);
+  inset-inline-end: 0;
   font-size: var(--soroe-text-s);
   background: var(--soroe-surface);
 }
+
 .halves {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -130,69 +147,82 @@
   padding-block: var(--soroe-space-m);
   background: var(--soroe-bg);
 }
+
 .hours {
-  list-style: none;
-  margin: 0;
   padding: 0;
+  margin: 0;
+  list-style: none;
 }
+
 .hour {
   all: unset;
   box-sizing: border-box;
-  inline-size: 100%;
   display: grid;
   grid-template-columns: 3.2em 10px minmax(0, 1fr) auto;
   gap: var(--soroe-space-m);
   align-items: stretch;
+  inline-size: 100%;
   min-block-size: 44px;
   cursor: pointer;
 }
+
 .hour:hover {
   background: var(--soroe-surface-hover);
 }
+
 .hour:focus-visible {
   outline: 2px solid var(--soroe-accent);
   outline-offset: -2px;
 }
+
 .hour .at {
   align-self: center;
-  text-align: end;
   font-size: var(--soroe-text-s);
   color: var(--soroe-text-muted);
+  text-align: end;
 }
+
 .hour .strip {
-  background: var(--soroe-border);
   position: relative;
+  background: var(--soroe-border);
 }
+
 .hour .strip i {
   position: absolute;
   inset-inline: 0;
   background: var(--soroe-danger);
 }
+
 .hour .dots {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  align-content: center;
   gap: var(--soroe-space-xs);
+  align-content: center;
+  align-items: center;
   padding-block: var(--soroe-space-xs);
 }
+
 .hour .side {
   align-self: center;
   font-size: var(--soroe-text-s);
   text-align: end;
 }
+
 .hour .mark {
   inline-size: var(--soroe-space-m);
   block-size: var(--soroe-space-m);
 }
+
 .hour .mark.m {
   inline-size: var(--soroe-space-l);
   block-size: var(--soroe-space-l);
 }
+
 .hour .mark.l {
   inline-size: var(--soroe-space-xl);
   block-size: var(--soroe-space-xl);
 }
+
 .quiet {
   display: grid;
   grid-template-columns: 3.2em 10px 1fr;
@@ -200,10 +230,12 @@
   align-items: center;
   min-block-size: var(--soroe-control-l);
 }
+
 .quiet .strip {
-  background: var(--soroe-border);
   block-size: 100%;
+  background: var(--soroe-border);
 }
+
 .events {
   margin-block-end: var(--soroe-space-m);
 }
@@ -213,28 +245,34 @@
   position: relative;
   touch-action: pan-y;
 }
+
 .scatter svg {
   display: block;
   inline-size: 100%;
   overflow: visible;
 }
+
 .scatter text {
   font-size: var(--soroe-text-s);
   fill: var(--soroe-text-muted);
 }
+
 .scatter circle {
   fill: var(--soroe-base-gray-400);
   stroke: var(--soroe-surface);
   stroke-width: 1;
 }
+
 .scatter .in {
   fill: var(--soroe-accent);
 }
+
 .scatter .in.bad {
   fill: var(--soroe-surface);
   stroke: var(--soroe-danger);
   stroke-width: 2.5;
 }
+
 .scatter .now {
   stroke: var(--soroe-text);
   stroke-width: 2.5;

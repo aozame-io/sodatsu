@@ -47,7 +47,7 @@ function suiteOf({ classname = '', file = '' }: Record<string, string>): string 
 }
 
 /** JUnit の XML。中で決まった結果を書くタグは、道具ごとに少し違う */
-export function junit(xml: string): TestData[] {
+function junit(xml: string): TestData[] {
   const out: TestData[] = [];
   let now: TestData | null = null;
   // oxlint-disable-next-line no-restricted-syntax -- どの試験の中かを持って、タグを順に読む

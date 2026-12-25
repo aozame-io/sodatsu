@@ -11,7 +11,7 @@ import { minutes } from '../time.ts';
 import { type Counted, lines, mid, perRepo, share } from './shared.ts';
 
 /** 変えたファイルを読む、直接入れた変更の数。1 つごとに API を呼ぶので、新しい方から */
-export const LIMIT = 100;
+const LIMIT = 100;
 
 /** 既定ブランチに入った変更 1 つ。読んでいないか、分からないものは null */
 type Row = {

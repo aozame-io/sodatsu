@@ -10,7 +10,7 @@ import type { Gap, MainCommitData, ResultData } from './types.ts';
 import { unzip } from './zip.ts';
 
 /** 読む成果物の数と、1 つの大きさ。trace や動画の入ったものは、とても大きい */
-export const MOST = 200;
+const MOST = 200;
 const HEAVY = 50 * 1024 * 1024;
 
 type Report = (kind: Gap['kind'], text: string) => void;

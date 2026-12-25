@@ -176,7 +176,7 @@ const wasOpen = (pr: Linkable, run: PullRun): boolean =>
  * PR に結んだ手がかり。sha は、コミットが今もその PR にある。branch は、コミットは無い（force-push で作り直した）が、
  * 走ったときに同じブランチから開いていた
  */
-export type LinkedBy = 'sha' | 'branch';
+type LinkedBy = 'sha' | 'branch';
 type Link<R> = { run: R; pull: number; by: LinkedBy };
 
 /**
@@ -219,7 +219,7 @@ export function linksOf<R extends PullRun>(
   });
 }
 
-export function runsByPullOf<R extends PullRun>(
+function runsByPullOf<R extends PullRun>(
   pulls: readonly Linkable[],
   pullRuns: readonly R[],
 ): Map<number, R[]> {

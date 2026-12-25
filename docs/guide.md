@@ -44,7 +44,7 @@ npm install -D ./sodatsu-0.0.0.tgz
 
 git で管理しているフォルダなら、`.gitignore` に次の 3 つを足す。
 
-```
+```text
 .sodatsu-cache
 sodatsu-report
 sodatsu-data

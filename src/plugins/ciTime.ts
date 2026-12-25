@@ -9,7 +9,7 @@ import { BUCKET_MS, floor, minutes, short, steps } from '../time.ts';
 import { perRepo } from './shared.ts';
 
 /** ジョブを読む回の数。期間ごとに 1 回ずつ API を呼ぶので、多ければ間を空けて選ぶ */
-export const SAMPLE = 50;
+const SAMPLE = 50;
 /** CI の時間は PR の行数ほど散らばらないので、小さめの変化から取り上げる */
 const RATIO = 1.25;
 /** 表に並べるジョブの数 */

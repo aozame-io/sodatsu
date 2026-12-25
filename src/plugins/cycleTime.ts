@@ -9,7 +9,7 @@ import { type Facts, facts, type Hours, hoursOf } from './reviewed.ts';
 import { perRepo } from './shared.ts';
 
 /** 順番に並べると、始まりから入るまでが、重ならずに埋まる */
-export const STAGES = [
+const STAGES = [
   '作業',
   '最初のレビュー待ち',
   'レビュー',

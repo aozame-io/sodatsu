@@ -7,8 +7,7 @@ const H = 180;
 const BOTTOM = 22;
 const TOP = 8;
 
-export const show = (value: number): string =>
-  (Math.round(value * 10) / 10).toLocaleString('ja-JP');
+const show = (value: number): string => (Math.round(value * 10) / 10).toLocaleString('ja-JP');
 export const escape = (text: string): string =>
   text
     .replaceAll('&', '&amp;')

@@ -60,7 +60,7 @@ const BOOT_JS = `document.documentElement.classList.add('js');addEventListener('
 /** script の中に置いても、途中で閉じないようにする */
 const json = (value: unknown): string => JSON.stringify(value).replaceAll('<', String.raw`\u003c`);
 
-export const HOW = 'https://github.com/aozame-io/sodatsu#readme';
+const HOW = 'https://github.com/aozame-io/sodatsu#readme';
 const cell = (value: Cell, unit = ''): string => {
   if (value === null) return '—';
   return `${typeof value === 'number' ? value.toLocaleString('ja-JP') : value}${unit}`;
@@ -179,7 +179,7 @@ function panelsOf(panels: readonly Panel[], period: Period): ComponentChild[] {
 }
 
 /** 節の場所。目次と「変わった所」から飛ぶ。プラグインの名前は、ほかの id と重ならないように頭に付ける */
-export const anchorOf = (plugin: string): string => `section-${plugin}`;
+const anchorOf = (plugin: string): string => `section-${plugin}`;
 
 const sectionOf = (section: Section, period: Period): ComponentChild =>
   h(
@@ -217,7 +217,7 @@ const rankOf = (group: string): number => {
   return ORDER.includes(group) ? ORDER.indexOf(group) + 1 : ORDER.length;
 };
 /** 分類ごとの並び。GROUPS の順で、知らない分類はその後ろ */
-export function byGroup<T extends { group: string }>(items: readonly T[]): [string, T[]][] {
+function byGroup<T extends { group: string }>(items: readonly T[]): [string, T[]][] {
   return [...Map.groupBy(items, ({ group }) => group)].toSorted(
     ([a], [b]) => rankOf(a) - rankOf(b),
   );

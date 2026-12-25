@@ -12,7 +12,7 @@ import type { Data } from './read.ts';
 import { type Coverage, type Dataset, DATASETS, type RunData } from './types.ts';
 
 /** 形を、読む側が直さないと読めないように変えたら上げる */
-export const FORMAT = 1;
+const FORMAT = 1;
 
 /** 1 回の CI、1 つのコミットごとに API を呼ぶので、頼まれたときだけ読むもの */
 export const HEAVY: readonly Dataset[] = ['jobs', 'commitFiles'];

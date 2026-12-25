@@ -62,7 +62,7 @@ export default defineConfig({
     !/soroe-badge[^>]*>自作の札/u.test(html)
   )
     throw new Error('自作のパネルか、Soroe UI の部品が出ていない');
-  if (!/<script type="module">.{10000}/su.test(html) || !html.includes('.scatter{'))
+  if (!/<script type="module">.{10000}/su.test(html) || !/\.scatter\s*\{/u.test(html))
     throw new Error('触れる見せ方の、プログラムかスタイルが入っていない');
   await $`npx --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
   // 記録のコマンドは、入れたものからも動く

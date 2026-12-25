@@ -517,7 +517,7 @@ steps:
 
 AI がコミットの末尾に 1 行書き、`ai-work` が PR ごとにまとめる。
 
-```
+```text
 AI-Work: tool=claude-code; model=claude-opus-5-6; active=754s
 ```
 
@@ -564,9 +564,16 @@ Codex は 0.180.0 の CLI で、`codex exec` と対話の画面の両方を動�
 
 ```sh
 bun install
-bun run check          # 型と試験
+bun run fmt            # 整形
+bun run check          # 整形、lint、型、試験
 bun run test:package   # 公開する形で空のプロジェクトに入れ、Node で動かす
 bun src/cli.ts build --repo acme/web
+```
+
+整形や lint の決まりは [@aozame/dev-tools](https://www.npmjs.com/package/@aozame/dev-tools) から読む。ここだけで変えるときは、設定のファイルに理由も書く。`for` や `while` は使わず、`map` や `filter` で書く。順番に読むときなど、要るときは理由を書く。
+
+```ts
+// oxlint-disable-next-line no-restricted-syntax -- 短いページが来るまで、次のページを読む
 ```
 
 [MIT](LICENSE)

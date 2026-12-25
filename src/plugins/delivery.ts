@@ -112,7 +112,7 @@ async function troubleOf(repo: Repo, merged: readonly Pull[], label: string): Pr
 }
 
 /** 障害は、その前に最後に出たデプロイのせいとみなす */
-export function judge(
+function judge(
   times: readonly number[],
   merged: readonly (Pick<Pull, 'kind'> & { merged: number })[],
   trouble: { list: readonly Trouble[]; fixes: ReadonlySet<unknown> | null } | null,

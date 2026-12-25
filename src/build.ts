@@ -141,13 +141,13 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   return repos;
 }
 
-export const limited = (at: string): UsageError =>
+const limited = (at: string): UsageError =>
   new UsageError(
     `GitHub の API の回数の上限に当たったので、書かずに止まった。${at} に戻る。読んだ分は控えてあるので、同じコマンドで続きから読める。--wait を付けると、戻るまで待つ`,
   );
 
 /** 数字が欠けている訳。自分で設定したもの（since など）は書かない */
-export const missing = (coverage: readonly Coverage[]): string[] =>
+const missing = (coverage: readonly Coverage[]): string[] =>
   coverage.flatMap(({ data, gaps }) =>
     gaps.filter(({ kind }) => kind !== 'setting').map(({ text }) => `${DATASETS[data]}: ${text}。`),
   );

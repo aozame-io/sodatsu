@@ -51,7 +51,7 @@ export function stepOf({ jobs }: FirstTry): string {
  * 落ちた回の後、同じワークフローが最初に通った回と、その間に PR へ足したコミット。
  * どちらかのコミットが PR に残っていなければ、間は分からないので null
  */
-export function recovery(
+function recovery(
   pr: Pick<Pull, 'commits'>,
   run: Run,
   runs: readonly Run[],

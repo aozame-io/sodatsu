@@ -21,7 +21,7 @@ const STATES = [
   'CI が始まる前',
   '通った後の待ち',
 ] as const;
-export type StallState = (typeof STATES)[number];
+type StallState = (typeof STATES)[number];
 export type Piece = { state: StallState; from: number; to: number };
 
 /** 開いている間を、記録から分かる状態に切る。重なったら STATES の上のものを取る */

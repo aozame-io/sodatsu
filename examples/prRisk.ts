@@ -16,7 +16,7 @@ import {
 } from '../src/index.ts';
 
 type Cell = string | number | null;
-export type Band = '高' | '中' | '低';
+type Band = '高' | '中' | '低';
 const BANDS: readonly Band[] = ['高', '中', '低'];
 /** 割合を比べてよい、PR の本数の下限。これより少ない段には、比べた文を出さない */
 const ENOUGH = 20;

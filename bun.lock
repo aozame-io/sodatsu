@@ -7,8 +7,8 @@
       "dependencies": {
         "@soroe/icons": "0.1.0-alpha.8",
         "@soroe/ui": "0.1.0-alpha.8",
-        "preact": "11.3.0",
-        "preact-render-to-string": "6.8.4",
+        "preact": "^11.3.0",
+        "preact-render-to-string": "^6.8.4",
       },
       "devDependencies": {
         "@aozame/dev-tools": "0.1.0",

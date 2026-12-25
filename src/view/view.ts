@@ -64,8 +64,7 @@ const PAGES: readonly PageId[] = ['digest', 'board', 'timeline', 'explore', 'rep
 /** 1 本ずつの PR が要るもの */
 const NEEDS_ROWS: ReadonlySet<string> = new Set(['timeline', 'explore', 'falls']);
 
-export const pagesOf = ({ rows }: Choices): PageId[] =>
-  PAGES.filter((id) => rows || !NEEDS_ROWS.has(id));
+const pagesOf = ({ rows }: Choices): PageId[] => PAGES.filter((id) => rows || !NEEDS_ROWS.has(id));
 export const panelsOf = ({ rows, many, plugins }: Choices): PanelId[] => [
   'changes',
   ...metricIds,

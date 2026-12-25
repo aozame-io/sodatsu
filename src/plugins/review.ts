@@ -29,7 +29,7 @@ type Row = {
 /** reviewers は、人ごとの、レビューした PR の数。名前は持たない */
 type Data = { rows: Row[]; reviewers: number[] };
 
-export function rowOf(
+function rowOf(
   { pull, ready, reviews, byBot, comments, replies }: Facts,
   merged: number,
   hours: Hours,

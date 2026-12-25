@@ -8,9 +8,9 @@ export type Category = { name: string; counted: boolean; patterns: readonly RegE
 
 export const PRODUCT = '製品コード';
 export const TESTS = 'テスト・計測';
-export const DOCS = 'ドキュメント';
+const DOCS = 'ドキュメント';
 export const GENERATED = '生成物・取り込み';
-export const OTHER = 'その他';
+const OTHER = 'その他';
 
 /** 上から順に当てて、最初に当たった種類にする。どれにも当たらなければ「その他」 */
 export const defaultCategories: readonly Category[] = [

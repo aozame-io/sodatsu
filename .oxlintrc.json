@@ -32,6 +32,32 @@
       // 端末で動かすもの。結果を標準出力に出す
       "files": ["src/cli.ts", "tests/package.ts"],
       "rules": { "no-console": "off" }
+    },
+    {
+      // 決まりを入れたときに 300 行を超えていたもの。分けたら消す。ここには足さない
+      "files": [
+        "examples/prRisk.ts",
+        "src/build.ts",
+        "src/client/board.tsx",
+        "src/client/explore.tsx",
+        "src/client/timeline.tsx",
+        "src/data/read.ts",
+        "src/github/repo.ts",
+        "src/plugins/codeChanges.ts",
+        "src/plugins/delivery.ts",
+        "src/plugins/tests.ts",
+        "src/plugins/velocity.ts",
+        "src/render/html.ts",
+        "src/view/metrics.ts",
+        "tests/aiWork.test.ts",
+        "tests/build.test.ts",
+        "tests/data.test.ts",
+        "tests/extras.test.ts",
+        "tests/rules.test.ts",
+        "tests/tests.test.ts",
+        "tests/views.test.ts"
+      ],
+      "rules": { "max-lines": "off" }
     }
   ]
 }
