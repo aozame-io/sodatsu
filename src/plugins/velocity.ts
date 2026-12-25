@@ -7,7 +7,8 @@ import { definePlugin, type Panel } from '../plugin.ts';
 import { BUCKET_MS, floor, short } from '../time.ts';
 import { closesOf } from './issues.ts';
 import { byOwn, CLUES, judge, MOST, PURPOSES, REST, type Verdict } from './purpose.ts';
-import { lines, mergedOf, perRepo } from './shared.ts';
+import { lines, type Merged, mergedOf, perRepo } from './shared.ts';
+import { linker } from './tickets.ts';
 
 const POINTS = /^(?:sp|points?|story[ -]?points?|estimate)[\s:/=-]*(\d+(?:\.\d+)?)$/i;
 /** ラベルに書いた見積もり。無ければ null */
@@ -24,7 +25,7 @@ type Work = { at: number; number: number; purpose: string; lines: number } & Par
 type Data = {
   rows: Work[];
   names: string[];
-  /** 見積もりのある PR と、終わった Issue */
+  /** 見積もりのある PR と、終わった Issue と課題 */
   points: { at: number; value: number }[];
 };
 
@@ -93,12 +94,19 @@ export const velocity = definePlugin<Data>({
     const merged = mergedOf(await repo.pulls());
     const issues = repo.data.repo.issues ? await repo.data.issues() : [];
     const labelsOf = new Map(issues.map(({ number, labels }) => [number, labels]));
+    // ファイルを読めなくても、PR の数字は出せる。読めなかったことは、ページの注意に出る
+    const outside = await repo.data.tickets().catch(() => []);
+    const ticketsOf = linker(outside);
+    const toldBy = (pr: Merged): string[] => [
+      ...closesOf(pr.body, repo.name).flatMap((number) => labelsOf.get(number) ?? []),
+      ...ticketsOf(pr).flatMap(({ labels }) => labels),
+    ];
     const own = investments?.slice(0, MOST).map(({ name }) => name) ?? PURPOSES;
     return {
       rows: merged.map((pr) => ({
         at: pr.merged,
         number: pr.number,
-        ...(investments === undefined ? judge(pr, closesOf(pr.body, repo.name).flatMap((number) => labelsOf.get(number) ?? []), repo.categories) : { purpose: byOwn(pr, investments) }),
+        ...(investments === undefined ? judge(pr, toldBy(pr), repo.categories) : { purpose: byOwn(pr, investments) }),
         lines: lines(pr),
       })),
       names: [...new Set([...own, REST])],
@@ -108,6 +116,7 @@ export const velocity = definePlugin<Data>({
         ...issues
           .filter(({ stateReason }) => stateReason !== 'not_planned' && stateReason !== 'duplicate')
           .map(({ closedAt, labels }) => ({ at: closedAt, value: pointsOf(labels, pattern) })),
+        ...outside.filter(({ canceled }) => !canceled).map(({ closedAt, points }) => ({ at: closedAt, value: points })),
       ].flatMap(({ at, value }) => (at === null || value === null ? [] : [{ at, value }])),
     };
   },
@@ -146,7 +155,7 @@ export const velocity = definePlugin<Data>({
         label: '終わったポイント',
         value: scored(points, last),
         unit: 'pt',
-        hint: '見積もりのラベルが付いた、入った PR と終わった Issue の合計',
+        hint: '見積もりのある、入った PR と終わった Issue や課題の合計',
         compare: { prev: scored(points, prev) },
       });
     panels.push(

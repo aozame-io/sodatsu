@@ -238,6 +238,30 @@ export type ResultData = {
   coverage: CoverageData | null;
 };
 
+/** GitHub の外の課題。題名と人の名前は、ファイルにあっても読まない */
+export type TicketData = {
+  id: string;
+  createdAt: number;
+  /** 手を付けた時刻。分からなければ null */
+  startedAt: number | null;
+  closedAt: number | null;
+  /** やらないと決めて閉じた */
+  canceled: boolean;
+  labels: string[];
+  points: number | null;
+  /** 状態の名前と、そこへ移った時刻。古い順 */
+  states: { name: string; at: number }[];
+};
+/** GitHub の外の障害 */
+export type IncidentData = {
+  id: string;
+  startedAt: number;
+  /** 続いていれば null */
+  resolvedAt: number | null;
+  /** 直した PR の番号。書いていなければ null */
+  fixedBy: number[] | null;
+};
+
 /** データの種類。書き出すファイルの名前にもなる */
 export const DATASETS = {
   pulls: 'PR',
@@ -255,6 +279,8 @@ export const DATASETS = {
   releases: 'リリース',
   deployments: 'デプロイ',
   results: 'テスト結果とカバレッジ',
+  tickets: '課題',
+  incidents: '障害',
 } as const;
 export type Dataset = keyof typeof DATASETS;
 

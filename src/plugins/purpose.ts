@@ -122,9 +122,9 @@ export function byWords(title: string): Omit<Verdict, 'by'> | null {
 }
 
 /**
- * 上から順に当てる。題名の印、PR のラベル、ブランチの名前、閉じる Issue のラベル、変えたファイル、題名の動詞。
+ * 上から順に当てる。題名の印、PR のラベル、ブランチの名前、Issue や課題のラベル、変えたファイル、題名の動詞。
  * 設定やテストだけを変えた「Fix …」のように、ファイルと動詞が食い違えば決めない。
- * closing は、この PR が閉じる Issue のラベル
+ * closing は、この PR がIssue や課題のラベル
  */
 export function judge(
   pr: Clued,
@@ -138,7 +138,7 @@ export function judge(
   const branch = byBranch(pr.branch);
   if (branch !== null) return { ...branch, by: 'ブランチの名前' };
   const issue = byLabels(closing);
-  if (issue !== null) return { ...issue, by: '閉じる Issue のラベル' };
+  if (issue !== null) return { ...issue, by: 'Issue や課題のラベル' };
   const [files, words] = [byFiles(pr.files, categories), byWords(pr.title)];
   // 文章だけの変更は、「Fix typo」でもドキュメント
   if (files !== null && (files.purpose === DOC || words === null || words.purpose === files.purpose))
@@ -154,7 +154,7 @@ export const CLUES = [
   '題名の印',
   'ラベル',
   'ブランチの名前',
-  '閉じる Issue のラベル',
+  'Issue や課題のラベル',
   '変えたファイル',
   '題名の動詞',
   '手がかりが食い違う',

@@ -27,6 +27,7 @@ import { ship } from './shipped.ts';
 import { size } from './size.ts';
 import { stalls } from './stalls.ts';
 import { tests } from './tests.ts';
+import { tickets } from './tickets.ts';
 import { velocity } from './velocity.ts';
 
 export type StandardOptions = {
@@ -46,6 +47,7 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: output },
   { plugin: direct },
   { plugin: velocity },
+  { plugin: tickets },
   { plugin: cycleTime },
   { plugin: review },
   { plugin: delivery },
@@ -122,5 +124,6 @@ export {
   size,
   stalls,
   tests,
+  tickets,
   velocity,
 };
