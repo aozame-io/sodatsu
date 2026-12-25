@@ -10,6 +10,7 @@ import { unzip } from '../src/data/zip.ts';
 import { ApiError } from '../src/github/client.ts';
 import { build, tests as plugin, type Page } from '../src/index.ts';
 import { ago, fakeGitHub, type FakeRepo, NOW } from './fakeGitHub.ts';
+import { must } from './must.ts';
 
 const made: string[] = [];
 afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
@@ -23,16 +24,16 @@ const temp = async (): Promise<string> => {
 function zip(files: Record<string, string>): Uint8Array {
   const [bodies, index]: [Buffer[], Buffer[]] = [[], []];
   let at = 0;
-  for (const [name, text] of Object.entries(files)) {
+  Object.entries(files).forEach(([name, text]) => {
     const [label, plain] = [Buffer.from(name), Buffer.from(text)];
     const packed = deflateRawSync(plain);
     const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt32LE(0x04_03_4b_50, 0);
     local.writeUInt16LE(8, 6);
     local.writeUInt16LE(8, 8);
     local.writeUInt16LE(label.length, 26);
     const entry = Buffer.alloc(46);
-    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt32LE(0x02_01_4b_50, 0);
     entry.writeUInt16LE(8, 10);
     entry.writeUInt32LE(crc32(plain), 16);
     entry.writeUInt32LE(packed.length, 20);
@@ -42,10 +43,10 @@ function zip(files: Record<string, string>): Uint8Array {
     index.push(entry, label);
     bodies.push(local, label, packed);
     at += local.length + label.length + packed.length;
-  }
+  });
   const entries = Buffer.concat(index);
   const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt32LE(0x06_05_4b_50, 0);
   end.writeUInt16LE(Object.keys(files).length, 10);
   end.writeUInt32LE(entries.length, 12);
   end.writeUInt32LE(at, 16);
@@ -122,7 +123,7 @@ describe('ファイルを読む', () => {
       text: JSON.stringify({
         '/a.ts': {
           statementMap: Object.fromEntries([1, 1, 2, 3].map((line, i) => [i, { start: { line } }])),
-          s: { ...s },
+          s: Object.fromEntries(s.entries()),
           b: { 0: b },
         },
       }),
@@ -138,7 +139,7 @@ describe('ファイルを読む', () => {
     expect(await unzip(bytes, (name) => name.endsWith('.xml'))).toEqual([
       { name: 'a/junit.xml', text: 'あ'.repeat(1000) },
     ]);
-    expect(unzip(bytes.slice(0, 40), () => true)).rejects.toThrow('zip ではない');
+    await expect(unzip(bytes.slice(0, 40), () => true)).rejects.toThrow('zip ではない');
   });
 
   test('フォルダの名前の時刻', () => {
@@ -202,7 +203,7 @@ describe('レポート', () => {
           : fake.api(path),
       download: async (path: string) => {
         downloads.push(path);
-        const files = stored[Number(/(\d+)\/zip$/.exec(path)?.[1]) - 1]?.files;
+        const files = stored[Number(/(\d+)\/zip$/u.exec(path)?.[1]) - 1]?.files;
         if (files === undefined) throw new ApiError(410, path);
         return zip(files);
       },
@@ -213,7 +214,7 @@ describe('レポート', () => {
     results: object | undefined,
     cache?: string,
   ): Promise<Page> => {
-    const made = await build(
+    const built = await build(
       {
         repos: [{ repo: 'acme/web', ...(results === undefined ? {} : { results }) }],
         plugins: [plugin],
@@ -221,8 +222,8 @@ describe('レポート', () => {
       },
       { api: from.api, download: from.download, now: NOW, cache: cache ?? (await temp()) },
     );
-    expect(made.failures).toEqual([]);
-    return made.pages[0] as Page;
+    expect(built.failures).toEqual([]);
+    return must(built.pages[0]);
   };
   const stat = (page: Page, label: string) =>
     page.sections[0]?.panels.find((p) => p.type === 'stat' && p.label === label);
@@ -280,7 +281,7 @@ describe('レポート', () => {
         },
         { hours: 7, run: 2, files: { 'a.xml': junit({ 揺れる: 'ok', 壊れた: 'ok' }) } },
       ]),
-      { artifacts: /^results/ },
+      { artifacts: /^results/u },
     );
     expect(table(page, '不安定なテスト')).toEqual([['揺れる', 1, 3]]);
   });
@@ -291,7 +292,7 @@ describe('レポート', () => {
         { hours: 9, run: 1, name: 'results-1', files: { 'a.xml': junit({ い: 'ok', ろ: 'ok' }) } },
         { hours: 9, run: 1, name: 'results-2', files: { 'a.xml': junit({ い: 'ok', は: 'ok' }) } },
       ]),
-      { artifacts: /^results/ },
+      { artifacts: /^results/u },
     );
     expect(stat(page, 'テストの数')).toMatchObject({ value: 3 });
     expect(stat(page, 'テストの時間の合計')).toMatchObject({ value: 4 });
@@ -304,7 +305,7 @@ describe('レポート', () => {
         { hours: 9, run: 1, name: 'results-edge', files: { 'lcov.info': part } },
         { hours: 9, run: 1, name: 'results', files: { 'lcov.info': lcov(90) } },
       ]),
-      { artifacts: /^results/ },
+      { artifacts: /^results/u },
     );
     expect(stat(page, 'カバレッジ（行）')).toMatchObject({ value: 90 });
     expect(table(page, '成果物ごと')).toEqual([
@@ -327,8 +328,9 @@ describe('レポート', () => {
     expect(stat(page, 'テストの数')).toMatchObject({ value: 1 });
     expect(from.downloads).toHaveLength(1);
     const notes = page.notes.join('\n');
-    for (const text of ['1 個は、保存の期限', '1 個は、50 MB', '1 個には、読める形'])
-      expect(notes).toContain(text);
+    expect(notes).toContain('1 個は、保存の期限');
+    expect(notes).toContain('1 個は、50 MB');
+    expect(notes).toContain('1 個には、読める形');
   });
 
   test('手元のフォルダ', async () => {

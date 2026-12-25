@@ -5,8 +5,7 @@ import type { Period } from '../period.ts';
  */
 import { type Finding, OTHER } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
-import type { Bucket } from '../time.ts';
-import { HOUR } from '../time.ts';
+import { type Bucket, HOUR } from '../time.ts';
 import { type Counted, METRICS, type MetricId, numbersOf, titleOf } from './metrics.ts';
 import type { Rows } from './rows.ts';
 import type { Choices, View } from './view.ts';
@@ -75,6 +74,7 @@ export function screenOf(
     numbers: Object.fromEntries(
       windows.map((hours) => [
         hours,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- METRICS は、全部の MetricId を 1 つずつ持つ
         Object.fromEntries(METRICS.map((m) => [m.id, numbersOf(rows, m, hours)])) as Record<
           MetricId,
           ReturnType<typeof numbersOf>

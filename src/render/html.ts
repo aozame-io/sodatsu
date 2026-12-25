@@ -102,12 +102,12 @@ function stack({
   points,
 }: Extract<Panel, { type: 'stacked' }>): ComponentChild {
   const svg = stacked(series, points, unit ?? '');
-  const html = `${legend(series)}${svg}`;
+  const inner = `${legend(series)}${svg}`;
   return card(
     title,
     svg === ''
       ? h(Muted, null, 'まだ数字が無い')
-      : h('div', { class: 'chart', dangerouslySetInnerHTML: { __html: html } }),
+      : h('div', { class: 'chart', dangerouslySetInnerHTML: { __html: inner } }),
   );
 }
 
@@ -139,17 +139,23 @@ function one(panel: Panel, period: Period): ComponentChild {
       return h(Stat, { label, value: cell(value, value === null ? '' : unit), ...more });
     }
     case 'line':
-    case 'bars':
+    case 'bars': {
       return chart(panel);
-    case 'stacked':
+    }
+    case 'stacked': {
       return stack(panel);
-    case 'table':
+    }
+    case 'table': {
       return table(panel);
-    case 'text':
+    }
+    case 'text': {
       return h(Muted, null, panel.text);
-    case 'html':
-      return card(panel.title, panel.node);
+    }
+    case 'html': {
+      break;
+    }
   }
+  return card(panel.title, panel.node);
 }
 
 /** 続いている数字は、横に並べる */
@@ -160,6 +166,7 @@ function panelsOf(panels: readonly Panel[], period: Period): ComponentChild[] {
     if (stats.length > 0) out.push(h(Grid, { column: 's' }, stats));
     stats = [];
   };
+  // oxlint-disable-next-line no-restricted-syntax -- 続いている数字を、次に数字でないものが来るまで貯める
   for (const panel of panels) {
     if (panel.type === 'stat') stats.push(one(panel, period));
     else {
@@ -204,13 +211,16 @@ const sectionOf = (section: Section, period: Period): ComponentChild =>
     ),
   );
 
+const ORDER: readonly string[] = GROUPS;
+const rankOf = (group: string): number => {
+  if (group === OTHER) return ORDER.length + 1;
+  return ORDER.includes(group) ? ORDER.indexOf(group) + 1 : ORDER.length;
+};
 /** 分類ごとの並び。GROUPS の順で、知らない分類はその後ろ */
 export function byGroup<T extends { group: string }>(items: readonly T[]): [string, T[]][] {
-  const place = (name: string): number =>
-    name === OTHER
-      ? GROUPS.length + 1
-      : (GROUPS as readonly string[]).indexOf(name) + 1 || GROUPS.length;
-  return [...Map.groupBy(items, ({ group }) => group)].toSorted(([a], [b]) => place(a) - place(b));
+  return [...Map.groupBy(items, ({ group }) => group)].toSorted(
+    ([a], [b]) => rankOf(a) - rankOf(b),
+  );
 }
 
 /** これより少なければ、目次は出さない */
@@ -272,13 +282,13 @@ const TONE = { good: 'success', bad: 'danger', neutral: 'neutral', thin: 'neutra
 /** 変わった所の一覧。言った節が分かれば、そこへのリンクを付ける */
 const listOf = (
   findings: readonly Finding[],
-  sectionOf: (finding: Finding) => Place | null,
+  placeOf: (finding: Finding) => Place | null,
 ): ComponentChild =>
   h(List<{ id: string; finding: Finding }>, {
     label: '変わった所',
     items: findings.map((finding, i) => ({ id: String(i), finding })),
     children: ({ finding }) => {
-      const place = sectionOf(finding);
+      const place = placeOf(finding);
       return [
         h(Badge, { tone: TONE[finding.tone], children: MARK[finding.tone] }),
         h(
@@ -293,25 +303,27 @@ const listOf = (
   });
 type Place = { href: string; title: string };
 
+/** 変わった所を言ったプラグインの節を、sections から探す */
+const placeIn =
+  (sections: readonly Section[], file = '') =>
+  ({ plugin }: Finding): Place | null => {
+    const found = sections.find((section) => section.plugin === plugin);
+    return found === undefined
+      ? null
+      : { href: `${file}#${anchorOf(found.plugin)}`, title: found.title };
+  };
+
 function findingsOf(page: Page, all: readonly Page[], links: Links): ComponentChild {
   const { groups, rest } = byRepo(page, all);
-  const placeOf =
-    (sections: readonly Section[], file = '') =>
-    ({ plugin }: Finding): Place | null => {
-      const section = sections.find((one) => one.plugin === plugin);
-      return section === undefined
-        ? null
-        : { href: `${file}#${anchorOf(section.plugin)}`, title: section.title };
-    };
-  let body: ComponentChild = listOf(page.findings, placeOf(page.sections));
+  let body: ComponentChild = listOf(page.findings, placeIn(page.sections));
   if (page.findings.length === 0) body = h(Muted, null, '大きく変わった数字は無い。');
   else if (page.repo === null)
     body = [
       ...groups.flatMap(({ repo, findings }) => {
         const file = links.repos.find(({ name }) => name === repo)?.href;
-        const sections =
-          file === undefined ? [] : (all.find((one) => one.repo === repo)?.sections ?? []);
-        return [h(Heading, { level: 3 }, repo), listOf(findings, placeOf(sections, file))];
+        const own =
+          file === undefined ? [] : (all.find((other) => other.repo === repo)?.sections ?? []);
+        return [h(Heading, { level: 3 }, repo), listOf(findings, placeIn(own, file))];
       }),
       rest === '' ? null : h(Muted, null, rest),
     ];
@@ -357,9 +369,8 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
             { gap: 's' },
             h(Heading, { level: 1 }, title),
             h(Muted, null, lead),
-            page.repo !== null
-              ? null
-              : h(
+            page.repo === null
+              ? h(
                   'nav',
                   { 'aria-label': 'リポジトリ' },
                   h(
@@ -367,7 +378,8 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
                     { row: true, gap: 'l' },
                     links.repos.map(({ name, href }) => h(Link, { href }, name)),
                   ),
-                ),
+                )
+              : null,
           ),
           findingsOf(page, report.pages, links),
           contentsOf(page.sections),

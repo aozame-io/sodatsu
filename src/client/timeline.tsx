@@ -11,7 +11,7 @@ import { Badge, Card, Heading, Link, List, Muted, Stack } from '@soroe/ui/preact
 import { type ComponentChildren, Fragment, type VNode } from 'preact';
 import { useState } from 'preact/hooks';
 
-import { type Bucket, BUCKET_LABEL, BUCKET_MS, floor, HOUR } from '../time.ts';
+import { type Bucket, BUCKET_LABEL, BUCKET_MS, floor, HOUR, steps } from '../time.ts';
 import { clock, date, dayOf, fell, long } from '../view/metrics.ts';
 import type { DirectRow, PullRow, Rows } from '../view/rows.ts';
 import { PullLink, RepoFilter, useApp, useRepoName, useRows } from './parts.tsx';
@@ -29,14 +29,15 @@ type Row = {
 export function rowsBy(rows: Rows, bucket: Bucket): Row[] {
   const { tz, now } = rows;
   const red = rows.red.map(({ from, to }) => ({ from, to: to ?? now }));
-  const out: Row[] = [];
   const width = BUCKET_MS[bucket];
   const start = (at: number): number => floor(at, bucket, tz);
   const byHour = Map.groupBy(rows.pulls, (pr) => start(pr.merged));
   const direct = Map.groupBy(rows.direct, (one) => start(one.at));
-  for (let at = start(now); at >= start(rows.first); at -= width) {
+  // 新しい順
+  const slots = steps(start(rows.first), start(now), width).toReversed();
+  return slots.map((at) => {
     const end = Math.min(at + width, now);
-    out.push({
+    return {
       at,
       pulls: (byHour.get(at) ?? []).toSorted((a, b) => a.merged - b.merged),
       direct: direct.get(at) ?? [],
@@ -44,15 +45,15 @@ export function rowsBy(rows: Rows, bucket: Bucket): Row[] {
       red: red
         .filter((r) => r.from < end && r.to > at)
         .map((r) => ({ from: Math.max(r.from, at), to: Math.min(r.to, end) })),
-    });
-  }
-  return out;
+    };
+  });
 }
 
 const SIZE = { 小: '', 中: 'm', 大: 'l' } as const;
 /** どれかが赤かった分。いくつものリポジトリが同時に赤くても、二重には数えない */
 export function redMinutes({ red }: Pick<Row, 'red'>): number {
   let [sum, end] = [0, -Infinity];
+  // oxlint-disable-next-line no-restricted-syntax -- 重なりを除くため、ここまでの終わりを持って進む
   for (const { from, to } of red.toSorted((a, b) => a.from - b.from)) {
     sum += Math.max(0, to - Math.max(from, end));
     end = Math.max(end, to);
@@ -80,7 +81,7 @@ function Events({ hour }: { hour: Row }) {
   const branchOf = (repo: string): string =>
     screen.members.find((one) => one.repo === repo)?.branch ?? rows.branch;
   const time = (at: number): string =>
-    bucket !== 'week' ? clock(at, rows.tz) : `${date(at, rows.tz)} ${clock(at, rows.tz)}`;
+    bucket === 'week' ? `${date(at, rows.tz)} ${clock(at, rows.tz)}` : clock(at, rows.tz);
   const events: {
     at: number;
     title: ComponentChildren;
@@ -223,11 +224,13 @@ function Line({ hour, open, toggle }: { hour: Row; open: boolean; toggle: () => 
   );
 }
 
-export const TimelineView = () => (
-  <RepoFilter>
-    <Timeline />
-  </RepoFilter>
-);
+export function TimelineView() {
+  return (
+    <RepoFilter>
+      <Timeline />
+    </RepoFilter>
+  );
+}
 
 function Timeline() {
   const { bucket } = useApp().screen;
@@ -275,20 +278,22 @@ function Timeline() {
       <div>
         {days.map((list) => {
           const items: (Row | Row[])[] = [];
+          // oxlint-disable-next-line no-restricted-syntax -- 続いている静かな行を、前の行と 1 つにまとめる
           for (const hour of list) {
             const before = items.at(-1);
             if (!quiet(hour)) items.push(hour);
             else if (Array.isArray(before)) before.push(hour);
             else items.push([hour]);
           }
-          const day = list[0] as Row;
+          const [day] = list;
+          if (day === undefined) return null;
           return (
             <Fragment key={day.at}>
               <div class="day">
                 <Heading level={2}>
                   {bucket === 'hour'
                     ? date(day.at, rows.tz)
-                    : month(day.at).replace('-', '年') + '月'}{' '}
+                    : `${month(day.at).replace('-', '年')}月`}{' '}
                   <Muted>PR {list.reduce((s, h) => s + h.pulls.length, 0)} 本</Muted>
                 </Heading>
               </div>

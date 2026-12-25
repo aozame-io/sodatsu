@@ -86,6 +86,17 @@ async function directOf(repo: Repo, first: number): Promise<DirectRow[]> {
     }));
 }
 
+const runs = (all: readonly Run[], pull: (run: Run) => number | undefined): RunRow[] =>
+  all
+    .filter((run) => run.conclusion === 'success' || run.conclusion === 'failure')
+    .map((run) => ({
+      start: run.start,
+      minutes: minutes(run.start, run.end),
+      ok: run.conclusion === 'success',
+      once: run.attempt === 1 && run.timed,
+      pull: pull(run) ?? null,
+    }));
+
 /** titles は、題名の入る行も画面に渡すか。渡さなければ、直接入れた変更を読まない */
 export async function rowsOf(repo: Repo, now: number, tz: number, titles = true): Promise<Rows> {
   const pulls = await repo.pulls();
@@ -97,16 +108,7 @@ export async function rowsOf(repo: Repo, now: number, tz: number, titles = true)
     linksOf(pulls, await repo.pullRuns()).map(({ run, pull }) => [run.id, pull]),
   );
   const mergedAs = new Map(pulls.map((pr) => [pr.mergeSha, pr.number]));
-  const runs = (all: readonly Run[], pull: (run: Run) => number | undefined): RunRow[] =>
-    all
-      .filter((run) => run.conclusion === 'success' || run.conclusion === 'failure')
-      .map((run) => ({
-        start: run.start,
-        minutes: minutes(run.start, run.end),
-        ok: run.conclusion === 'success',
-        once: run.attempt === 1 && run.timed,
-        pull: pull(run) ?? null,
-      }));
+  const red = await repo.red();
   return {
     repo: repo.name,
     branch: repo.branch,
@@ -140,7 +142,7 @@ export async function rowsOf(repo: Repo, now: number, tz: number, titles = true)
     }),
     pullRuns: runs(await repo.pullRuns(), (run) => pullOfRun.get(run.id)),
     mainRuns: runs(await repo.mainRuns(), (run) => mergedAs.get(run.sha)),
-    red: (await repo.red()).map(({ from, minutes: long }) => ({
+    red: red.map(({ from, minutes: long }) => ({
       repo: repo.name,
       from,
       to: long === null ? null : from + long * 60_000,

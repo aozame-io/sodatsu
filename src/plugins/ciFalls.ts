@@ -3,6 +3,7 @@ import { CircleXIcon } from '@soroe/icons/preact';
 import { changes } from '../findings.ts';
 import type { Pull } from '../github/pulls.ts';
 import type { FirstTry, Run } from '../github/repo.ts';
+import { keysOf } from '../keys.ts';
 import { median, numbers, percent, round1 } from '../math.ts';
 import { inside } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
@@ -25,7 +26,7 @@ const FIXES = {
   never: 'その PR では、まだ通っていない',
 } as const;
 type Fix = keyof typeof FIXES;
-const KINDS = Object.keys(FIXES) as Fix[];
+const KINDS = keysOf(FIXES);
 
 /** 落ちた回 1 つ。minutes は、落ちてから通るまで */
 type Fall = { start: number; step: string; fix: Fix; minutes: number | null };
@@ -115,9 +116,9 @@ export const ciFalls = definePlugin<Data>({
       if (between === null) return 'rewritten';
       if (between === 0) return 'rerun';
       if (mine.length === 0) return 'main';
-      const changed = mine.flatMap((sha) => touched.get(sha) ?? []);
-      if (changed.includes(PRODUCT)) return 'code';
-      return changed.includes(TESTS) ? 'tests' : 'other';
+      const changed = new Set(mine.flatMap((sha) => touched.get(sha) ?? []));
+      if (changed.has(PRODUCT)) return 'code';
+      return changed.has(TESTS) ? 'tests' : 'other';
     };
     const falls = failed.map(({ run, first, end, between }, i): Fall => {
       const step = stepOf(first);

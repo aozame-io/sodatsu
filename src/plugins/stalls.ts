@@ -131,14 +131,13 @@ export const stalls = definePlugin<Data>({
       ).toSorted((a, b) => b[1] - a[1]);
       return { ...gap, open: waiting.length, reason: top?.[0] ?? '' };
     });
-    const stuck: Data['stuck'] = [];
     // コンフリクトは、今のものしか分からない
+    const allPulls = await repo.data.pulls();
     const conflicted = new Set(
-      (await repo.data.pulls())
-        .filter(({ mergeable }) => mergeable === 'dirty')
-        .map(({ number }) => number),
+      allPulls.filter(({ mergeable }) => mergeable === 'dirty').map(({ number }) => number),
     );
-    for (const pr of pulls.filter(({ state }) => state === 'open')) {
+    const open = pulls.filter(({ state }) => state === 'open');
+    const stuck = open.flatMap((pr): Data['stuck'] => {
       const moved = Math.max(
         pr.created,
         ...pr.commits.flatMap(({ at }) => at ?? []),
@@ -146,13 +145,16 @@ export const stalls = definePlugin<Data>({
       );
       const slots = new Set(signs.filter((at) => at > moved).map((at) => Math.floor(at / unit)))
         .size;
-      if (slots < 3) continue;
+      if (slots < 3) return [];
       const why = conflicted.has(pr.number) ? 'コンフリクト' : (cut.get(pr)?.at(-1)?.state ?? '');
-      stuck.push([`#${pr.number}`, why, slots]);
-    }
-    const per = Object.fromEntries(
-      STATES.map((state) => [state, merged.map((pr) => lengthIn(cut.get(pr) ?? [], state))]),
-    ) as Data['per'];
+      return [[`#${pr.number}`, why, slots]];
+    });
+    const lengths = STATES.map((state) => [
+      state,
+      merged.map((pr) => lengthIn(cut.get(pr) ?? [], state)),
+    ]);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- STATES の全部を、1 つずつ入れている
+    const per = Object.fromEntries(lengths) as Data['per'];
     return { all: merged.flatMap((pr) => cut.get(pr) ?? []), per, stops, stuck, unit };
   },
   panels({ all, per, stops, stuck, unit }, { period }) {

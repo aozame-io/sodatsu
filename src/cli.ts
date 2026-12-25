@@ -36,17 +36,18 @@ GitHub は gh で読む。gh が無ければ GH_TOKEN か GITHUB_TOKEN を使う
 
 async function configFile(given: string | undefined): Promise<string | undefined> {
   if (given !== undefined) return resolve(given);
-  for (const name of ['sodatsu.config.ts', 'sodatsu.config.mjs', 'sodatsu.config.js']) {
-    const file = resolve(name);
-    if (
-      await access(file).then(
+  const files = ['sodatsu.config.ts', 'sodatsu.config.mjs', 'sodatsu.config.js'].map((name) =>
+    resolve(name),
+  );
+  const found = await Promise.all(
+    files.map((file) =>
+      access(file).then(
         () => true,
         () => false,
-      )
-    )
-      return file;
-  }
-  return undefined;
+      ),
+    ),
+  );
+  return files.find((_, i) => found[i] === true);
 }
 
 async function load(file: string | undefined): Promise<Partial<Config>> {
@@ -54,7 +55,7 @@ async function load(file: string | undefined): Promise<Partial<Config>> {
   const loaded = rec({ ...(await import(pathToFileURL(file).href)) })['default'];
   if (typeof loaded !== 'object' || loaded === null)
     throw new UsageError(`${file} が、設定を export default していない`);
-  return loaded as Config;
+  return loaded;
 }
 
 const split = (given = ''): string[] =>
@@ -63,14 +64,15 @@ const split = (given = ''): string[] =>
     .map((name) => name.trim())
     .filter((name) => name !== '');
 
+const isDataset = (name: string): name is Dataset => Object.hasOwn(DATASETS, name);
 function datasets(option: string, given?: string): Dataset[] {
   const names = split(given);
-  const wrong = names.find((name) => !Object.hasOwn(DATASETS, name));
+  const wrong = names.find((name) => !isDataset(name));
   if (wrong !== undefined)
     throw new UsageError(
       `${option} の「${wrong}」という種類は無い。あるもの: ${Object.keys(DATASETS).join('、')}`,
     );
-  return names as Dataset[];
+  return names.filter(isDataset);
 }
 
 async function data(
@@ -81,15 +83,17 @@ async function data(
 ): Promise<number> {
   const { repos, at } = await open(config, options);
   let complete = true;
+  // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ書き出し、API の回数の上限に当たったら、そこで止める
   for (const [i, repo] of repos.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- 上と同じ
     const { manifest, limited } = await exportData(repo.data, out, { skip });
     // 公開の CI のログに出ることがあるので、名前ではなく順番で書く
     console.error(`${i + 1} 番目のリポジトリ`);
-    for (const [name, got] of Object.entries(manifest.data)) {
-      const label = DATASETS[name as Dataset];
+    Object.entries(manifest.data).forEach(([name, got]) => {
+      const label = isDataset(name) ? DATASETS[name] : name;
       const gaps = got.gaps.map(({ text }) => `（${text}）`).join('');
       console.error(`  ${label}: ${got.rows === null ? '書いていない' : `${got.rows} 件`}${gaps}`);
-    }
+    });
     complete &&= manifest.complete;
     if (limited !== null)
       throw new UsageError(
@@ -164,7 +168,7 @@ async function main(): Promise<number> {
   });
   const report = await build(picked ? { ...whole, plugins } : whole, options);
   const names = await write(report, out);
-  for (const { plugin, error } of report.failures) console.error(`${plugin} が落ちた: ${error}`);
+  report.failures.forEach(({ plugin, error }) => console.error(`${plugin} が落ちた: ${error}`));
   if (report.dropped.length > 0)
     console.error(`publish に無いので出さなかった: ${report.dropped.join('、')}`);
   console.error(`${names.length} 個のファイルを ${out} に書いた（index.html を開く）`);

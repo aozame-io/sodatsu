@@ -45,7 +45,7 @@ function accountOf(actor: unknown): Account {
 
 /** GraphQL は、ボットのコミットを、誰とも結ばないか、人とする。REST は、このメールアドレスで結んでいる */
 function committerOf(author: Json): Account | null {
-  const bot = /^(?:\d+\+)?([^@]+\[bot\])@users\.noreply\.github\.com$/i.exec(
+  const bot = /^(?:\d+\+)?([^@]+\[bot\])@users\.noreply\.github\.com$/iu.exec(
     str(author, 'email'),
   )?.[1];
   const login = bot ?? str(rec(author['user']), 'login');
@@ -54,10 +54,10 @@ function committerOf(author: Json): Account | null {
 
 const STATUS: Readonly<Record<string, string>> = { DELETED: 'removed' };
 
+const nodes = (from: Json): Json[] => list(from['nodes']);
+const whole = (from: Json): boolean => nodes(from).length === num(from, 'totalCount');
 function bulkOf(row: Json): Bulk | null {
   const [commits, files, reviews] = [rec(row['commits']), rec(row['files']), rec(row['reviews'])];
-  const nodes = (from: Json): Json[] => list(from['nodes']);
-  const whole = (from: Json): boolean => nodes(from).length === num(from, 'totalCount');
   const number = num(row, 'number');
   // 大きな PR と、GitHub がファイルを数え直せなくなった古い PR
   if (!whole(commits) || !whole(files) || num(row, 'changedFiles') !== num(files, 'totalCount'))
@@ -136,8 +136,10 @@ export async function bulk(
       () => [],
     );
     refused = got.length === 0 ? refused + 1 : 0;
+    // oxlint-disable-next-line no-restricted-syntax -- 読めた順に 1 つずつ渡す
     for (const row of got) {
       const one = bulkOf(rec(row));
+      // oxlint-disable-next-line no-await-in-loop -- 上と同じ
       if (one !== null && one.number > 0) await found(one);
     }
   });

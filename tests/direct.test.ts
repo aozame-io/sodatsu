@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { landingsOf } from '../src/github/landed.ts';
 import { build, direct, type MainCommitData, type Page } from '../src/index.ts';
 import { ago, fakeGitHub, type FakeRepo, NOW } from './fakeGitHub.ts';
+import { must } from './must.ts';
 
 const made: string[] = [];
 afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
@@ -19,7 +20,7 @@ describe('PR で入ったものと、直接入れたものを分ける', () => {
       .map(([sha, message, parents], i) => ({
         sha,
         message,
-        parents: parents ?? (i === 0 ? [] : [rows[i - 1]![0]]),
+        parents: parents ?? (i === 0 ? [] : [must(rows[i - 1])[0]]),
         merge: (parents?.length ?? 1) > 1,
         author: null,
         authorName: '',
@@ -162,8 +163,8 @@ describe('レポート', () => {
       ['AI と', 1],
       ['ボット', 1],
     ]);
-    expect(page.notes.join()).toContain('変更 4 個のうち 3 個（75%）は PR を使っていない');
-    expect(JSON.stringify(page.sections)).not.toMatch(/aki|renovate/);
+    expect(page.notes.join(',')).toContain('変更 4 個のうち 3 個（75%）は PR を使っていない');
+    expect(JSON.stringify(page.sections)).not.toMatch(/aki|renovate/u);
   });
 
   test('PR だけで進めていれば、何も出さない', async () => {
@@ -192,6 +193,6 @@ describe('レポート', () => {
       { maxPulls: 1 },
     );
     // にせの番号がずれるので、2 本目のマージは web-merge-2
-    expect(page.notes.join()).toContain('変更 3 個のうち 3 個');
+    expect(page.notes.join(',')).toContain('変更 3 個のうち 3 個');
   });
 });

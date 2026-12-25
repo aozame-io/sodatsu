@@ -65,6 +65,9 @@ const within = (rows: readonly Row[], span: Span): Row[] =>
 const known = (values: readonly (number | null)[]): number => numbers(values).length;
 const WEIGHTS: readonly Weight[] = ['小', '中', '大'];
 
+const pct = (rows: readonly Row[], what: (row: Row) => boolean | null): number | null =>
+  share(rows.map(what)).value;
+
 export const review = definePlugin<Data>({
   name: 'review',
   title: 'レビュー',
@@ -88,8 +91,6 @@ export const review = definePlugin<Data>({
   panels({ rows, reviewers }, { period }) {
     if (rows.length === 0) return [];
     const [last, prev] = [within(rows, period.last), within(rows, period.prev)];
-    const pct = (of: readonly Row[], what: (row: Row) => boolean | null) =>
-      share(of.map(what)).value;
     const added: Panel = {
       type: 'stat',
       label: '開いた後にコミットを足した PR',

@@ -38,6 +38,25 @@ type Data = {
   days: number;
 };
 
+type Try = { at: number; ok: boolean };
+
+const triesIn = async (data: Repo['data'], environment: string): Promise<Try[]> => {
+  const all = await data.deployments();
+  return all.flatMap((one) =>
+    one.environment === environment && one.result !== null && one.finishedAt !== null
+      ? [{ at: one.finishedAt, ok: one.result === 'success' }]
+      : [],
+  );
+};
+const triesOf = async (data: Repo['data'], workflow: string): Promise<Try[]> => {
+  const all = await data.runs(workflow);
+  return all.flatMap(({ conclusion, startedAt, endedAt }) =>
+    ['success', 'failure', 'timed_out', 'startup_failure'].includes(conclusion ?? '')
+      ? [{ at: endedAt ?? startedAt, ok: conclusion === 'success' }]
+      : [],
+  );
+};
+
 /** 出せた時刻と、失敗も入れた回 */
 async function deploysOf({
   options,
@@ -49,16 +68,8 @@ async function deploysOf({
     return { source: 'リリースを出した回数', tries: null, times: await releases() };
   const tries =
     'environment' in from
-      ? (await data.deployments()).flatMap(({ environment, result, finishedAt }) =>
-          environment === from.environment && result !== null && finishedAt !== null
-            ? [{ at: finishedAt, ok: result === 'success' }]
-            : [],
-        )
-      : (await data.runs(from.workflow)).flatMap(({ conclusion, startedAt, endedAt }) =>
-          ['success', 'failure', 'timed_out', 'startup_failure'].includes(conclusion ?? '')
-            ? [{ at: endedAt ?? startedAt, ok: conclusion === 'success' }]
-            : [],
-        );
+      ? await triesIn(data, from.environment)
+      : await triesOf(data, from.workflow);
   const times = tries.filter(({ ok }) => ok).map(({ at }) => at);
   const source =
     'environment' in from
@@ -74,20 +85,19 @@ type Troubles = { list: Trouble[]; fixes: ReadonlySet<Pull> | null };
 /** 設定に書いたファイルの障害 */
 async function outsideTrouble(repo: Repo, merged: readonly Pull[]): Promise<Troubles> {
   const all = await repo.data.incidents();
-  const fixed = all.flatMap(({ fixedBy }) => fixedBy ?? []);
+  const fixed = new Set(all.flatMap(({ fixedBy }) => fixedBy ?? []));
   return {
     list: all.map(({ startedAt, resolvedAt }) => ({ at: startedAt, end: resolvedAt })),
     fixes: all.some(({ fixedBy }) => fixedBy !== null)
-      ? new Set(merged.filter(({ number }) => fixed.includes(number)))
+      ? new Set(merged.filter(({ number }) => fixed.has(number)))
       : null,
   };
 }
 
 /** 障害の始まりと終わり、障害を直した PR */
 async function troubleOf(repo: Repo, merged: readonly Pull[], label: string): Promise<Troubles> {
-  const issues = repo.data.repo.issues
-    ? (await repo.data.issues()).filter(({ labels }) => labels.includes(label))
-    : [];
+  const all = repo.data.repo.issues ? await repo.data.issues() : [];
+  const issues = all.filter(({ labels }) => labels.includes(label));
   const own = new Set(issues.map(({ number }) => number));
   const closing = (pr: Pull): boolean =>
     closesOf(pr.body, repo.name).some((number) => own.has(number));
@@ -198,6 +208,13 @@ function levels(data: Data, { now }: Period) {
   };
 }
 
+const stage = (name: string, values: number[]): (string | number | null)[] => [
+  name,
+  round1(median(values)),
+  round1(quantile(values, 0.75)),
+  values.length,
+];
+
 export const delivery = definePlugin<Data>({
   name: 'delivery',
   title: 'デリバリーの 5 指標（DORA）',
@@ -246,12 +263,6 @@ export const delivery = definePlugin<Data>({
     const [last, prev] = [measure([data], period.last), measure([data], period.prev)];
     const lv = levels(data, period);
     const { incidents, fixesKnown, source } = data;
-    const stage = (name: string, values: number[]): (string | number | null)[] => [
-      name,
-      round1(median(values)),
-      round1(quantile(values, 0.75)),
-      values.length,
-    ];
     const panels: Panel[] = [
       {
         type: 'stat',

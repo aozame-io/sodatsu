@@ -1,7 +1,15 @@
 /** 見る人の立場を選ぶ引き出し。「めくる」の順番と、「組む」の最初の形が変わる。 */
-import { BugIcon, FlaskIcon, GridIcon, HeartIcon, UserIcon, UsersIcon } from '@soroe/icons/preact';
+import {
+  type BugIcon,
+  FlaskIcon,
+  GridIcon,
+  HeartIcon,
+  UserIcon,
+  UsersIcon,
+} from '@soroe/icons/preact';
 import { ChoiceCard, Choices, Drawer, Muted, Stack, useToast } from '@soroe/ui/preact';
 
+import { keysOf } from '../keys.ts';
 import { type RoleId, ROLES } from '../view/roles.ts';
 import { panelsFor } from '../view/view.ts';
 import { useApp } from './parts.tsx';
@@ -15,13 +23,13 @@ const ICONS: Record<RoleId, typeof BugIcon> = {
 };
 
 export function RoleDrawer() {
-  const { screen, view, setView } = useApp();
+  const { screen, view, saveView } = useApp();
   const toast = useToast();
   const choose = (role: RoleId | null): void => {
     const before = view;
-    setView({ ...view, role, panels: panelsFor(role, screen.choices) });
+    saveView({ ...view, role, panels: panelsFor(role, screen.choices) });
     toast(role === null ? 'どこにも寄せない形にした' : `「${ROLES[role].title}」の形にした`, {
-      action: { label: '元に戻す', onPress: () => setView(before) },
+      action: { label: '元に戻す', onPress: () => saveView(before) },
     });
   };
   const card = (
@@ -50,9 +58,10 @@ export function RoleDrawer() {
         </Muted>
         <Choices role="radiogroup" label="見る人">
           {card(null, 'まんべんなく', '悪くなったものから、変化の大きい順', <GridIcon />)}
-          {Object.entries(ROLES).map(([id, { title, about }]) => {
-            const Icon = ICONS[id as RoleId];
-            return card(id as RoleId, title, about, <Icon />);
+          {keysOf(ROLES).map((id) => {
+            const Icon = ICONS[id];
+            const { title, about } = ROLES[id];
+            return card(id, title, about, <Icon />);
           })}
         </Choices>
       </Stack>

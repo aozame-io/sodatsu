@@ -68,6 +68,11 @@ const middle = (rows: readonly Row[]): number | null =>
 const stage = (rows: readonly Row[], name: Stage): number[] =>
   numbers(rows.map(({ stages }) => stages[name]));
 
+const side = (rows: readonly Row[], name: Stage) => {
+  const values = stage(rows, name);
+  return { value: round1(median(values)), count: values.length };
+};
+
 export const cycleTime = definePlugin<Row[]>({
   name: 'cycle-time',
   title: 'サイクルタイム',
@@ -76,7 +81,8 @@ export const cycleTime = definePlugin<Row[]>({
   lead: '最初のコミットから、PR が入るまで。どの段階で時間がかかっているかを見る。',
   async collect({ repo, period }) {
     const hours = hoursOf(repo, period);
-    return (await facts(repo)).flatMap((one) =>
+    const allFacts = await facts(repo);
+    return allFacts.flatMap((one) =>
       one.pull.merged === null ? [] : [stagesOf(one, one.pull.merged, hours)],
     );
   },
@@ -168,10 +174,6 @@ export const cycleTime = definePlugin<Row[]>({
   ],
   findings(rows, { period }) {
     const [last, prev] = [within(rows, period.last), within(rows, period.prev)];
-    const side = (of: readonly Row[], name: Stage) => {
-      const values = stage(of, name);
-      return { value: round1(median(values)), count: values.length };
-    };
     const slow = { kind: 'amount', unit: '時間', better: 'down', least: 1 } as const;
     return changes(
       [

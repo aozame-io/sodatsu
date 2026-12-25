@@ -46,10 +46,10 @@ export const lines = (pr: Pull): number => pr.netAdditions + pr.netDeletions;
 export const wait = (pr: Merged): number => minutes(pr.created, pr.merged);
 
 /** 一発で通った PR か。PR の CI が一度も落ちず、入れた後の既定ブランチも落とさなかった。CI が走っていなければ null */
-export const firstPass = (checks: Checks | undefined): boolean | null =>
-  checks === undefined || checks.fails === null
-    ? null
-    : checks.fails === 0 && checks.brokeMain !== true;
+export function firstPass(checks: Checks | undefined): boolean | null {
+  const fails = checks?.fails ?? null;
+  return fails === null ? null : fails === 0 && checks?.brokeMain !== true;
+}
 
 /** null を除いた中で、true の割合と、数えた数 */
 export function share(values: readonly (boolean | null)[]): {

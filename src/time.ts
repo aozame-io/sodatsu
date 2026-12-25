@@ -26,6 +26,13 @@ export function floor(at: number, bucket: Bucket, tz: number): number {
   return start - monday - tz * HOUR;
 }
 
+/** from から to まで（to も入る）、step ずつ進めた時刻 */
+export const steps = (from: number, to: number, step: number): number[] =>
+  Array.from(
+    { length: Math.max(0, Math.floor((to - from) / step) + 1) },
+    (_, i) => from + i * step,
+  );
+
 /** 2 つの時刻の間の分（小数 1 桁） */
 export const minutes = (from: number, to: number): number => Math.round((to - from) / 6000) / 10;
 
@@ -52,13 +59,8 @@ export function elapsed(from: number, to: number, tz: number, work?: WorkHours):
   if (work === undefined) return to - from;
   const days = work.days ?? [1, 2, 3, 4, 5];
   const [start, end] = [from + tz * HOUR, to + tz * HOUR];
-  let total = 0;
-  for (let day = Math.floor(start / DAY) * DAY; day < end; day += DAY) {
-    if (!days.includes(new Date(day).getUTCDay())) continue;
-    total += Math.max(
-      0,
-      Math.min(end, day + work.to * HOUR) - Math.max(start, day + work.from * HOUR),
-    );
-  }
-  return total;
+  return steps(Math.floor(start / DAY) * DAY, end - 1, DAY)
+    .filter((day) => days.includes(new Date(day).getUTCDay()))
+    .map((day) => Math.min(end, day + work.to * HOUR) - Math.max(start, day + work.from * HOUR))
+    .reduce((total, length) => total + Math.max(0, length), 0);
 }

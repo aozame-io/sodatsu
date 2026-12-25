@@ -73,12 +73,6 @@ export const labels = (groups?: LabelGroups): Plugin<LabelRow[]> =>
         type: 'table',
         title: group,
         head: ['ラベル', '入った PR', '行の中央値', '入るまで（分、中央値）', '一発で通った'],
-        rows: mine.map(({ name, pulls, lines, wait, passed }) => [
-          name,
-          pulls,
-          lines,
-          wait,
-          passed,
-        ]),
+        rows: mine.map((row) => [row.name, row.pulls, row.lines, row.wait, row.passed]),
       })),
   });

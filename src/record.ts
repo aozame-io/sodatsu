@@ -15,6 +15,7 @@ import { join } from 'node:path';
 
 // 道具を動かすたびに起きるので、軽いものだけを読む
 import { formatWork } from './data/aiWork.ts';
+import { rec } from './json.ts';
 
 type Spent = Record<string, number>;
 export type State = {
@@ -53,8 +54,9 @@ export function onHook(before: State, event: string, model: string | null, now: 
   const state = { ...before, model: model ?? before.model };
   switch (event) {
     // 前の番が終わりを告げずに切れていたら、最後に数えた所までにする
-    case 'UserPromptSubmit':
+    case 'UserPromptSubmit': {
       return { ...state, mark: now, waiting: false, running: 0 };
+    }
     case 'PreToolUse':
     case 'PostToolUse':
     case 'PostToolUseFailure': {
@@ -62,16 +64,20 @@ export function onHook(before: State, event: string, model: string | null, now: 
       return { ...(state.mark === null ? { ...state, mark: now } : count(state, now)), running };
     }
     // 次の出来事までは、人が答えるのを待った時間とみなして数えない。その道具が動いた時間も落ちる
-    case 'PermissionRequest':
+    case 'PermissionRequest': {
       return { ...count(state, now), waiting: true };
+    }
     case 'Stop':
     case 'StopFailure':
-    case 'Interrupt':
+    case 'Interrupt': {
       return { ...count(state, now), mark: null, waiting: false, running: 0 };
-    case 'SessionEnd':
+    }
+    case 'SessionEnd': {
       return { ...state, mark: null, waiting: false, running: 0 };
-    default:
+    }
+    default: {
       return state;
+    }
   }
 }
 
@@ -85,10 +91,10 @@ export function onPrepare(
   const state = before.running > 0 ? count(before, now) : before;
   // 名前が後から分かった分は、その名前に足す
   const spent: Spent = {};
-  for (const [key, ms] of Object.entries(state.spent)) {
+  Object.entries(state.spent).forEach(([key, ms]) => {
     const model = key === NAMELESS ? (state.model ?? NAMELESS) : key;
     spent[model] = (spent[model] ?? 0) + ms;
-  }
+  });
   const lines = Object.entries(spent)
     .filter(([, ms]) => ms >= 500)
     .map(([model, ms]) => formatWork({ tool, model: model || null, seconds: ms / 1000 }));
@@ -110,10 +116,11 @@ export function onCommitted(state: State): State {
 
 const DIR = process.env['AI_WORK_DIR'] ?? join(homedir(), '.cache', 'ai-work');
 const fileOf = (tool: string, session: string): string =>
-  join(DIR, `${tool}-${session}`.replaceAll(/[^\w.-]/g, '_') + '.json');
+  join(DIR, `${`${tool}-${session}`.replaceAll(/[^\w.-]/gu, '_')}.json`);
 
 function read(file: string): State {
   try {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- このファイルの save が書いたもの。壊れていれば、JSON.parse が落ちて EMPTY になる
     return { ...EMPTY, ...(JSON.parse(readFileSync(file, 'utf8')) as Partial<State>) };
   } catch {
     return EMPTY;
@@ -133,7 +140,7 @@ function save(file: string, state: State): void {
 export function current(
   env: NodeJS.ProcessEnv = process.env,
 ): { tool: string; file: string } | null {
-  const [, tool, session] = /^([^:]+):(.+)$/.exec(env['AI_WORK_SESSION'] ?? '') ?? [];
+  const [, tool, session] = /^([^:]+):(.+)$/u.exec(env['AI_WORK_SESSION'] ?? '') ?? [];
   if (tool !== undefined && session !== undefined) return { tool, file: fileOf(tool, session) };
   const seen = [
     ['claude-code', env['CLAUDE_CODE_SESSION_ID']] as const,
@@ -149,7 +156,7 @@ function main([command, ...rest]: string[]): void {
   const now = Date.now();
   if (command === 'hook') {
     const tool = rest[rest.indexOf('--tool') + 1] ?? 'unknown';
-    const input = JSON.parse(readFileSync(0, 'utf8')) as Record<string, unknown>;
+    const input = rec(JSON.parse(readFileSync(0, 'utf8')));
     const { session_id: session, hook_event_name: event, model } = input;
     if (typeof session !== 'string' || typeof event !== 'string') return;
     const file = fileOf(tool, session);

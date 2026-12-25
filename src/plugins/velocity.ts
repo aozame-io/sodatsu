@@ -20,14 +20,11 @@ import {
 import { lines, type Merged, mergedOf, perRepo } from './shared.ts';
 import { linker } from './tickets.ts';
 
-const POINTS = /^(?:sp|points?|story[ -]?points?|estimate)[\s:/=-]*(\d+(?:\.\d+)?)$/i;
+const POINTS = /^(?:sp|points?|story[ -]?points?|estimate)[\s:/=-]*(\d+(?:\.\d+)?)$/iu;
 /** ラベルに書いた見積もり。無ければ null */
 export function pointsOf(labels: readonly string[], pattern: RegExp = POINTS): number | null {
-  for (const label of labels) {
-    const found = pattern.exec(label)?.[1];
-    if (found !== undefined && Number.isFinite(Number(found))) return Number(found);
-  }
-  return null;
+  const found = labels.map((label) => Number(pattern.exec(label)?.[1] ?? Number.NaN));
+  return found.find((value) => Number.isFinite(value)) ?? null;
 }
 
 /** by と detail は、見分けた手がかり。分け方を設定で決めていれば無い */
@@ -83,8 +80,8 @@ function reasons(rows: readonly Work[], doubts: readonly Doubt[]): Panel[] {
       title: '何を見て分けたか（全期間）',
       head: ['手がかり', 'PR', '割合（%）'],
       rows: CLUES.flatMap((clue) => {
-        const count = rows.filter(({ by }) => by === clue).length;
-        return count === 0 ? [] : [[clue, count, percent(count, rows.length)]];
+        const { length } = rows.filter(({ by }) => by === clue);
+        return length === 0 ? [] : [[clue, length, percent(length, rows.length)]];
       }),
     },
     {
@@ -104,11 +101,11 @@ function reasons(rows: readonly Work[], doubts: readonly Doubt[]): Panel[] {
             type: 'table' as const,
             title: 'このリポジトリでは当てにしなかった手がかり',
             head: ['手がかり', 'それだけで見ると', '合っていた（%）', '比べた PR'],
-            rows: doubts.map(({ by, purpose, right, count }) => [
-              by,
-              purpose,
-              percent(right, count),
-              count,
+            rows: doubts.map((doubt) => [
+              doubt.by,
+              doubt.purpose,
+              percent(doubt.right, doubt.count),
+              doubt.count,
             ]),
           },
         ]),

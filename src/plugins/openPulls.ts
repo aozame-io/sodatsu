@@ -4,7 +4,7 @@ import { InboxIcon } from '@soroe/icons/preact';
 import type { Pull } from '../github/pulls.ts';
 import type { Point } from '../period.ts';
 import { definePlugin } from '../plugin.ts';
-import { DAY, HOUR, short } from '../time.ts';
+import { DAY, HOUR, short, steps } from '../time.ts';
 import { perRepo } from './shared.ts';
 
 export type Stacked = {
@@ -22,6 +22,7 @@ export function stackOf(pulls: readonly Pull[]): Stacked[] {
     open.find((o) => o !== pr && o.branch === pr.base);
   const chain = (pr: Pull): Pull[] => {
     const out: Pull[] = [];
+    // oxlint-disable-next-line no-restricted-syntax -- 積んだ先を 1 つずつ辿り、輪になっていれば止まる
     for (
       let at = parentOf(pr);
       at !== undefined && at !== pr && !out.includes(at);
@@ -59,16 +60,18 @@ export const openPulls = definePlugin<Data>({
     if (pulls.length === 0) return [];
     const unit = period.bucket === 'hour' ? HOUR : DAY;
     const first = Math.min(...pulls.map(({ created }) => created));
-    const points: Point[] = [];
     // 期間が長いときも、点は 60 個くらいにする
     const step = unit * Math.max(1, Math.ceil((period.now - first) / unit / 60));
-    for (let at = period.now; at >= first; at -= step) {
-      points.unshift({
-        label: short(at, unit === HOUR ? 'hour' : 'day', period.tz),
-        value: pulls.filter(({ created, closed }) => created <= at && (closed ?? Infinity) > at)
-          .length,
+    const points = steps(0, period.now - first, step)
+      .toReversed()
+      .map((ago): Point => {
+        const at = period.now - ago;
+        return {
+          label: short(at, unit === HOUR ? 'hour' : 'day', period.tz),
+          value: pulls.filter(({ created, closed }) => created <= at && (closed ?? Infinity) > at)
+            .length,
+        };
       });
-    }
     const bottoms = stack.filter(({ below }) => below === 0).toSorted((a, b) => b.above - a.above);
     return [
       { type: 'stat', label: '開いている PR', value: open, unit: '本' },

@@ -30,7 +30,7 @@ export function digest(report: Report, page: Page): string {
       .slice(0, most)
       .map(
         ({ tone, text, repo }) =>
-          `・${repo === undefined ? '' : `${repo} `}${MARK[tone]}: ${text.replaceAll(/\s+/g, ' ')}`,
+          `・${repo === undefined ? '' : `${repo} `}${MARK[tone]}: ${text.replaceAll(/\s+/gu, ' ')}`,
       ),
     ...(rest > 0 ? [`ほかに ${rest} 件ある。`] : []),
     ...(failed > 0 ? [`取れなかった指標が ${failed} 個ある。`] : []),

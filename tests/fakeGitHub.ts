@@ -1,5 +1,6 @@
 /** 試験で使う、にせの GitHub。答えの形は REST に合わせる。 */
 import type { Api } from '../src/github/client.ts';
+import { must } from './must.ts';
 
 const HOUR = 3_600_000;
 /** 同じ PR の 2 回目の CI の id は、これだけ離す */
@@ -61,7 +62,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
   const api: Api = async (path) => {
     calls.push(path);
     const url = new URL(path, 'https://api.github.com/');
-    const [, , owner, name, ...rest] = url.pathname.split('/');
+    const [owner = '', name = '', ...rest] = url.pathname.split('/').slice(2);
     const repo = repos[`${owner}/${name}`];
     if (repo === undefined) throw new Error(`gh api ${path}: HTTP 404`);
     const pulls = (repo.pulls ?? []).map((pull, i) => ({ ...pull, number: i + 1 }));
@@ -81,10 +82,10 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
     const at = rest.join('/');
     const more = repo.more?.[at];
     if (more !== undefined) return paged(more, url);
-    if (/^pulls\/\d+\/reviews$/.test(at)) return [];
-    const one = /^pulls\/(\d+)(?:\/(\w+))?$/.exec(at);
+    if (/^pulls\/\d+\/reviews$/u.test(at)) return [];
+    const one = /^pulls\/(\d+)(?:\/(\w+))?$/u.exec(at);
     if (one !== null) {
-      const pull = pulls[Number(one[1]) - 1]!;
+      const pull = must(pulls[Number(one[1]) - 1]);
       if (one[2] === 'files')
         return pull.files ?? [{ filename: 'src/a.ts', additions: 10, deletions: 0 }];
       if (one[2] === 'commits' && pull.commits !== undefined)
@@ -200,18 +201,18 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
         })),
       };
     }
-    const commit = /^commits\/(.+)$/.exec(at)?.[1];
+    const commit = /^commits\/(.+)$/u.exec(at)?.[1];
     if (commit !== undefined) {
       const files = pulls.flatMap((p) =>
         (p.commits ?? []).filter((_, i) => sha(p.number, i) === commit),
       )[0];
       return {
         sha: commit,
-        commit: { committer: { date: ago(/^old/.test(commit) ? 400 : 5) } },
+        commit: { committer: { date: ago(commit.startsWith('old') ? 400 : 5) } },
         files: (files ?? []).map((filename) => ({ filename })),
       };
     }
-    const attempt = /^actions\/runs\/(\d+)\/(?:attempts\/\d+\/)?(jobs|attempts\/1)$/.exec(at);
+    const attempt = /^actions\/runs\/(\d+)\/(?:attempts\/\d+\/)?(jobs|attempts\/1)$/u.exec(at);
     const tried = tries.find(({ id }) => id === Number(attempt?.[1]));
     if (attempt?.[2] === 'attempts/1')
       return { conclusion: tried?.first ?? 'failure', updated_at: ago((tried?.at ?? 0) - 0.1) };
@@ -236,10 +237,10 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
         ],
       };
     }
-    const jobs = /^actions\/runs\/(\d+)\/jobs$/.exec(at.replace(/\/attempts\/\d+/, ''));
+    const jobs = /^actions\/runs\/(\d+)\/jobs$/u.exec(at.replace(/\/attempts\/\d+/u, ''));
     if (jobs !== null) {
       // 用意に 1 分、そのあと、空きを 30 秒待ってから試験。最後の 30 秒は後片付け
-      const pull = pulls[(Number(jobs[1]) % SECOND) - 1]!;
+      const pull = must(pulls[(Number(jobs[1]) % SECOND) - 1]);
       const end = pull.opened - (pull.minutes ?? 6) / 60;
       const job = (label: string, queued: number, start: number, done: number) => ({
         name: label,

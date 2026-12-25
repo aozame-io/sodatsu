@@ -1,6 +1,6 @@
 /** soroe のレポートに、PR のリスクを足す設定。`bun src/cli.ts build --config examples/soroe.config.ts` */
 import { defineConfig, standard } from '../src/index.ts';
-import { prRisk, type Reading } from './pr-risk.ts';
+import { prRisk, type Reading } from './prRisk.ts';
 
 /**
  * soroe の「レビューの手引き」のコメント。項目ごとの点の表があり、PR の点は一番高い項目の点。

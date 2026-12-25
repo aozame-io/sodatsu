@@ -30,9 +30,9 @@ type Goals = {
 type Rule = {
   text: string;
   /** 守れたか。目標に関わらない PR は null */
-  kept(row: Merged): boolean | null;
+  kept: (row: Merged) => boolean | null;
   /** 開いている PR が、もう越えているときの今の値 */
-  over(row: Open): string | null;
+  over: (row: Open) => string | null;
 };
 
 const asHours = (value: number): string => `${round1(value)?.toLocaleString('ja-JP')} 時間`;
@@ -41,9 +41,8 @@ async function read({ repo, period }: CollectContext): Promise<Goals | null> {
   const wanted = repo.options.goals;
   if (wanted === undefined) return null;
   const hours = hoursOf(repo, period);
-  const drafts = new Set(
-    (await repo.data.pulls()).filter(({ draft }) => draft).map(({ number }) => number),
-  );
+  const pulls = await repo.data.pulls();
+  const drafts = new Set(pulls.filter(({ draft }) => draft).map(({ number }) => number));
   const all = await facts(repo);
   return {
     wanted,

@@ -7,6 +7,7 @@ import { incidentOf, readOutside, ticketOf } from '../src/data/outside.ts';
 import { build, delivery, type RepoOptions, tickets, velocity } from '../src/index.ts';
 import { linker, stays } from '../src/plugins/tickets.ts';
 import { ago, fakeGitHub, type FakePull, NOW } from './fakeGitHub.ts';
+import { must } from './must.ts';
 
 const made: string[] = [];
 afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
@@ -33,7 +34,7 @@ async function run(options: Partial<RepoOptions>, pulls: FakePull[] = [], releas
     },
     { api, now: NOW, cache: await temp() },
   );
-  const page = report.pages[0]!;
+  const page = must(report.pages[0]);
   const panels = page.sections.flatMap((section) => section.panels);
   const stat = (label: string) => panels.find((p) => p.type === 'stat' && p.label === label);
   const table = (title: string) => {
@@ -92,15 +93,17 @@ describe('ファイルの形', () => {
   test('題名と人の名前は持たない', () => {
     expect(
       JSON.stringify(ticketOf(ticket('A-1', { title: '秘密の題名', assignee: 'alice' }))),
-    ).not.toMatch(/秘密|alice/);
+    ).not.toMatch(/秘密|alice/u);
   });
 
   test('JSON Lines も配列も読む。同じ id は後ろの行。読めない行は、中身を書かずに数を伝える', async () => {
     const gaps: string[] = [];
-    const read = async (rows: readonly object[] | string) =>
-      (await readOutside(await file(rows), ticketOf, (_, text) => gaps.push(text))).map(
-        ({ id, points }) => [id, points],
-      );
+    const read = async (rows: readonly object[] | string) => {
+      const outside = await readOutside(await file(rows), ticketOf, (_, text) => {
+        gaps.push(text);
+      });
+      return outside.map(({ id, points }) => [id, points]);
+    };
     expect(
       await read([ticket('A-1', { points: 1 }), ticket('A-2'), ticket('A-1', { points: 3 })]),
     ).toEqual([
@@ -115,7 +118,7 @@ describe('ファイルの形', () => {
     ]);
     expect(gaps).toEqual(['2 行は、id か時刻が読めないので使っていない']);
     await expect(readOutside('/himitsu/x.jsonl', ticketOf, () => {})).rejects.toThrow(
-      /^設定の files に書いたファイルを開けない$/,
+      /^設定の files に書いたファイルを開けない$/u,
     );
     await expect(read('[1, 2')).rejects.toThrow('配列でもない');
   });
@@ -123,7 +126,7 @@ describe('ファイルの形', () => {
 
 describe('課題', () => {
   test('PR の題名、ブランチ、本文の id で結ぶ。似た id や、数字だけの id とは結ばない', () => {
-    const of = linker(['WEB-1', 'WEB-12', '7'].map((id) => ticketOf(ticket(id))!));
+    const of = linker(['WEB-1', 'WEB-12', '7'].map((id) => must(ticketOf(ticket(id)))));
     const ids = (title: string, branch = 'x', body = '') =>
       of({ title, branch, body }).map(({ id }) => id);
     expect(ids('WEB-12: 直す')).toEqual(['WEB-12']);
@@ -187,14 +190,13 @@ describe('課題', () => {
   });
 
   test('書いていなければ出ない。開けなければ、ほかの指標は出したまま、そう伝える', async () => {
-    expect((await run({}, [pull(1)])).page.sections.map(({ plugin }) => plugin)).not.toContain(
-      'tickets',
-    );
+    const ran = await run({}, [pull(1)]);
+    expect(ran.page.sections.map(({ plugin }) => plugin)).not.toContain('tickets');
     const { page } = await run({ files: { tickets: '/himitsu/x.jsonl' } }, [pull(1)]);
     expect(page.sections.filter(({ failed }) => failed).map(({ plugin }) => plugin)).toEqual([
       'tickets',
     ]);
-    expect(page.notes.join()).toContain('課題: 設定の files に書いたファイルを開けない');
+    expect(page.notes.join(',')).toContain('課題: 設定の files に書いたファイルを開けない');
     expect(JSON.stringify(page)).not.toContain('himitsu');
   });
 });

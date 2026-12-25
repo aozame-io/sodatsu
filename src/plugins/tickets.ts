@@ -21,7 +21,7 @@ const LONGEST = 5;
 const split = (text: string): string[] =>
   text
     .toLowerCase()
-    .split(/[-_]+/)
+    .split(/[-_]+/u)
     .filter((part) => part !== '');
 /** PR の題名、ブランチの名前、本文に id が書いてある課題。数字だけの id は、ただの数と見分けられないので結ばない */
 export function linker(
@@ -29,22 +29,21 @@ export function linker(
 ): (pr: Pick<Pull, 'title' | 'branch' | 'body'>) => TicketData[] {
   const known = new Map(
     tickets
-      .filter(({ id }) => /[a-z]/i.test(id) && /\d/.test(id))
+      .filter(({ id }) => /[a-z]/iu.test(id) && /\d/u.test(id))
       .map((one) => [split(one.id).join('-'), one]),
   );
   return ({ title, branch, body }) => {
     if (known.size === 0) return [];
-    const found = new Set<TicketData>();
-    for (const word of `${title} ${branch} ${body}`.match(/[A-Za-z\d]+(?:[-_]+[A-Za-z\d]+)*/g) ??
-      []) {
+    const words = `${title} ${branch} ${body}`.match(/[A-Za-z\d]+(?:[-_]+[A-Za-z\d]+)*/gu) ?? [];
+    // 続いた部分の、どの組み合わせかが id か。`fix-WEB-12-login` なら `WEB-12`
+    const found = words.flatMap((word) => {
       const parts = split(word);
-      for (let from = 0; from < parts.length; from += 1)
-        for (let to = from + 1; to <= Math.min(parts.length, from + LONGEST); to += 1) {
-          const one = known.get(parts.slice(from, to).join('-'));
-          if (one !== undefined) found.add(one);
-        }
-    }
-    return [...found];
+      return parts.flatMap((_, from) => {
+        const rest = parts.slice(from, from + LONGEST);
+        return rest.flatMap((__, i) => known.get(rest.slice(0, i + 1).join('-')) ?? []);
+      });
+    });
+    return [...new Set(found)];
   };
 }
 
@@ -61,11 +60,11 @@ export function stays({
 }: Pick<TicketData, 'states' | 'closedAt'>): Map<string, number> {
   const out = new Map<string, number>();
   if (closedAt === null) return out;
-  for (const [i, { name, at }] of states.entries()) {
+  states.forEach(({ name, at }, i) => {
     const spent = Math.min(states[i + 1]?.at ?? closedAt, closedAt) - at;
     // 終わった後の状態（完了など）は、待っている時間ではない
     if (spent > 0) out.set(name, (out.get(name) ?? 0) + spent);
-  }
+  });
   return out;
 }
 

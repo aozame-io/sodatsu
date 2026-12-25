@@ -14,7 +14,6 @@ import { direct } from './direct.ts';
 import { goals } from './goals.ts';
 import { issues } from './issues.ts';
 import { type LabelGroups, labels } from './labels.ts';
-import { narrowed } from './narrowed.ts';
 import { openPulls } from './openPulls.ts';
 import { outcome } from './outcome.ts';
 import { output } from './output.ts';
@@ -74,7 +73,9 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
 ];
 
 /** そのまま公開のレポートに出してよいもの。authors は人の名前が出るので入れない */
-for (const { plugin } of list({})) if (plugin !== authors) ship(plugin);
+list({}).forEach(({ plugin }) => {
+  if (plugin !== authors) ship(plugin);
+});
 
 /** 最初は出さないものの名前 */
 export const EXTRA: readonly string[] = list({}).flatMap(({ plugin, extra }) =>
@@ -105,6 +106,7 @@ export function standard(options: StandardOptions = {}): Plugin[] {
     .map(({ plugin }) => plugin);
 }
 
+export { narrowed } from './narrowed.ts';
 export { isStandard } from './shipped.ts';
 export type { AiLabels, LabelGroups };
 export {
@@ -123,7 +125,6 @@ export {
   goals,
   issues,
   labels,
-  narrowed,
   openPulls,
   outcome,
   output,

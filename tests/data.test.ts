@@ -108,7 +108,7 @@ describe('取りこぼし', () => {
     const moved =
       (api: Api): Api =>
       async (path) => {
-        if (/actions\/runs\/2\/.*jobs/.test(path)) throw new ApiError(404, path, '');
+        if (/actions\/runs\/2\/.*jobs/u.test(path)) throw new ApiError(404, path, '');
         const got = await api(path);
         if (!path.includes('/actions/runs?')) return got;
         const { workflow_runs: runs, ...rest } = got as { workflow_runs: { id: number }[] };
@@ -121,8 +121,9 @@ describe('取りこぼし', () => {
         };
       };
     const { data } = await open({ pulls: pulls(3) }, {}, moved);
+    const allRuns = await data.runs();
     const minutes = new Map(
-      (await data.runs()).map((run) => [
+      allRuns.map((run) => [
         run.id,
         run.endedAt === null ? null : (run.endedAt - run.startedAt) / 60_000,
       ]),
@@ -139,7 +140,8 @@ describe('取りこぼし', () => {
       if (path.includes('/pulls?') && path.endsWith('page=1')) repo.pulls.push(...pulls(1));
       return got;
     });
-    expect((await data.pulls()).map(({ number }) => number)).toEqual(
+    const allPulls = await data.pulls();
+    expect(allPulls.map(({ number }) => number)).toEqual(
       Array.from({ length: 150 }, (_, i) => i + 1),
     );
   });
@@ -164,12 +166,13 @@ describe('取りこぼし', () => {
   test('100 個を越えるファイルを変えたコミットも、全部のファイルを読む', async () => {
     const files = Array.from({ length: 250 }, (_, i) => ({ filename: `${i}.ts` }));
     const { data } = await open({}, {}, (api) => async (path) => {
-      const page = /commits\/x\?per_page=100&page=(\d)/.exec(path)?.[1];
+      const page = /commits\/x\?per_page=100&page=(\d)/u.exec(path)?.[1];
       return page === undefined
         ? api(path)
         : { files: files.slice((Number(page) - 1) * 100, Number(page) * 100) };
     });
-    expect((await data.commitFiles(['x']))[0]).toHaveLength(250);
+    const lists = await data.commitFiles(['x']);
+    expect(lists[0]).toHaveLength(250);
   });
 
   test('1 本だけ読めない PR は外して続け、何本外したかを言う', async () => {
@@ -177,7 +180,8 @@ describe('取りこぼし', () => {
       if (path.includes('/pulls/2/files')) throw new ApiError(500, path);
       return api(path);
     });
-    expect((await data.pulls()).map(({ number }) => number)).toEqual([1, 3]);
+    const allPulls = await data.pulls();
+    expect(allPulls.map(({ number }) => number)).toEqual([1, 3]);
     expect(gaps(data.coverage(), 'pulls')).toContain('1 本は、読んでいる途中で落ちた');
   });
 
@@ -198,7 +202,8 @@ describe('取りこぼし', () => {
         header: (name) => (name === 'link' && !second ? link : null),
       });
     });
-    expect((await data.issues()).map(({ number }) => number)).toEqual([1, 2, 3]);
+    const issues = await data.issues();
+    expect(issues.map(({ number }) => number)).toEqual([1, 2, 3]);
     expect(asked).toHaveLength(2);
     expect(asked[1]).toBe('repos/acme/web/issues?per_page=100&after=abc%3D');
   });
@@ -206,7 +211,7 @@ describe('取りこぼし', () => {
   test('300 ページで続きが無いと言われても、詰まっていれば、切れたと言う', async () => {
     const { data } = await open({}, { maxRows: 50_000 }, () => async (path) => {
       if (!path.includes('/issues/events')) return {};
-      const page = /page=(\d+)$/.exec(path)?.[1];
+      const page = /page=(\d+)$/u.exec(path)?.[1];
       const rows = Array.from({ length: 100 }, (_, i) => ({
         id: Number(page) * 100 + i,
         created_at: ago(1),
@@ -315,14 +320,16 @@ describe('チームで使うもの', () => {
     expect(await data.reviews()).toMatchObject([
       { number: 1, author: { login: 'ben' }, state: 'APPROVED' },
     ]);
-    expect((await data.events()).map(({ event, label }) => [event, label])).toEqual([
+    const events = await data.events();
+    expect(events.map(({ event, label }) => [event, label])).toEqual([
       ['ready_for_review', null],
       ['labeled', 'bug'],
     ]);
     expect(await data.milestones()).toMatchObject([
       { title: 'v1', dueAt: Date.parse(ago(-50)), closedAt: null },
     ]);
-    expect((await data.comments()).map(({ kind, number }) => [kind, number])).toEqual([
+    const comments = await data.comments();
+    expect(comments.map(({ kind, number }) => [kind, number])).toEqual([
       ['conversation', 1],
       ['review', 1],
     ]);
@@ -335,7 +342,8 @@ describe('チームで使うもの', () => {
   test('AI の記録は、コミットのものを、どのコミットのものか付きで読む', async () => {
     const message = '足す\n\nAI-Work: tool=codex; active=90s';
     const { data } = await open({ pulls: pulls(1, { message, body: 'AI-Work: tool=cursor' }) });
-    expect((await data.pulls())[0]?.aiWork).toEqual([
+    const allPulls = await data.pulls();
+    expect(allPulls[0]?.aiWork).toEqual([
       { tool: 'codex', model: null, seconds: 90, sha: 'web-head-1' },
     ]);
   });
@@ -343,11 +351,13 @@ describe('チームで使うもの', () => {
 
 describe('書き出し', () => {
   const read = async (dir: string, name: string) => readFile(join(dir, 'acme--web', name), 'utf8');
-  const rows = async (dir: string, name: string) =>
-    (await read(dir, name))
+  const rows = async (dir: string, name: string) => {
+    const allGot = await read(dir, name);
+    return allGot
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as Record<string, unknown>);
+  };
 
   test('種類ごとの JSON Lines。時刻は ISO 8601、CI には PR の番号が付く', async () => {
     const out = await temp();
@@ -386,7 +396,8 @@ describe('書き出し', () => {
     const out = await temp();
     const { data } = await open({ pulls: pulls(1) });
     await exportData(data, out);
-    expect((await rows(out, 'jobs.jsonl'))[0]).toMatchObject({
+    const allRows = await rows(out, 'jobs.jsonl');
+    expect(allRows[0]).toMatchObject({
       run: 1,
       attempt: 1,
       name: '用意',
@@ -396,7 +407,8 @@ describe('書き出し', () => {
 
   test('読めなかったものは、前のファイルも消して、訳を残す。ほかは書く', async () => {
     const out = await temp();
-    await exportData((await open({ pulls: pulls(1) })).data, out, { skip: HEAVY });
+    const opened = await open({ pulls: pulls(1) });
+    await exportData(opened.data, out, { skip: HEAVY });
     const denied = await open({ pulls: pulls(1) }, {}, (api) => async (path) => {
       if (path.includes('/labels')) throw new ApiError(403, path);
       return api(path);
@@ -434,12 +446,16 @@ describe('レポート', () => {
       if (path.includes('/actions/')) throw new ApiError(403, path);
       return api(path);
     });
-    expect(denied.pages[0]?.notes.join()).toContain('CI の実行: 読めなかった（HTTP 403）');
-    expect((await report((api) => api, { since: '2026-06-09' })).pages[0]?.notes).toEqual([]);
+    expect(denied.pages[0]?.notes.join(',')).toContain('CI の実行: 読めなかった（HTTP 403）');
+    const narrowed = await report((api) => api, { since: '2026-06-09' });
+    expect(narrowed.pages[0]?.notes).toEqual([]);
   });
 
   test('回数の上限に当たったら、欠けだらけのレポートを作らずに止まり、戻る時刻を伝える', async () => {
-    for (const count of [0, 10, 45])
-      await expect(report(only(count))).rejects.toThrow('2026-06-10T00:00:00+00:00 に戻る');
+    await Promise.all(
+      [0, 10, 45].map((count) =>
+        expect(report(only(count))).rejects.toThrow('2026-06-10T00:00:00+00:00 に戻る'),
+      ),
+    );
   });
 });

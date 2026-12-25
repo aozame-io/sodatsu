@@ -164,13 +164,13 @@ describe('レビュー', () => {
     });
     expect(stat(page, 'いちばん多く見た人に集まった割合')).toBe(75);
     expect(stat(page, 'ほかの人がレビューした PR')).toBe(75);
-    expect(JSON.stringify(page)).not.toMatch(/himitsu|naisho/);
+    expect(JSON.stringify(page)).not.toMatch(/himitsu|naisho/u);
   });
 
   test('レビューを使っていなければ、時間も往復も出さず、そう書く', async () => {
     const page = await one({});
     expect(stat(page, 'レビューの往復')).toBeUndefined();
     expect(JSON.stringify(page)).toContain('ほかの人のレビューは 1 つも無い');
-    expect(page.findings.map(({ text }) => text).join()).not.toContain('レビューした');
+    expect(page.findings.map(({ text }) => text).join(',')).not.toContain('レビューした');
   });
 });

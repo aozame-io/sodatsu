@@ -26,11 +26,16 @@ export type App = {
   /** ほかのリポジトリのページ。リポジトリが 1 つなら空 */
   links: Links;
   view: View;
-  setView: (view: View) => void;
+  /** 見せ方を変えて、この端末に残す */
+  saveView: (view: View) => void;
   openPull: (pull: PullRow) => void;
 };
-export const AppContext = createContext<App>(null as unknown as App);
-export const useApp = (): App => useContext(AppContext);
+export const AppContext = createContext<App | null>(null);
+export function useApp(): App {
+  const app = useContext(AppContext);
+  if (app === null) throw new Error('AppContext の外では使えない');
+  return app;
+}
 /** PR を 1 本ずつ見せる画面で使う。公開向けのレポートでは、その画面を選べない */
 export function useRows(): Rows {
   const { rows } = useApp().screen;
@@ -38,9 +43,9 @@ export function useRows(): Rows {
   return rows;
 }
 
+const last = (name: string): string => name.split('/')[1] ?? name;
 /** リポジトリの短い名前。持ち主だけが違うものがあれば、全部を出す */
 export function shortName(repo: string, all: readonly { name: string }[]): string {
-  const last = (name: string): string => name.split('/')[1] ?? name;
   return all.filter(({ name }) => last(name) === last(repo)).length > 1 ? repo : last(repo);
 }
 /** まとめのページでだけ、どのリポジトリのものかを言う */
@@ -72,6 +77,7 @@ export function RepoFilter({ children }: { children: ComponentChildren }) {
         ))}
       </Select>
       <AppContext.Provider
+        // oxlint-disable-next-line react/jsx-no-constructed-context-values -- 絞ったときだけ描き直す所なので、作り直しても困らない
         value={{ ...app, screen: { ...screen, branch, rows: { ...rows, branch } } }}
       >
         <div key={repo}>{children}</div>
@@ -86,9 +92,9 @@ const TONES = {
   neutral: { tone: 'neutral', text: '変わった' },
   thin: { tone: 'neutral', text: '数が足りない' },
 } as const;
-export const ToneBadge = ({ tone }: { tone: Finding['tone'] }) => (
-  <Badge tone={TONES[tone].tone}>{TONES[tone].text}</Badge>
-);
+export function ToneBadge({ tone }: { tone: Finding['tone'] }) {
+  return <Badge tone={TONES[tone].tone}>{TONES[tone].text}</Badge>;
+}
 
 /** 直近と、その前。押すと、その棒の数字が下に出る */
 export function HalfBars({ metric }: { metric: Metric }) {
@@ -122,7 +128,9 @@ export function HalfBars({ metric }: { metric: Metric }) {
             aria-pressed={picked === i}
             aria-label={words(i)}
             onClick={() => setPicked(picked === i ? null : i)}
-            onPointerEnter={(e) => e.pointerType === 'mouse' && setPicked(i)}
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') setPicked(i);
+            }}
           >
             {bar.value === null || bar.value === 0 ? null : (
               <i style={{ height: `${(bar.value / max) * 100}%` }} />
@@ -197,7 +205,7 @@ export function PullList({
 
 const DRAWER = 'pull-drawer';
 export const showPull = (): void =>
-  (document.getElementById(DRAWER) as HTMLDialogElement | null)?.showModal();
+  document.querySelector<HTMLDialogElement>(`#${DRAWER}`)?.showModal();
 
 /** PR 1 本の一生 */
 export function PullDrawer({ pull }: { pull: PullRow | null }) {

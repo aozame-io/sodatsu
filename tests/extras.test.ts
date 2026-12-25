@@ -47,9 +47,9 @@ async function page(
   made.push(cache);
   const { api } = fakeGitHub({ 'acme/web': repo });
   const wrapped: Api = async (path) => {
-    const at = path.replace('repos/acme/web/', '').replace(/\?.*$/, '');
+    const at = path.replace('repos/acme/web/', '').replace(/\?.*$/u, '');
     // にせの GitHub が知らない一覧は、空で答える
-    if (/^(?:tags|milestones|issues\/events|pulls\/\d+\/reviews)$/.test(at) && !(at in extra))
+    if (/^(?:tags|milestones|issues\/events|pulls\/\d+\/reviews)$/u.test(at) && !(at in extra))
       return [];
     return at in extra ? extra[at] : api(path);
   };
@@ -96,7 +96,7 @@ const pull = (over: Partial<Pull>): Pull =>
   }) as Pull;
 
 test('PR が 1 本も無ければ、何も出さない', async () => {
-  for (const plugin of [
+  const plugins = [
     collisions,
     stalls,
     openPulls,
@@ -104,8 +104,9 @@ test('PR が 1 本も無ければ、何も出さない', async () => {
     issues,
     labels({ 種類: { bug: '直し' } }),
     authors,
-  ])
-    expect((await page({}, plugin, { releases: [] })).sections).toEqual([]);
+  ];
+  const got = await Promise.all(plugins.map((plugin) => page({}, plugin, { releases: [] })));
+  expect(got.map(({ sections }) => sections)).toEqual(plugins.map(() => []));
 });
 
 test('同時に開いている PR は、開いた瞬間の数で分ける', async () => {
@@ -183,7 +184,10 @@ describe('すぐ書き直された行', () => {
     }
     return walk(lines(), defaultCategories, window * 1000, now * 1000);
   };
-  const count = async (log: string) => (await read(log)).fates;
+  const count = async (log: string) => {
+    const allGot = await read(log);
+    return allGot.fates;
+  };
   const file = (at: number, hunks: string, name = 'src/a.ts') =>
     `commit ${at}\n\ndiff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n${hunks}\n`;
 
@@ -204,10 +208,14 @@ describe('すぐ書き直された行', () => {
   });
 
   test('名前が変わったファイルの行は、入り直したことにしない。中身が記号で始まっても読み違えない', async () => {
-    const log =
-      file(1, '@@ -0,0 +1,2 @@\n+-- a/x\n+++ b/y') +
-      'commit 5\n\ndiff --git a/src/a.ts b/src/b.ts\nsimilarity index 100%\nrename from src/a.ts\nrename to src/b.ts\n' +
-      file(8, '@@ -1,2 +0,0 @@\n--- a/x\n-++ b/y', 'src/b.ts');
+    const log = `${file(
+      1,
+      '@@ -0,0 +1,2 @@\n+-- a/x\n+++ b/y',
+    )}commit 5\n\ndiff --git a/src/a.ts b/src/b.ts\nsimilarity index 100%\nrename from src/a.ts\nrename to src/b.ts\n${file(
+      8,
+      '@@ -1,2 +0,0 @@\n--- a/x\n-++ b/y',
+      'src/b.ts',
+    )}`;
     expect(await count(log)).toEqual([{ category: '製品コード', added: 2, rewritten: 2 }]);
   });
 
@@ -219,7 +227,8 @@ describe('すぐ書き直された行', () => {
       file(25, '@@ -3,3 +3,2 @@\n-新\n-二\n-三\n+直\n+直'),
       file(26, '@@ -0,0 +1 @@\n+x', 'bun.lock'),
     ].join('');
-    expect((await read(log)).works).toEqual([
+    const allGot = await read(log);
+    expect(allGot.works).toEqual([
       { at: 1000, fresh: 3, young: 0, old: 0 },
       { at: 20_000, fresh: 2, young: 0, old: 1 },
       { at: 25_000, fresh: 0, young: 1, old: 2 },
@@ -272,12 +281,7 @@ describe('リリース', () => {
       ],
     });
     expect(stat(got, 'リリース')).toBe(2);
-    const table = rows(got, 'リリースごと').map(([tag, , prs, , , , early, , downloads]) => [
-      tag,
-      prs,
-      early,
-      downloads,
-    ]);
+    const table = rows(got, 'リリースごと').map((row) => [row[0], row[2], row[6], row[8]]);
     expect(table).toEqual([
       ['v1', 1, null, null],
       ['v30', 1, 1, 7],
@@ -290,7 +294,10 @@ describe('リリース', () => {
       tags: [{ name: 'v1.0.0-rc.1', commit: { sha: 'x' } }],
       'commits/x': { commit: { committer: { date: ago(20) } } },
     });
-    expect(panelsOf(got)[0]).toMatchObject({ value: 1, hint: expect.stringContaining('タグ') });
+    expect(panelsOf(got)[0]).toMatchObject({
+      value: 1,
+      hint: expect.stringContaining('タグ') as string,
+    });
     expect(rows(got, 'リリースごと')[0]?.[0]).toBe('v1.0.0-rc.1（プレ）');
   });
 
@@ -306,11 +313,11 @@ describe('リリース', () => {
     const got = await page({ pulls }, releaseContents, {
       releases: [],
       tags,
-      ...Object.fromEntries(dates),
+      ...(Object.fromEntries(dates) as Record<string, object>),
     });
     expect(panelsOf(got)[0]).toMatchObject({
       value: 50,
-      hint: expect.stringContaining('時刻を読んでいないもの 10 個は入れずに'),
+      hint: expect.stringContaining('時刻を読んでいないもの 10 個は入れずに') as string,
     });
   });
 
@@ -331,17 +338,9 @@ describe('リリース', () => {
   });
 
   test('プレリリースの形の名前', () => {
-    for (const tag of [
-      'v1.0.0-rc.1',
-      '1.0.0b1',
-      '1.0.0rc2',
-      '2.0.dev0',
-      'pkg@1.0.0-next.3',
-      '1.0-beta',
-    ])
-      expect([tag, isPre(tag)]).toEqual([tag, true]);
-    for (const tag of ['v1.0.0', '1.0', 'pkg-a@1.0.0', 'release-2024', 'v2', '1.0.0.post1'])
-      expect([tag, isPre(tag)]).toEqual([tag, false]);
+    const pre = ['v1.0.0-rc.1', '1.0.0b1', '1.0.0rc2', '2.0.dev0', 'pkg@1.0.0-next.3', '1.0-beta'];
+    const full = ['v1.0.0', '1.0', 'pkg-a@1.0.0', 'release-2024', 'v2', '1.0.0.post1'];
+    expect([...pre, ...full].filter(isPre)).toEqual(pre);
   });
 });
 
@@ -508,7 +507,8 @@ describe('ラベルと、出した人', () => {
   });
 
   test('1 人だけのリポジトリでは出さない', async () => {
-    expect((await page({ pulls: pulls.slice(0, 1) }, authors)).sections).toEqual([]);
+    const allGot = await page({ pulls: pulls.slice(0, 1) }, authors);
+    expect(allGot.sections).toEqual([]);
   });
 });
 
@@ -548,8 +548,9 @@ describe('付いてくるプラグインの選び方', () => {
     const closed = await read([]);
     expect(closed.failures).toEqual([]);
     expect(closed.dropped).toEqual(['authors']);
-    expect(JSON.stringify(closed.pages)).not.toMatch(/kou|otsu/);
-    expect(JSON.stringify((await read(['authors'])).pages)).toContain('otsu');
+    expect(JSON.stringify(closed.pages)).not.toMatch(/kou|otsu/u);
+    const allGot = await read(['authors']);
+    expect(JSON.stringify(allGot.pages)).toContain('otsu');
   });
 
   test('書きかえたものは、付いてきたものとして扱わない', () => {
@@ -593,7 +594,9 @@ test('履歴が途中までのクローンでは、書き直された行を数�
     );
   const origin = join(dir, 'origin');
   git(dir, 'init', '-q', origin);
-  for (const n of [1, 2]) git(origin, 'commit', '-q', '--allow-empty', '-m', String(n));
+  ['1', '2'].forEach((text) => {
+    git(origin, 'commit', '-q', '--allow-empty', '-m', text);
+  });
   git(dir, 'clone', '-q', '--depth', '1', `file://${origin}`, 'shallow');
   const read = async (clone: string) => {
     const { api } = fakeGitHub({ 'acme/web': { pulls: [{ title: 'a', opened: 9, merged: 5 }] } });

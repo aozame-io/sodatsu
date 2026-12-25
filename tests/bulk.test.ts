@@ -55,7 +55,7 @@ const pull = (number: number, over: object = {}) => ({
 const graphOf = (row: (number: number) => object | null): { graph: Graph; asked: number[][] } => {
   const asked: number[][] = [];
   const graph: Graph = async (query) => {
-    const numbers = [...query.matchAll(/number: (\d+)/g)].map(([, number]) => Number(number));
+    const numbers = [...query.matchAll(/number: (\d+)/gu)].map(([, number]) => Number(number));
     asked.push(numbers);
     return {
       data: {
@@ -76,7 +76,7 @@ const open = async (graph: Graph, dir?: string) => {
   };
 };
 const single = (calls: readonly string[]): string[] =>
-  calls.filter((path) => /\/pulls\/\d+/.test(path));
+  calls.filter((path) => /\/pulls\/\d+/u.test(path));
 
 describe('PR をまとめて読む', () => {
   test('閉じた PR は 20 本ずつ読み、1 本ずつの API は、開いている PR にだけ使う', async () => {
@@ -105,12 +105,13 @@ describe('PR をまとめて読む', () => {
       state: 'APPROVED',
       sha: 'z',
     });
-    expect(new Set(single(calls).map((path) => /\/pulls\/(\d+)/.exec(path)?.[1]))).toEqual(
+    expect(new Set(single(calls).map((path) => /\/pulls\/(\d+)/u.exec(path)?.[1]))).toEqual(
       new Set(['50']),
     );
     // 2 回目は、控えから読む
     asked.length = 0;
-    await (await open(graph, cache)).data.pulls();
+    const opened = await open(graph, cache);
+    await opened.data.pulls();
     expect(asked).toEqual([]);
   });
 
@@ -127,7 +128,7 @@ describe('PR をまとめて読む', () => {
     expect(await data.pulls()).toHaveLength(50);
     await data.reviews();
     const read = (path: string): string[] =>
-      calls.flatMap((call) => new RegExp(`/pulls/(\\d+)${path}`).exec(call)?.[1] ?? []);
+      calls.flatMap((call) => new RegExp(`/pulls/(\\d+)${path}`, 'u').exec(call)?.[1] ?? []);
     expect(read('/files').toSorted()).toEqual(['1', '2', '3', '50']);
     expect(read('/reviews').toSorted()).toEqual(['1', '2', '3', '4', '50']);
   });

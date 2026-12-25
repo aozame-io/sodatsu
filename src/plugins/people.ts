@@ -19,10 +19,11 @@ export const people = definePlugin<Data>({
   group: '人と AI',
   async collect({ repo }) {
     const merged = mergedOf(await repo.pulls());
+    const commits = await repo.commits();
     return {
       human: merged.filter((pr) => pr.byHuman).map(wait),
       other: merged.filter((pr) => !pr.byHuman).map(wait),
-      models: (await repo.commits()).map(modelOf),
+      models: commits.map(modelOf),
     };
   },
   panels({ human, other, models }, { repo }) {

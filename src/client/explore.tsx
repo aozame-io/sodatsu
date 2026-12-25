@@ -12,6 +12,7 @@ import {
 } from '@soroe/ui/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
+import { keysOf } from '../keys.ts';
 import { median, round1 } from '../math.ts';
 import { inside } from '../period.ts';
 import { share } from '../plugins/shared.ts';
@@ -34,6 +35,9 @@ const ORDERS: Record<Order, { title: string; by: (pr: PullRow) => number }> = {
   fails: { title: 'CI 落ちが多い順', by: (pr) => (pr.fails ?? 0) + Number(pr.brokeMain === true) },
   new: { title: '新しい順', by: (pr) => pr.merged },
 };
+const orders = keysOf(ORDERS);
+/** これより遠い点は選ばない（画面の点） */
+const REACH = 28;
 
 const log = (value: number): number => Math.log10(Math.max(1, value));
 const TICKS_X = [1, 10, 100, 1000, 10_000, 100_000];
@@ -68,21 +72,25 @@ function Scatter({ pulls, chosen }: { pulls: readonly PullRow[]; chosen: Readonl
   const find = (e: { clientX: number; clientY: number }): PullRow | null => {
     const at = box.current?.getBoundingClientRect();
     if (at === undefined) return null;
-    let best: PullRow | null = null;
-    let far = 28;
-    for (const pr of chosen) {
-      const d = Math.hypot(x(pr.lines) - (e.clientX - at.left), y(pr.wait) - (e.clientY - at.top));
-      if (d < far) [best, far] = [pr, d];
-    }
-    return best;
+    const [best] = [...chosen]
+      .map((pr) => ({
+        pr,
+        far: Math.hypot(x(pr.lines) - (e.clientX - at.left), y(pr.wait) - (e.clientY - at.top)),
+      }))
+      .filter(({ far }) => far < REACH)
+      .toSorted((a, b) => a.far - b.far);
+    return best?.pr ?? null;
   };
   const rest = pulls.filter((pr) => !chosen.has(pr));
   return (
     <div>
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- 同じ PR は下の一覧から、キーボードでも開ける */}
       <div
         ref={box}
         class="scatter"
-        onPointerMove={(e) => e.pointerType === 'mouse' && setNear(find(e))}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'mouse') setNear(find(e));
+        }}
         onPointerLeave={() => setNear(null)}
         onClick={(e) => {
           const pr = find(e);
@@ -149,10 +157,25 @@ const measure = (pulls: readonly PullRow[]) => ({
   lines: round1(median(pulls.map((pr) => pr.lines))),
 });
 
-export const Explore = () => (
-  <RepoFilter>
-    <Search />
-  </RepoFilter>
+export function Explore() {
+  return (
+    <RepoFilter>
+      <Search />
+    </RepoFilter>
+  );
+}
+
+const compared = (
+  name: string,
+  mine: number | null,
+  other: number | null,
+  put: (value: number) => string,
+) => (
+  <tr>
+    <th scope="row">{name}</th>
+    <td>{mine === null ? '—' : put(mine)}</td>
+    <td>{other === null ? '—' : put(other)}</td>
+  </tr>
 );
 
 function Search() {
@@ -177,14 +200,7 @@ function Search() {
   const viewpoints = [...Map.groupBy(rows.pulls, (pr) => pr.viewpoint)].toSorted(
     (a, b) => b[1].length - a[1].length,
   );
-  const set = (part: Partial<Filter>): void => setFilter({ ...filter, ...part });
-  const line = (name: string, a: number | null, b: number | null, put: (v: number) => string) => (
-    <tr>
-      <th scope="row">{name}</th>
-      <td>{a === null ? '—' : put(a)}</td>
-      <td>{b === null ? '—' : put(b)}</td>
-    </tr>
-  );
+  const set = (part: Partial<Filter>): void => setFilter((now) => ({ ...now, ...part }));
   return (
     <Stack gap="xl">
       <Stack row gap="m">
@@ -255,9 +271,9 @@ function Search() {
             </tr>
           </thead>
           <tbody>
-            {line('一発で通った割合', mine.pass, other.pass, (v) => `${show(v)}%`)}
-            {line('マージ待ち', mine.wait, other.wait, long)}
-            {line('行数', mine.lines, other.lines, (v) => `${show(v)}行`)}
+            {compared('一発で通った割合', mine.pass, other.pass, (v) => `${show(v)}%`)}
+            {compared('マージ待ち', mine.wait, other.wait, long)}
+            {compared('行数', mine.lines, other.lines, (v) => `${show(v)}行`)}
           </tbody>
         </Table>
       </Card>
@@ -274,11 +290,11 @@ function Search() {
         <Select
           aria-label="並べ方"
           value={order}
-          onChange={(e) => setOrder(e.currentTarget.value as Order)}
+          onChange={(e) => setOrder(orders.find((id) => id === e.currentTarget.value) ?? order)}
         >
-          {Object.entries(ORDERS).map(([id, { title }]) => (
+          {orders.map((id) => (
             <option key={id} value={id}>
-              {title}
+              {ORDERS[id].title}
             </option>
           ))}
         </Select>

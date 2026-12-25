@@ -17,7 +17,13 @@ export function narrowed<Data>(
     name: `${plugin.name}:${name}`,
     title: `${plugin.title ?? plugin.name}（${name}）`,
     collect: ({ repo, period }) => {
-      const only: Repo = { ...repo, pulls: async () => (await repo.pulls()).filter(where) };
+      const only: Repo = {
+        ...repo,
+        pulls: async () => {
+          const allPulls = await repo.pulls();
+          return allPulls.filter(where);
+        },
+      };
       return plugin.collect({ repo: only, period });
     },
   };

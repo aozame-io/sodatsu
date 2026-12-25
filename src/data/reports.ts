@@ -3,7 +3,7 @@ import { type Json, num, rec } from '../json.ts';
 import type { CoverageData, Ratio, TestData } from './types.ts';
 
 /** 中身を見る前に、拡張子で絞る */
-export const readable = (name: string): boolean => /\.(?:xml|info|lcov|json)$/i.test(name);
+export const readable = (name: string): boolean => /\.(?:xml|info|lcov|json)$/iu.test(name);
 
 const ENTITIES: Readonly<Record<string, string>> = {
   lt: '<',
@@ -13,11 +13,11 @@ const ENTITIES: Readonly<Record<string, string>> = {
   amp: '&',
 };
 const decode = (text: string): string =>
-  text.replace(
-    /&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi,
+  text.replaceAll(
+    /&(?:#x([\da-f]+)|#(\d+)|(\w+));/giu,
     (whole, hex?: string, decimal?: string, name?: string) => {
       const code = hex === undefined ? Number(decimal) : Number.parseInt(hex, 16);
-      if (name === undefined) return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+      if (name === undefined) return code <= 0x10_ff_ff ? String.fromCodePoint(code) : whole;
       return ENTITIES[name] ?? whole;
     },
   );
@@ -27,21 +27,22 @@ type Tag = { name: string; close: boolean; empty: boolean; attributes: Record<st
 function* tags(xml: string): Generator<Tag> {
   // 注釈と CDATA の中にある、タグに見える文を飛ばす
   const pattern =
-    /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(\/?)([A-Za-z_][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+    /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(\/?)([A-Za-z_][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/gu;
+  // oxlint-disable-next-line no-restricted-syntax -- 大きな XML でも、タグを貯めずに 1 つずつ返す
   for (const [, slash, name, rest = ''] of xml.matchAll(pattern)) {
     if (name === undefined) continue;
-    const attributes: Record<string, string> = {};
-    for (const [, key = '', double, single] of rest.matchAll(
-      /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
-    ))
-      attributes[key] = decode(double ?? single ?? '');
+    const attributes: Record<string, string> = Object.fromEntries(
+      [...rest.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu)].map(
+        ([, key = '', double, single]) => [key, decode(double ?? single ?? '')],
+      ),
+    );
     yield { name, close: slash === '/', empty: rest.trimEnd().endsWith('/'), attributes };
   }
 }
 
 /** クラスの所に describe だけを書く道具もあるので、ファイルがあれば添える。絶対の道は、走らせた機械で変わるので使わない */
 function suiteOf({ classname = '', file = '' }: Record<string, string>): string {
-  const path = /^(?:\/|[A-Za-z]:)/.test(file) || classname.includes(file) ? '' : file;
+  const path = /^(?:\/|[A-Za-z]:)/u.test(file) || classname.includes(file) ? '' : file;
   return [path, classname].filter(Boolean).join(' › ');
 }
 
@@ -49,6 +50,7 @@ function suiteOf({ classname = '', file = '' }: Record<string, string>): string 
 export function junit(xml: string): TestData[] {
   const out: TestData[] = [];
   let now: TestData | null = null;
+  // oxlint-disable-next-line no-restricted-syntax -- どの試験の中かを持って、タグを順に読む
   for (const { name, close, attributes } of tags(xml)) {
     if (name === 'testcase' && !close) {
       const seconds = Number((attributes['time'] ?? '').replaceAll(',', '') || Number.NaN);
@@ -92,9 +94,11 @@ function totals(lines: Lines, branches: Branches): CoverageData | null {
 function lcov(texts: readonly string[]): CoverageData | null {
   const lines: Lines = new Map();
   const branches = new Map<string, number>();
+  // oxlint-disable-next-line no-restricted-syntax -- ファイルごとに、どのソースの行かを初めから数え直す
   for (const text of texts) {
     let file = '';
-    for (const row of text.split(/\r?\n/)) {
+    // oxlint-disable-next-line no-restricted-syntax -- どのソースの行かを持って、順に読む
+    for (const row of text.split(/\r?\n/u)) {
       if (row.startsWith('SF:')) {
         file = row.slice(3);
         if (!lines.has(file)) lines.set(file, new Map());
@@ -117,10 +121,12 @@ function lcov(texts: readonly string[]): CoverageData | null {
 function cobertura(texts: readonly string[]): CoverageData | null {
   const lines: Lines = new Map();
   const branches: Branches = new Map();
+  // oxlint-disable-next-line no-restricted-syntax -- ファイルごとに、どのソースの行かを初めから数え直す
   for (const text of texts) {
     let file = '';
     // メソッドの中の行は、クラスの行にもう一度出る
     let inMethods = false;
+    // oxlint-disable-next-line no-restricted-syntax -- どのソースの行かを持って、タグを順に読む
     for (const { name, close, empty, attributes } of tags(text)) {
       if (name === 'methods') inMethods = !close && !empty;
       if (name === 'class' && !close) {
@@ -131,7 +137,7 @@ function cobertura(texts: readonly string[]): CoverageData | null {
       const line = Number(attributes['number']);
       const own = lines.get(file);
       own?.set(line, (own.get(line) ?? 0) + Number(attributes['hits']));
-      const found = /\((\d+)\/(\d+)\)/.exec(attributes['condition-coverage'] ?? '');
+      const found = /\((\d+)\/(\d+)\)/u.exec(attributes['condition-coverage'] ?? '');
       if (found === null) continue;
       const [covered, total] = [Number(found[1]), Number(found[2])];
       const had = branches.get(`${file}\n${line}`);
@@ -146,23 +152,27 @@ function cobertura(texts: readonly string[]): CoverageData | null {
 function istanbul(rows: readonly Json[]): CoverageData | null {
   const lines: Lines = new Map();
   const branches = new Map<string, number>();
-  for (const row of rows)
-    for (const [file, value] of Object.entries(row)) {
+  rows.forEach((row) => {
+    Object.entries(row).forEach(([file, value]) => {
       const { statementMap, s, b } = rec(value);
-      const own: Map<number, number> = lines.get(file) ?? new Map();
+      const own = lines.get(file) ?? new Map<number, number>();
       lines.set(file, own);
       const here = new Map<number, number>();
-      for (const [id, place] of Object.entries(rec(statementMap))) {
+      Object.entries(rec(statementMap)).forEach(([id, place]) => {
         const line = num(rec(rec(place)['start']), 'line');
         here.set(line, Math.max(here.get(line) ?? 0, num(rec(s), id)));
-      }
-      for (const [line, hits] of here) own.set(line, (own.get(line) ?? 0) + hits);
-      for (const [id, ways] of Object.entries(rec(b)))
-        for (const [way, hits] of (Array.isArray(ways) ? ways : []).entries()) {
+      });
+      here.forEach((hits, line) => {
+        own.set(line, (own.get(line) ?? 0) + hits);
+      });
+      Object.entries(rec(b)).forEach(([id, ways]) => {
+        (Array.isArray(ways) ? ways : []).forEach((hits, way) => {
           const name = JSON.stringify([file, id, way]);
           branches.set(name, (branches.get(name) ?? 0) + (Number(hits) || 0));
-        }
-    }
+        });
+      });
+    });
+  });
   const taken = [...branches.values()].filter((hits) => hits > 0).length;
   return totals(lines, new Map([['', { covered: taken, total: branches.size }]]));
 }
@@ -193,10 +203,11 @@ export function readReports(files: readonly { name: string; text: string }[]): {
     final: [] as Json[],
     summary: [] as unknown[],
   };
+  // oxlint-disable-next-line no-restricted-syntax -- 中身を見て分け、読めないものは飛ばす
   for (const { name, text } of files) {
-    const body = text.replace(/^\uFEFF/, '');
-    if (/^(?:TN|SF):/m.test(body.slice(0, 2000))) found.lcov.push(body);
-    else if (/\.json$/i.test(name)) {
+    const body = text.replace(/^\uFEFF/u, '');
+    if (/^(?:TN|SF):/mu.test(body.slice(0, 2000))) found.lcov.push(body);
+    else if (/\.json$/iu.test(name)) {
       let value: unknown = null;
       try {
         value = JSON.parse(body);

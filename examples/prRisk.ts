@@ -131,6 +131,8 @@ const H = 240;
 const LEFT = 56;
 const FLOOR = H - 26;
 
+const y = (score: number): number => 10 + (1 - score) * (FLOOR - 10);
+
 /** 横がマージした時刻、縦が点。既定ブランチが落ちた PR は、色と形（×）で分ける */
 function dots(
   prs: readonly Scored[],
@@ -143,7 +145,6 @@ function dots(
   const from = Math.min(...known.map((pr) => pr.merged));
   const span = Math.max(1, Math.max(...known.map((pr) => pr.merged)) - from);
   const x = (at: number): number => LEFT + 10 + ((at - from) / span) * (W - LEFT - 20);
-  const y = (score: number): number => 10 + (1 - score) * (FLOOR - 10);
   const when = (at: number): string => {
     const iso = new Date(at + tz * 3_600_000).toISOString();
     return `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
@@ -274,16 +275,23 @@ export function prRisk(options: RiskOptions): Plugin<RiskData> {
     lead: 'PR のコメントに付いている点を集めたもの。点は後から書き換えられるので、読んだ時点の値。',
     async collect({ repo }) {
       const scores = new Map<number, Reading & { at: number }>();
+      // oxlint-disable-next-line no-restricted-syntax -- 短いページが来るまで、次のページを読む
       for (let page = 1; ; page += 1) {
-        const rows = (await repo.api(
+        // oxlint-disable-next-line no-await-in-loop -- 上と同じ
+        const got = await repo.api(
           `issues/comments?sort=created&direction=asc&per_page=100&page=${page}`,
-        )) as Comment[];
-        for (const { body, issue_url, updated_at } of rows) {
-          const got = options.read(body ?? '');
+        );
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- GitHub の答えの形。使う列だけを書いてある
+        const rows = got as Comment[];
+        rows.forEach(({ body, issue_url, updated_at }) => {
+          const reading = options.read(body ?? '');
           // 同じ PR に 2 つあれば、新しい方
-          if (got !== null)
-            scores.set(Number(issue_url.split('/').at(-1)), { ...got, at: Date.parse(updated_at) });
-        }
+          if (reading !== null)
+            scores.set(Number(issue_url.split('/').at(-1)), {
+              ...reading,
+              at: Date.parse(updated_at),
+            });
+        });
         if (rows.length < 100) break;
       }
       const [pulls, checks] = [await repo.pulls(), await repo.checks()];
@@ -316,7 +324,9 @@ export function prRisk(options: RiskOptions): Plugin<RiskData> {
 
       const byNumber = new Map(pulls.map((pr) => [pr.number, pr]));
       const runs = await repo.pullRuns();
-      const rows = (await repo.api('pulls?state=open&per_page=100')) as OpenRow[];
+      const opened = await repo.api('pulls?state=open&per_page=100');
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 上と同じ
+      const rows = opened as OpenRow[];
       const open = rows.flatMap(({ number, draft, head }): Open[] => {
         const pr = byNumber.get(number);
         if (pr === undefined) return [];

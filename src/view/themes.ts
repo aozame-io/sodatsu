@@ -14,6 +14,9 @@ export type Theme = {
 };
 export type Themes = { list: Theme[]; still: Compared[]; bad: number; good: number };
 
+const isBad = ({ moved, others }: Theme): boolean =>
+  [...moved.map(({ finding }) => finding), ...others].some((finding) => finding?.tone === 'bad');
+
 /** 立場で先に見る分類、悪くなったものがある分類、変化の大きい分類の順 */
 export function themesOf(screen: Screen, view: View): Themes {
   const all = compareAll(screen, view.hours, view.limits);
@@ -26,8 +29,6 @@ export function themesOf(screen: Screen, view: View): Themes {
   const first: readonly string[] = view.role === null ? [] : ROLES[view.role].groups;
   const place = (group: string): number =>
     first.includes(group) ? first.indexOf(group) : first.length;
-  const isBad = ({ moved: numbers, others: said }: Theme): boolean =>
-    [...numbers.map(({ finding }) => finding), ...said].some((finding) => finding?.tone === 'bad');
   const list = names
     .map((group) => ({
       group,

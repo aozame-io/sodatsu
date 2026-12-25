@@ -45,6 +45,8 @@ const plain = (page: Page) => ({
   })),
 });
 
+const fileOf = (page: Page): string => `${(page.repo ?? '').replace('/', '--')}.html`;
+
 /** 書いたファイルの名前を返す */
 export async function write(report: Report, out: string): Promise<string[]> {
   await mkdir(out, { recursive: true });
@@ -52,7 +54,6 @@ export async function write(report: Report, out: string): Promise<string[]> {
   const { overview, pages, period } = report;
   const top = overview ?? pages[0];
   if (top === undefined) throw new UsageError('書き出すページが無い');
-  const fileOf = (page: Page): string => `${(page.repo ?? '').replace('/', '--')}.html`;
   const written = new Map<string, string>();
   const links = {
     home: 'index.html',
@@ -60,8 +61,11 @@ export async function write(report: Report, out: string): Promise<string[]> {
       overview === null ? [] : pages.map((page) => ({ name: page.repo ?? '', href: fileOf(page) })),
   };
   written.set('index.html', await html(report, top, links));
-  if (overview !== null)
-    for (const page of pages) written.set(fileOf(page), await html(report, page, links));
+  const own = overview === null ? [] : pages;
+  const made = await Promise.all(own.map((page) => html(report, page, links)));
+  own.forEach((page, i) => {
+    written.set(fileOf(page), made[i] ?? '');
+  });
   const all = overview === null ? pages : [overview, ...pages];
   written.set('report.md', all.map((page) => markdown(report, page)).join('\n'));
   written.set('digest.txt', digest(report, top));
@@ -75,6 +79,6 @@ export async function write(report: Report, out: string): Promise<string[]> {
     repos: pages.map(plain),
   };
   written.set(SUMMARY, `${JSON.stringify(summary, null, 2)}\n`);
-  for (const [name, text] of written) await writeFile(join(out, name), text);
+  await Promise.all([...written].map(([name, text]) => writeFile(join(out, name), text)));
   return names;
 }

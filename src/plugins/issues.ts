@@ -30,9 +30,9 @@ type Data = {
 
 /** 本文の「Closes #12, fixes #13」。repo（owner/name）の Issue の URL と「owner/name#12」も読む。コードの中に書いた例は読まない */
 export function closesOf(body: string, repo: string): number[] {
-  const text = body.replaceAll(/```[\s\S]*?```|`[^`\n]*`|<!--[\s\S]*?-->/g, '');
+  const text = body.replaceAll(/```[\s\S]*?```|`[^`\n]*`|<!--[\s\S]*?-->/gu, '');
   const found = text.matchAll(
-    /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)(\d+)/gi,
+    /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)(\d+)/giu,
   );
   const own = [...found].filter(
     ([, url, short]) => (url ?? short ?? repo).toLowerCase() === repo.toLowerCase(),
@@ -68,8 +68,10 @@ export const issues = definePlugin<Data>({
   group: 'Issue と反応',
   lead: 'Issue と PR のつながりは、PR の本文の「Closes #12」などで見る。画面の横の欄や、コミットの文だけでつないだものは分からない。',
   async collect({ repo }) {
-    const own = new Map((await repo.data.issues()).map((issue) => [issue.number, issue]));
-    const milestones = (await repo.data.milestones()).filter(({ state }) => state === 'open');
+    const allIssues = await repo.data.issues();
+    const own = new Map(allIssues.map((issue) => [issue.number, issue]));
+    const allMilestones = await repo.data.milestones();
+    const milestones = allMilestones.filter(({ state }) => state === 'open');
     if (own.size === 0 && milestones.length === 0)
       return {
         issues: 0,
@@ -86,12 +88,13 @@ export const issues = definePlugin<Data>({
     const pass = await passes(repo);
     const linked: Data['linked'] = { yes: [], no: [] };
     const solvedAt = new Map<number, number>();
-    for (const pr of mergedOf(await repo.pulls())) {
+    mergedOf(await repo.pulls()).forEach((pr) => {
       const closes = closesOf(pr.body, repo.name).filter((number) => own.has(number));
       linked[closes.length > 0 ? 'yes' : 'no'].push(pass.get(pr.number) ?? null);
-      for (const number of closes)
+      closes.forEach((number) => {
         solvedAt.set(number, Math.max(solvedAt.get(number) ?? 0, pr.merged));
-    }
+      });
+    });
     const reopened = new Set(
       events.flatMap(({ event, at, number }) =>
         event === 'reopened' && at > (solvedAt.get(number) ?? Infinity) ? [number] : [],

@@ -34,13 +34,14 @@ async function run(repos: Record<string, FakeRepo>, config: Partial<Config> = {}
   return { report, calls: github.calls };
 }
 const stat = (page: Page | undefined, label: string) => {
-  const panels = (page?.sections ?? []).flatMap(({ panels }) => [...panels]);
+  const panels = (page?.sections ?? []).flatMap((section) => [...section.panels]);
   const found = panels.find((p) => p.type === 'stat' && p.label === label);
   return (found as Extract<Panel, { type: 'stat' }> | undefined)?.value;
 };
 const contents = async (dir: string): Promise<string> => {
   const files = await readdir(dir);
-  return (await Promise.all(files.map((name) => readFile(join(dir, name), 'utf8')))).join('\n');
+  const texts = await Promise.all(files.map((name) => readFile(join(dir, name), 'utf8')));
+  return texts.join('\n');
 };
 
 const pulls: FakePull[] = [
@@ -54,7 +55,8 @@ const web: FakeRepo = { pulls, releases: [13], issues: [{ number: 100, created: 
 const waits = definePlugin({
   name: 'waits',
   async collect({ repo }) {
-    return (await repo.pulls()).flatMap((pr) =>
+    const allPulls = await repo.pulls();
+    return allPulls.flatMap((pr) =>
       pr.merged === null ? [] : [(pr.merged - pr.created) / 3_600_000],
     );
   },
@@ -108,7 +110,7 @@ describe('標準の指標', () => {
     const cache = await temp();
     const first = await run({ 'acme/web': web }, {}, cache);
     const second = await run({ 'acme/web': web }, {}, cache);
-    const details = (calls: string[]) => calls.filter((c) => /pulls\/\d+\/files/.test(c)).length;
+    const details = (calls: string[]) => calls.filter((c) => /pulls\/\d+\/files/u.test(c)).length;
     expect(details(first.calls)).toBe(4);
     expect(details(second.calls)).toBe(1);
     expect(second.report.pages).toEqual(first.report.pages);
@@ -156,7 +158,8 @@ describe('標準の指標', () => {
     const jobs = (calls: string[]) => calls.filter((c) => c.includes('/jobs')).length;
     // 6 時間を越える 2 回は、終わりの時刻を確かめるために読む
     expect(jobs(first.calls)).toBe(24 + 2);
-    expect(jobs((await run({ 'acme/web': repo }, only, cache)).calls)).toBe(0);
+    const ran = await run({ 'acme/web': repo }, only, cache);
+    expect(jobs(ran.calls)).toBe(0);
   });
 
   test('without で外せる', async () => {
@@ -217,14 +220,14 @@ describe('複数のリポジトリ', () => {
   });
 
   test('変わった所は、リポジトリごとに分ける', async () => {
-    const pulls = (hours: number, ci: FakePull['ci']): FakePull[] =>
+    const dozen = (hours: number, ci: FakePull['ci']): FakePull[] =>
       Array.from({ length: 12 }, () => ({
         title: '✨ 足す',
         opened: hours,
         merged: hours - 1,
         ci: ci ?? [],
       }));
-    const worse: FakeRepo = { pulls: [...pulls(30, ['success']), ...pulls(5, ['failure'])] };
+    const worse: FakeRepo = { pulls: [...dozen(30, ['success']), ...dozen(5, ['failure'])] };
     const { report } = await run({ 'acme/worse': worse, 'acme/web': web }, { bucket: 'hour' });
     const out = await temp();
     await write(report, out);
@@ -253,14 +256,14 @@ describe('公開のレポート', () => {
   const secret = { 'acme/web': web, 'acme/himitsu': { ...web, private: true } };
 
   test('非公開リポジトリがあると止まる。名前は書かず、順番で伝える', async () => {
-    const error = await run(secret).catch((e: unknown) => String(e));
+    const error = await run(secret).catch(String);
     expect(error).toContain('repos の 2 番目は非公開');
     expect(error).not.toContain('himitsu');
   });
 
   test('読めないリポジトリも、名前を書かずに伝える', async () => {
     const error = await run({ 'acme/web': web }, { repos: ['acme/web', 'acme/himitsu'] }).catch(
-      (e: unknown) => String(e),
+      String,
     );
     expect(error).toContain('repos の 2 番目を読めない');
     expect(error).not.toContain('himitsu');
@@ -291,7 +294,8 @@ describe('公開のレポート', () => {
 
   test('標準と同じ名前を付けても、標準のふりはできない', async () => {
     const plugins = [definePlugin({ ...waits, name: 'output' })];
-    expect((await run({ 'acme/web': web }, { plugins })).report.dropped).toEqual(['output']);
+    const ran = await run({ 'acme/web': web }, { plugins });
+    expect(ran.report.dropped).toEqual(['output']);
   });
 
   test('標準の指標は、PR の題名も、外から渡した頼みごとの時刻も書かない', async () => {
@@ -301,7 +305,7 @@ describe('公開のレポート', () => {
         repos: [
           {
             repo: 'acme/web',
-            requests: { pattern: /Closes #(\d+)/, startedAt: { '100': ago(41) } },
+            requests: { pattern: /Closes #(\d+)/u, startedAt: { '100': ago(41) } },
           },
         ],
       },
@@ -354,6 +358,7 @@ describe('自作のプラグイン', () => {
     await expect(wrong({ repos: ['acme/web', 'Acme/Web'] })).rejects.toThrow('2 回');
     await expect(wrong({ plugins: [waits, waits] })).rejects.toThrow('2 つある');
     await expect(wrong({ publish: ['typo'] })).rejects.toThrow('typo');
+    // oxlint-disable-next-line eslint/no-script-url -- 断るのを確かめるため
     await expect(wrong({ digest: { url: 'javascript:alert(1)' } })).rejects.toThrow('digest');
     await expect(wrong({ digest: { most: 0 } })).rejects.toThrow('digest');
   });
@@ -363,14 +368,12 @@ describe('書き出し', () => {
   test('前の内側のページを残さない', async () => {
     const out = await temp();
     const both = { 'acme/web': web, 'acme/himitsu': { ...web, private: true } };
-    await write((await run(both, { audience: 'internal' })).report, out);
-    await write((await run({ 'acme/web': web })).report, out);
-    expect((await readdir(out)).toSorted()).toEqual([
-      'digest.txt',
-      'index.html',
-      'report.md',
-      'summary.json',
-    ]);
+    const ran = await run(both, { audience: 'internal' });
+    await write(ran.report, out);
+    const alone = await run({ 'acme/web': web });
+    await write(alone.report, out);
+    const entries = await readdir(out);
+    expect(entries.toSorted()).toEqual(['digest.txt', 'index.html', 'report.md', 'summary.json']);
     expect(await contents(out)).not.toContain('himitsu');
   });
 

@@ -52,10 +52,11 @@ describe('何をデプロイとみなすか', () => {
       deployment(4, 'preview', 3, 'success'),
       deployment(5, 'production', 2, 'in_progress'),
     ];
-    const more = Object.assign(
-      { deployments: all.map(({ row }) => row) },
-      ...all.map(({ row: _, ...states }) => states),
-    ) as Record<string, object[]>;
+    const states = all.flatMap((one) => Object.entries(one).filter(([key]) => key !== 'row'));
+    const more: Record<string, object[]> = {
+      ...(Object.fromEntries(states) as Record<string, object[]>),
+      deployments: all.map(({ row }) => row),
+    };
     const page = await read(
       { pulls: [pull(6)], releases: [1], more },
       { deploys: { environment: 'production' } },

@@ -31,9 +31,10 @@ type Data = { rows: Row[]; cut: boolean };
 /** 1 本の PR が rebase でいくつも並んでいても、変更は 1 つ。最初のコミットは、直接入れるしかないので除く */
 function changesOf(landings: readonly Landing[]): Landing[] {
   const out = new Map<string | number, Landing>();
-  for (const one of landings)
+  landings.forEach((one) => {
     if (one.pull !== null || one.commit.parents.length > 0)
       out.set(one.pull ?? one.commit.sha, one);
+  });
   return [...out.values()].toSorted((a, b) => a.at - b.at);
 }
 
@@ -107,11 +108,11 @@ export const direct = definePlugin<Data>({
           at,
           direct: pull === null,
           lines:
-            pr !== undefined
-              ? lines(pr)
-              : counted === undefined
+            pr === undefined
+              ? counted === undefined
                 ? null
-                : sum(counted.map((f) => f.additions + f.deletions)),
+                : sum(counted.map((f) => f.additions + f.deletions))
+              : lines(pr),
           tests:
             pr?.tests ?? own?.some(({ name }) => categoryOf(name, categories) === TESTS) ?? null,
           broke: brokeBy(ran),

@@ -23,8 +23,10 @@ async function pageOf(repo: FakeRepo, wanted?: RepoOptions['goals']) {
   expect(report.failures).toEqual([]);
   return report.pages[0];
 }
-const read = async (repo: FakeRepo, wanted?: RepoOptions['goals']) =>
-  (await pageOf(repo, wanted))?.sections[0]?.panels ?? [];
+const read = async (repo: FakeRepo, wanted?: RepoOptions['goals']) => {
+  const got = await pageOf(repo, wanted);
+  return got?.sections[0]?.panels ?? [];
+};
 const review = (hours: number) => [
   {
     id: hours,
@@ -81,8 +83,10 @@ test('いま越えている PR は、番号で出す。下書きは除く', asyn
 });
 
 test('いま越えているものを、変わった所にも出す。越えていなければ出さない', async () => {
-  const texts = async (wanted: RepoOptions['goals']) =>
-    (await pageOf(repo, wanted))?.findings.map(({ text }) => text);
+  const texts = async (wanted: RepoOptions['goals']) => {
+    const got = await pageOf(repo, wanted);
+    return got?.findings.map(({ text }) => text);
+  };
   expect(await texts({ lines: 400, openPulls: 1 })).toEqual([
     '目標を越えている、開いた PR が 1 本ある（#5）。',
     '開いている PR が 2 本で、目標の 1 本より多い。',

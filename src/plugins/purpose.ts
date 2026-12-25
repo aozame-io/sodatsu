@@ -43,27 +43,27 @@ const WORDS: ReadonlyMap<string, string> = new Map(
   ).flatMap(([purpose, words]) => words.split(' ').map((word) => [word, purpose] as const)),
 );
 /** 直しかどうかの話ではあるが、そうだとは言っていないラベル（not a bug、needs tests など） */
-const UNSURE = /\b(?:not|no|non|needs?|missing|requires?|without|awaiting|waiting|wontfix)\b/i;
+const UNSURE = /\b(?:not|no|non|needs?|missing|requires?|without|awaiting|waiting|wontfix)\b/iu;
 
 /**
  * 題名の書き出しの動詞。Update や Remove のように、どれにもなるものは入れない。
  * Add と Support も入れない。公開リポジトリで比べると、直しや設定にも多く使われていて、半分ほどしか当たらなかった
  */
 const VERBS: readonly (readonly [RegExp, string])[] = [
-  [/^(?:hot)?fix(?:e[sd]|ing)?\b/i, FIX],
+  [/^(?:hot)?fix(?:e[sd]|ing)?\b/iu, FIX],
   [
-    /^(?:refactor(?:s|ed|ing)?|clean(?:s|ed|ing)?[ -]?up|simplif(?:y|ies|ied)|renam(?:es?|ed|ing)|bump(?:s|ed|ing)?|upgrad(?:es?|ed|ing)|optimi[sz](?:es?|ed|ing)|releas(?:es?|ing)|version packages)\b/i,
+    /^(?:refactor(?:s|ed|ing)?|clean(?:s|ed|ing)?[ -]?up|simplif(?:y|ies|ied)|renam(?:es?|ed|ing)|bump(?:s|ed|ing)?|upgrad(?:es?|ed|ing)|optimi[sz](?:es?|ed|ing)|releas(?:es?|ing)|version packages)\b/iu,
     CARE,
   ],
-  [/^document(?:s|ed|ing)?\b/i, DOC],
-  [/(?:不具合|バグ).*(?:修正|直)/, FIX],
+  [/^document(?:s|ed|ing)?\b/iu, DOC],
+  [/(?:不具合|バグ).*(?:修正|直)/u, FIX],
 ];
 /** 設定、CI、依存関係だけのファイル */
 const CONFIG =
-  /^(?:\.github|\.circleci|\.changeset|\.husky|\.vscode)\/|(?:^|\/)(?:package\.json|tsconfig[^/]*\.json|\.[^/]+|[^/]+\.config\.[cm]?[jt]s|renovate\.json5?|go\.mod|Cargo\.toml|Gemfile|requirements[^/]*\.txt)$/;
+  /^(?:\.github|\.circleci|\.changeset|\.husky|\.vscode)\/|(?:^|\/)(?:package\.json|tsconfig[^/]*\.json|\.[^/]+|[^/]+\.config\.[cm]?[jt]s|renovate\.json5?|go\.mod|Cargo\.toml|Gemfile|requirements[^/]*\.txt)$/u;
 /** 版を上げるたびに書き足すもの。文章を直したわけではない */
-const HISTORY = /(?:^|\/)(?:CHANGELOG|HISTORY|RELEASES?)[^/]*$/i;
-const TEXT = /\.(?:md|mdx|rst|adoc)$/i;
+const HISTORY = /(?:^|\/)(?:CHANGELOG|HISTORY|RELEASES?)[^/]*$/iu;
+const TEXT = /\.(?:md|mdx|rst|adoc)$/iu;
 
 /** by は、決め手になった手がかりの種類。detail は、その中身 */
 export type Verdict = { purpose: string; by: (typeof CLUES)[number]; detail: string };
@@ -81,11 +81,11 @@ function agreed(
 export function byLabels(labels: readonly string[]): Omit<Verdict, 'by'> | null {
   return agreed(
     labels
-      .filter((label) => !UNSURE.test(label.replaceAll(/[-_/]/g, ' ')))
+      .filter((label) => !UNSURE.test(label.replaceAll(/[-_/]/gu, ' ')))
       .flatMap((label) =>
         label
           .toLowerCase()
-          .split(/[^a-z]+/)
+          .split(/[^a-z]+/u)
           .flatMap((word) => {
             const purpose = WORDS.get(word);
             return purpose === undefined ? [] : [[label, purpose] as const];
@@ -114,25 +114,26 @@ export function byFiles(
 }
 
 export function byBranch(branch: string): Omit<Verdict, 'by'> | null {
-  if (/^(?:dependabot|renovate|changeset-release)\//.test(branch))
+  if (/^(?:dependabot|renovate|changeset-release)\//u.test(branch))
     return { detail: branch.split('/')[0] ?? '', purpose: CARE };
   // `alice/fix-login` のように、名前の後に来ることもある
-  const [, head = '', next] = /^([a-z]+)(?:$|[-_/])(?:([a-z]+)(?:$|[-_/]))?/i.exec(branch) ?? [];
-  for (const word of [head, branch.startsWith(`${head}/`) ? next : undefined]) {
-    const purpose = WORDS.get(word?.toLowerCase() ?? '');
-    if (word !== undefined && purpose !== undefined) return { detail: word, purpose };
-  }
-  return null;
+  const [, head = '', next] = /^([a-z]+)(?:$|[-_/])(?:([a-z]+)(?:$|[-_/]))?/iu.exec(branch) ?? [];
+  const words = [head, branch.startsWith(`${head}/`) ? (next ?? '') : ''];
+  const [found] = words.flatMap((word) => {
+    const purpose = WORDS.get(word.toLowerCase());
+    return purpose === undefined ? [] : [{ detail: word, purpose }];
+  });
+  return found ?? null;
 }
 
 export function byWords(title: string): Omit<Verdict, 'by'> | null {
   // `[parser] Fix …` や `parser: fix …` の、場所の部分を外す
-  const text = title.trim().replace(/^(?:\[[^\]]*\]|[\w@/.-]+:)\s*/, '');
-  for (const [pattern, purpose] of VERBS) {
+  const text = title.trim().replace(/^(?:\[[^\]]*\]|[\w@/.-]+:)\s*/u, '');
+  const [found] = VERBS.flatMap(([pattern, purpose]) => {
     const detail = pattern.exec(text)?.[0];
-    if (detail !== undefined) return { detail, purpose };
-  }
-  return null;
+    return detail === undefined ? [] : [{ detail, purpose }];
+  });
+  return found ?? null;
 }
 
 const markOf = (pr: Clued): Verdict | null => {
@@ -196,15 +197,15 @@ export function doubtsOf(
 
 function wrong(list: readonly { answer: Verdict | null; hints: readonly Verdict[] }[]): Doubt[] {
   const seen = new Map<string, Doubt>();
-  for (const { answer, hints: given } of list) {
-    if (answer === null) continue;
-    for (const { by, purpose } of given) {
+  list.forEach(({ answer, hints: given }) => {
+    if (answer === null) return;
+    given.forEach(({ by, purpose }) => {
       const row = seen.get(keyOf({ by, purpose })) ?? { by, purpose, right: 0, count: 0 };
       row.count += 1;
       if (purpose === answer.purpose) row.right += 1;
       seen.set(keyOf({ by, purpose }), row);
-    }
-  }
+    });
+  });
   return [...seen.values()].filter(({ right, count }) => count >= ENOUGH && right / count < TRUST);
 }
 

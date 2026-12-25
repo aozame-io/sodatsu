@@ -59,10 +59,10 @@ export default defineConfig({
   if (
     !html.includes('自作の本数') ||
     !html.includes('soroe-stat') ||
-    !/soroe-badge[^>]*>自作の札/.test(html)
+    !/soroe-badge[^>]*>自作の札/u.test(html)
   )
     throw new Error('自作のパネルか、Soroe UI の部品が出ていない');
-  if (!/<script type="module">.{10000}/s.test(html) || !html.includes('.scatter{'))
+  if (!/<script type="module">.{10000}/su.test(html) || !html.includes('.scatter{'))
     throw new Error('触れる見せ方の、プログラムかスタイルが入っていない');
   await $`npx --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
   // 記録のコマンドは、入れたものからも動く
@@ -72,19 +72,21 @@ export default defineConfig({
       .env({ ...env, AI_WORK_DIR: join(project, 'state') })
       .text();
   if (!seen.includes('"running":1')) throw new Error(`作業時間の記録が動かない: ${seen}`);
-  const manifest = await Bun.file(join(project, 'data/acme--web/manifest.json')).json();
+  const manifest = (await Bun.file(join(project, 'data/acme--web/manifest.json')).json()) as {
+    complete: boolean;
+    data: { pulls: { rows: number } };
+  };
   const jobs = await readFile(join(project, 'data/acme--web/jobs.jsonl'), 'utf8');
-  if (manifest.complete !== true || manifest.data.pulls.rows !== 1 || jobs === '')
+  if (!manifest.complete || manifest.data.pulls.rows !== 1 || jobs === '')
     throw new Error(`データの書き出しが欠けている: ${JSON.stringify(manifest)}`);
   // docs/guide.md の「自分の指標を足す」を、書いてあるとおりに置いて動かす
   const guide = await readFile(join(root, 'docs/guide.md'), 'utf8');
-  const files = [...guide.matchAll(/^```ts\n\/\/ (\S+)\n(.*?)^```$/gms)];
+  const files = [...guide.matchAll(/^```ts\n\/\/ (\S+)\n(.*?)^```$/gmsu)];
   if (files.length !== 2) throw new Error(`ガイドのファイルが 2 つでない: ${files.length}`);
-  for (const [, name, code] of files)
-    await Bun.write(join(project, name as string), code as string);
+  await Promise.all(files.map(([, name = '', code = '']) => Bun.write(join(project, name), code)));
   await $`npx --no-install sodatsu build --out guide`.cwd(project).env(env);
-  if (!(await readFile(join(project, 'guide/report.md'), 'utf8')).includes('## 大きすぎる PR'))
-    throw new Error('ガイドの自作の指標が出ていない');
+  const text = await readFile(join(project, 'guide/report.md'), 'utf8');
+  if (!text.includes('## 大きすぎる PR')) throw new Error('ガイドの自作の指標が出ていない');
   console.log('公開する形で動いた');
 } finally {
   await rm(dir, { recursive: true });

@@ -9,7 +9,6 @@ import {
   ApiError,
   type Download,
   type Graph,
-  nextOf,
   pool,
   RateLimitError,
 } from '../github/client.ts';
@@ -77,46 +76,45 @@ export type DataOptions = {
 export type Data = {
   repo: RepoData;
   /** 番号の順 */
-  pulls(): Promise<PullData[]>;
+  pulls: () => Promise<PullData[]>;
   /** 古い順。file（`ci.yml`）を渡すと、そのワークフローだけ */
-  runs(file?: string): Promise<RunData[]>;
+  runs: (file?: string) => Promise<RunData[]>;
   /** 何回目かを決めて読む。やり直すと、runs には最後の回しか残らない。1 つにつき 1 度 API を呼ぶ */
-  attempts(wanted: readonly { id: number; attempt: number }[]): Promise<AttemptData[]>;
+  attempts: (wanted: readonly { id: number; attempt: number }[]) => Promise<AttemptData[]>;
   /** 回ごとの、attempt 回目のジョブ。1 つにつき 1 度 API を呼ぶ。順番は入力と同じ */
-  jobs(
+  jobs: (
     runs: readonly { id: number; attempt: number; conclusion: string | null }[],
-  ): Promise<JobData[][]>;
+  ) => Promise<JobData[][]>;
   /** 既定ブランチのコミット。新しい順 */
-  commits(): Promise<MainCommitData[]>;
+  commits: () => Promise<MainCommitData[]>;
   /** コミットごとの、変えたファイル（3,000 個まで）。1 つにつき 1 度 API を呼ぶ。順番は入力と同じ */
-  commitFiles(shas: readonly string[]): Promise<FileData[][]>;
+  commitFiles: (shas: readonly string[]) => Promise<FileData[][]>;
   /** PR は入らない */
-  issues(): Promise<IssueData[]>;
-  milestones(): Promise<MilestoneData[]>;
-  labels(): Promise<LabelData[]>;
-  events(): Promise<EventData[]>;
+  issues: () => Promise<IssueData[]>;
+  milestones: () => Promise<MilestoneData[]>;
+  labels: () => Promise<LabelData[]>;
+  events: () => Promise<EventData[]>;
   /** Issue と PR の会話と、PR の行へのレビューのコメント。本文は入らない */
-  comments(): Promise<CommentData[]>;
+  comments: () => Promise<CommentData[]>;
   /** PR 1 本につき 1 度 API を呼ぶ */
-  reviews(): Promise<ReviewData[]>;
+  reviews: () => Promise<ReviewData[]>;
   /** 出したものだけ。古い順 */
-  releases(): Promise<ReleaseData[]>;
-  deployments(): Promise<DeploymentData[]>;
+  releases: () => Promise<ReleaseData[]>;
+  deployments: () => Promise<DeploymentData[]>;
   /** テスト結果とカバレッジ。古い順。設定に場所を書いていなければ空 */
-  results(): Promise<ResultData[]>;
+  results: () => Promise<ResultData[]>;
   /** GitHub の外の課題。設定に場所を書いていなければ空 */
-  tickets(): Promise<TicketData[]>;
+  tickets: () => Promise<TicketData[]>;
   /** GitHub の外の障害。古い順。設定に場所を書いていなければ空 */
-  incidents(): Promise<IncidentData[]>;
+  incidents: () => Promise<IncidentData[]>;
   /** ここまでに読んだものの、数と、取れなかったもの */
-  coverage(): Coverage[];
+  coverage: () => Coverage[];
   /** 上限に当たらずに読み終えたら呼ぶ。続きのために残した一覧を消す */
-  finish(): Promise<void>;
+  finish: () => Promise<void>;
   /** GitHub の REST を読む。道は `repos/<owner>/<name>/` から後ろ */
-  api(path: string): Promise<unknown>;
+  api: (path: string) => Promise<unknown>;
 };
 
-const PAGE = 100;
 const once = <T>(work: () => Promise<T>): (() => Promise<T>) => {
   let got: Promise<T> | undefined;
   return () => (got ??= work());
@@ -270,7 +268,9 @@ const updated = (path: string) => () => ({
 /** 後から変わらないもの。増えた分だけを読む */
 const added = (path: string) => () => ({ path, at: 'created_at' });
 
-class Unsettled extends Error {}
+class UnsettledError extends Error {
+  override name = 'UnsettledError';
+}
 
 export async function openData(api: Api, options: DataOptions): Promise<Data> {
   const base = `repos/${options.repo}`;
@@ -303,11 +303,9 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     row.count = (row.count ?? 0) + count;
   };
   /** 読めなかった訳を残してから投げる。訳には、リポジトリの名前を書かない */
-  const reading = async <T>(data: Dataset, work: () => Promise<T[]>): Promise<T[]> => {
+  const explained = async <T>(data: Dataset, work: () => Promise<T>): Promise<T> => {
     try {
-      const rows = await work();
-      add(data, rows.length);
-      return rows;
+      return await work();
     } catch (error) {
       if (error instanceof RateLimitError) gap(data, 'failed', 'API の回数の上限に当たった');
       else if (error instanceof ApiError && [401, 403, 404, 410].includes(error.status))
@@ -319,6 +317,12 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
       else gap(data, 'failed', '読んでいる途中で落ちた');
       throw error;
     }
+  };
+  /** 読めた数も数える */
+  const reading = async <T>(data: Dataset, work: () => Promise<T[]>): Promise<T[]> => {
+    const rows = await explained(data, work);
+    add(data, rows.length);
+    return rows;
   };
 
   const lists = openLists(api, { base, since, maxRows, cache });
@@ -341,7 +345,12 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     listing: Omit<Listing<T[]>, 'shape'>,
     shape: (row: Json) => T[],
   ): (() => Promise<T[]>) =>
-    once(() => reading(data, async () => (await all(data, path, { ...listing, shape })).flat()));
+    once(() =>
+      reading(data, async () => {
+        const rows = await all(data, path, { ...listing, shape });
+        return rows.flat();
+      }),
+    );
 
   /** 開き直して、また閉じた PR は読み直す */
   const detailOf = ({ number, closedAt }: Listed): [file: string, key: string | null] => [
@@ -464,11 +473,10 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     const [used, rest] = [worked.filter(isUsed), worked.filter((run) => !isUsed(run))];
     await pool([...used, ...rest].slice(0, MAX_SETTLED), 8, async ({ id, attempt }) => {
       try {
-        const jobs = await cached(
-          jobsFile(id, attempt),
-          JOBS,
-          async () => (await readJobs(id, attempt)).rows,
-        );
+        const jobs = await cached(jobsFile(id, attempt), JOBS, async () => {
+          const allJobs = await readJobs(id, attempt);
+          return allJobs.rows;
+        });
         if (jobs.length > 0) ends.set(id, Math.max(...jobs.map(({ end }) => end)));
       } catch (error) {
         // 古い回のジョブは、消えていることがある
@@ -525,11 +533,15 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     read: (item: I) => Promise<R>,
   ) => {
     const got = new Map<string, Promise<R>>();
+    const one = async (item: I): Promise<R> => {
+      const row = await explained(data, () => read(item));
+      add(data, 1);
+      return row;
+    };
     return (items: readonly I[]): Promise<R[]> =>
       pool(items, 8, (item) => {
         const name = nameOf(item);
-        const work =
-          got.get(name) ?? reading(data, async () => [await read(item)]).then(([one]) => one as R);
+        const work = got.get(name) ?? one(item);
         got.set(name, work);
         return work;
       });
@@ -566,19 +578,15 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     'commitFiles',
     (sha: string) => sha,
     async (sha) => {
-      const files = await cached(
-        join(cache, `commit-${sha}.json`),
-        '3',
-        async () =>
-          (
-            await pages(`commits/${sha}`, {
-              id: 'filename',
-              key: 'files',
-              max: 3000,
-              shape: fileOf,
-            })
-          ).rows,
-      );
+      const files = await cached(join(cache, `commit-${sha}.json`), '3', async () => {
+        const listed = await pages(`commits/${sha}`, {
+          id: 'filename',
+          key: 'files',
+          max: 3000,
+          shape: fileOf,
+        });
+        return listed.rows;
+      });
       if (files.length >= 3000)
         gap(
           'commitFiles',
@@ -590,8 +598,9 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
   );
 
   const after = since === null ? '' : `&since=${new Date(since).toISOString()}`;
+  const note = (kind: Gap['kind'], text: string): void => gap('results', kind, text);
   const commits = once(() =>
-    reading('commits', async () => {
+    reading('commits', () => {
       const path = `commits?sha=${encodeURIComponent(repo.defaultBranch)}${after}`;
       if (since !== null)
         gap('commits', 'setting', `${new Date(since).toISOString().slice(0, 10)} より後だけ`);
@@ -641,7 +650,8 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
         }
         if (since !== null)
           gap(data, 'setting', `${new Date(since).toISOString().slice(0, 10)} より後だけ`);
-        return (await readOutside(file, shape, (kind, text) => gap(data, kind, text)))
+        const allOutside = await readOutside(file, shape, (kind, text) => gap(data, kind, text));
+        return allOutside
           .filter((one) => at(one) >= (since ?? -Infinity))
           .toSorted((a, b) => at(a) - at(b));
       }),
@@ -666,9 +676,8 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
         changed: updated('issues?state=all'),
       },
       (row): IssueData[] =>
-        row['pull_request'] !== undefined
-          ? []
-          : [
+        row['pull_request'] === undefined
+          ? [
               {
                 number: num(row, 'number'),
                 title: str(row, 'title'),
@@ -684,7 +693,8 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
                 updatedAt: time(row, 'updated_at') ?? 0,
                 closedAt: time(row, 'closed_at'),
               },
-            ],
+            ]
+          : [],
     ),
     milestones: simple(
       'milestones',
@@ -730,29 +740,31 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
       ]),
     ),
     reviews: once(async () => {
-      const list = await pulls();
+      const listed = await pulls();
       return reading('reviews', async () => {
-        const got = await pool(list, 8, (pr) => {
+        const got = await pool(listed, 8, (pr) => {
           const [file, key] = reviewsOf(pr);
-          return cached(file, key, async () =>
-            (await all('reviews', `pulls/${pr.number}/reviews`, { id: 'id', shape: raw })).flatMap(
-              (row): ReviewData[] => {
-                const submittedAt = time(row, 'submitted_at');
-                // まだ送っていないレビューは、書いている本人にだけ見える
-                if (submittedAt === null) return [];
-                return [
-                  {
-                    id: num(row, 'id'),
-                    number: pr.number,
-                    author: accountOf(row['user']),
-                    state: str(row, 'state'),
-                    sha: str(row, 'commit_id'),
-                    submittedAt,
-                  },
-                ];
-              },
-            ),
-          );
+          return cached(file, key, async () => {
+            const rows = await all('reviews', `pulls/${pr.number}/reviews`, {
+              id: 'id',
+              shape: raw,
+            });
+            return rows.flatMap((row): ReviewData[] => {
+              const submittedAt = time(row, 'submitted_at');
+              // まだ送っていないレビューは、書いている本人にだけ見える
+              if (submittedAt === null) return [];
+              return [
+                {
+                  id: num(row, 'id'),
+                  number: pr.number,
+                  author: accountOf(row['user']),
+                  state: str(row, 'state'),
+                  sha: str(row, 'commit_id'),
+                  submittedAt,
+                },
+              ];
+            });
+          });
         });
         return got.flat();
       });
@@ -788,7 +800,6 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     results: once(() =>
       reading('results', async () => {
         const { results: from = {}, download } = options;
-        const note = (kind: Gap['kind'], text: string): void => gap('results', kind, text);
         if (options.results === undefined) note('setting', '設定の results に場所を書いていない');
         const listing = { id: 'id', key: 'artifacts', at: 'created_at', shape: raw };
         // 名前が 1 つに決まっていれば、GitHub に絞ってもらう。ほかの成果物が何万個もあることがある
@@ -826,17 +837,20 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
         return pool(rows, 8, async (row): Promise<DeploymentData> => {
           const id = num(row, 'id');
           const file = join(cache, `deployment-${id}.json`);
-          const states = async (): Promise<Json[]> =>
-            (
-              await all('deployments', `deployments/${id}/statuses`, { id: 'id', shape: raw })
-            ).filter((state) => ['success', 'failure', 'error'].includes(str(state, 'state')));
+          const states = async (): Promise<Json[]> => {
+            const path = `deployments/${id}/statuses`;
+            const got = await all('deployments', path, { id: 'id', shape: raw });
+            return got.filter((state) =>
+              ['success', 'failure', 'error'].includes(str(state, 'state')),
+            );
+          };
           // 結果が決まるまでは控えない。決まった後に付く inactive は、次のデプロイに替わった印で、結果ではない
-          const settled = await cached(file, '1', async () => {
+          const outcome = await cached(file, '1', async () => {
             const [first] = await states();
-            if (first === undefined) throw new Unsettled();
+            if (first === undefined) throw new UnsettledError();
             return { result: str(first, 'state'), finishedAt: time(first, 'created_at') };
           }).catch((error: unknown) => {
-            if (error instanceof Unsettled) return { result: null, finishedAt: null };
+            if (error instanceof UnsettledError) return { result: null, finishedAt: null };
             throw error;
           });
           return {
@@ -846,7 +860,7 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
             ref: str(row, 'ref'),
             author: accountOf(row['creator']),
             createdAt: time(row, 'created_at') ?? 0,
-            ...settled,
+            ...outcome,
           };
         });
       }),

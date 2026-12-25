@@ -8,16 +8,18 @@ import { FlagIcon } from '@soroe/icons/preact';
 import { redMinutes, rowsBy } from '../src/client/timeline.tsx';
 import { LIMITS } from '../src/findings.ts';
 import { build, type Config, definePlugin, GROUPS, standard, write } from '../src/index.ts';
+import { keysOf } from '../src/keys.ts';
 import { periodOf } from '../src/period.ts';
 import { HOUR } from '../src/time.ts';
 import { mergeRows, rowsIn } from '../src/view/merge.ts';
 import { compare, compareAll, metricOf, METRICS, partsOf, titleOf } from '../src/view/metrics.ts';
-import { type RoleId, ROLES } from '../src/view/roles.ts';
+import { ROLES } from '../src/view/roles.ts';
 import type { PullRow, Rows } from '../src/view/rows.ts';
 import { choicesOf, screenOf } from '../src/view/screen.ts';
 import { themesOf } from '../src/view/themes.ts';
 import { readView, type View, viewText } from '../src/view/view.ts';
 import { ago, fakeGitHub, type FakePull, NOW as FAKE_NOW } from './fakeGitHub.ts';
+import { must } from './must.ts';
 
 const NOW = Date.UTC(2026, 0, 10, 12, 30);
 const pull = (number: number, hoursAgo: number, more: Partial<PullRow> = {}): PullRow => {
@@ -134,11 +136,11 @@ describe('設定の view', () => {
   test('どの立場の形も、付いてくる指標だけで組める', () => {
     const names = standard({ with: 'all' }).map(({ name }) => name);
     const all = { ...choices, plugins: names, shown: names };
-    for (const id of Object.keys(ROLES)) {
+    keysOf(ROLES).forEach((id) => {
       const { role, panels } = readView({ role: id }, all);
-      expect(role as string).toBe(id);
-      expect(panels).toEqual([...ROLES[id as RoleId].panels]);
-    }
+      expect(role).toBe(id);
+      expect(panels).toEqual([...ROLES[id].panels]);
+    });
   });
 
   test('付いてくる指標は、どれもアイコンと、決まった分類を持つ', () => {
@@ -274,12 +276,11 @@ describe('書き出したページ', () => {
     expect(report.pages[0]?.screen?.rows).toBeNull();
     expect(html).toContain('id="app"');
     expect(html).not.toContain('秘密の題名');
-    for (const pr of pulls)
-      for (const at of [pr.opened, pr.merged ?? 0]) {
-        // 棒の境目は、いまから 3 時間ごとなどの時刻で、PR の時刻ではない
-        const time = Date.parse(ago(at));
-        if ((FAKE_NOW - time) % (HOUR / 2) !== 0) expect(html).not.toContain(String(time));
-      }
+    // 棒の境目は、いまから 3 時間ごとなどの時刻で、PR の時刻ではない
+    const times = pulls
+      .flatMap((pr) => [pr.opened, pr.merged ?? 0].map((at) => Date.parse(ago(at))))
+      .filter((time) => (FAKE_NOW - time) % (HOUR / 2) !== 0);
+    expect(times.filter((time) => html.includes(String(time)))).toEqual([]);
   });
 
   test('公開向けの棒は、1 時間より細かくならない', async () => {
@@ -288,12 +289,16 @@ describe('書き出したページ', () => {
       merged.bars.map(({ from, to }) => to - from),
     );
     expect(Math.min(...steps)).toBeGreaterThanOrEqual(HOUR);
-    expect(page({ view: { hours: 6 } })).rejects.toThrow('hours は 8 から');
+    await expect(page({ view: { hours: 6 } })).rejects.toThrow('hours は 8 から');
   });
 
-  test('公開向けでは、題名と時刻の要る見せ方を選ぶと止まる', () => {
-    expect(page({ view: { pages: ['timeline'] } })).rejects.toThrow('公開のレポートでは出せない');
-    expect(page({ view: { panels: ['falls'] } })).rejects.toThrow('公開のレポートでは出せない');
+  test('公開向けでは、題名と時刻の要る見せ方を選ぶと止まる', async () => {
+    await expect(page({ view: { pages: ['timeline'] } })).rejects.toThrow(
+      '公開のレポートでは出せない',
+    );
+    await expect(page({ view: { panels: ['falls'] } })).rejects.toThrow(
+      '公開のレポートでは出せない',
+    );
   });
 
   test('内側向けには、1 本ずつの PR も渡す', async () => {
@@ -311,12 +316,12 @@ describe('書き出したページ', () => {
 
   test('画面の「変わった所」は、レポートと同じ文になる。画面に無いものは、別に渡す', async () => {
     const { report } = await page({ audience: 'internal' });
-    const { screen: shown, findings } = report.pages[0]!;
+    const { screen: shown, findings } = must(report.pages[0]);
     const own = METRICS.map((metric) => titleOf(metric, 'main'));
     const fromReport = findings.filter(({ text }) =>
       own.some((title) => text.startsWith(`${title}が、`)),
     );
-    const fromScreen = compareAll(shown!, 24, LIMITS).flatMap(({ metric, finding }) =>
+    const fromScreen = compareAll(must(shown), 24, LIMITS).flatMap(({ metric, finding }) =>
       // 本数の増減は、レポートでは文にしない
       finding === null || finding.tone === 'thin' || metric.id === 'merged' ? [] : [finding],
     );
@@ -334,7 +339,7 @@ describe('書き出したページ', () => {
     expect(report.pages[0]?.screen?.findings.map(({ text }) => text)).toEqual(['自作の気づき。']);
     expect(html).toContain('data-section="mine"');
     // アイコンは見出しに付く。JSON には関数も SVG も書かない
-    expect(/<h2[^>]*><svg[^>]*>.*?自作の節<\/h2>/.test(html)).toBe(true);
+    expect(/<h2[^>]*><svg[^>]*>.*?自作の節<\/h2>/u.test(html)).toBe(true);
     expect(html).toContain('data-group="自分の分類"');
     expect(html).toContain('href="#section-mine"');
   });
@@ -342,9 +347,10 @@ describe('書き出したページ', () => {
 
 test('画面の見た目と、レポートの見た目で、同じクラスの名前を使わない（同じページに両方入る）', async () => {
   const names = (css: string): Set<string> =>
-    new Set([...css.matchAll(/\.([a-z][\w-]*)(?=[^{}]*\{)/g)].map((found) => found[1] ?? ''));
+    new Set([...css.matchAll(/\.([a-z][\w-]*)(?=[^{}]*\{)/gu)].map((found) => found[1] ?? ''));
   const read = (path: string) => readFile(join(import.meta.dirname, '..', path), 'utf8');
-  const report = /const PAGE_CSS = `([\s\S]*?)`;/.exec(await read('src/render/html.ts'))?.[1] ?? '';
+  const report =
+    /const PAGE_CSS = `([\s\S]*?)`;/u.exec(await read('src/render/html.ts'))?.[1] ?? '';
   const app = names(await read('src/client/app.css'));
   expect(names(report).has('legend')).toBe(true);
   expect([...names(report)].filter((name) => app.has(name))).toEqual([]);
@@ -485,6 +491,6 @@ describe('まとめのページ', () => {
     const { report } = await make({ overview: { pages: ['report'] } });
     expect(report.overview?.screen).toBeNull();
     expect(report.pages[0]?.screen).not.toBeNull();
-    expect(make({ overview: { pages: [] } })).rejects.toThrow('設定の overview が読めない');
+    await expect(make({ overview: { pages: [] } })).rejects.toThrow('設定の overview が読めない');
   });
 });

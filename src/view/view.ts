@@ -62,10 +62,10 @@ export type Choices = {
 const metricIds = METRICS.map(({ id }) => id);
 const PAGES: readonly PageId[] = ['digest', 'board', 'timeline', 'explore', 'report'];
 /** 1 本ずつの PR が要るもの */
-const NEEDS_ROWS: readonly string[] = ['timeline', 'explore', 'falls'];
+const NEEDS_ROWS: ReadonlySet<string> = new Set(['timeline', 'explore', 'falls']);
 
 export const pagesOf = ({ rows }: Choices): PageId[] =>
-  PAGES.filter((id) => rows || !NEEDS_ROWS.includes(id));
+  PAGES.filter((id) => rows || !NEEDS_ROWS.has(id));
 export const panelsOf = ({ rows, many, plugins }: Choices): PanelId[] => [
   'changes',
   ...metricIds,
@@ -109,7 +109,7 @@ function amount(value: unknown, name: string, min: number, max: number): number 
 function known<T extends string>(value: unknown, all: readonly T[], what: string): T {
   const found = all.find((one) => one === value);
   if (found !== undefined) return found;
-  if (typeof value === 'string' && NEEDS_ROWS.includes(value))
+  if (typeof value === 'string' && NEEDS_ROWS.has(value))
     throw new Error(`${what}「${value}」は、PR の題名と時刻が要るので、公開のレポートでは出せない`);
   if (typeof value === 'string' && metricIds.some((id) => value === `${id}:repos`))
     throw new Error(
@@ -145,7 +145,9 @@ export function readView(input: unknown, choices: Choices): View {
 
   const role = given['role'] ?? null;
   if (role !== null && !isRole(role))
-    throw new Error(`role「${String(role)}」は無い。あるもの: ${Object.keys(ROLES).join('、')}`);
+    throw new Error(
+      `role「${typeof role === 'string' ? role : JSON.stringify(role)}」は無い。あるもの: ${Object.keys(ROLES).join('、')}`,
+    );
 
   const hours = amount(given['hours'] ?? choices.hours, 'hours', choices.min, 24 * 366);
   if (choices.windows !== null && !choices.windows.includes(hours))
@@ -153,8 +155,10 @@ export function readView(input: unknown, choices: Choices): View {
 
   const limits = { ...LIMITS, ...fields(given['limits'] ?? {}, 'limits', Object.keys(LIMITS)) };
   const goals: View['goals'] = {};
-  for (const [id, value] of Object.entries(fields(given['goals'] ?? {}, 'goals', metricIds)))
-    goals[id as MetricId] = amount(value, `goals の ${id}`, 0, 1_000_000);
+  Object.entries(fields(given['goals'] ?? {}, 'goals', metricIds)).forEach(([name, value]) => {
+    const id = metricIds.find((one) => one === name);
+    if (id !== undefined) goals[id] = amount(value, `goals の ${id}`, 0, 1_000_000);
+  });
 
   const panels = listOf(given['panels'] ?? panelsFor(role, choices), 'panels').map(
     (panel): PanelPlace => {
@@ -187,18 +191,20 @@ export function readView(input: unknown, choices: Choices): View {
   };
 }
 
+/** 1 行に 1 つずつ書いた配列 */
+const listText = (items: readonly unknown[]): string =>
+  items.length === 0
+    ? '[]'
+    : `[\n${items.map((item) => `    ${JSON.stringify(item)}`).join(',\n')}\n  ]`;
+
 /** 設定ファイルの view に貼れる形 */
 export function viewText({ pages, role, hours, limits, goals, panels }: View): string {
-  const list = (items: readonly unknown[]): string =>
-    items.length === 0
-      ? '[]'
-      : `[\n${items.map((item) => `    ${JSON.stringify(item)}`).join(',\n')}\n  ]`;
   return `{
   "pages": ${JSON.stringify(pages)},
   "role": ${JSON.stringify(role)},
   "hours": ${hours},
   "limits": ${JSON.stringify(limits)},
   "goals": ${JSON.stringify(goals)},
-  "panels": ${list(panels)}
+  "panels": ${listText(panels)}
 }`;
 }

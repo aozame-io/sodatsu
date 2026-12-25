@@ -36,10 +36,11 @@ export const outcome = definePlugin<Data>({
   group: 'Issue と反応',
   async collect({ repo, period }) {
     const { npm } = repo.options;
+    const issues = await repo.issues();
     return {
       stars: repo.stars,
       forks: repo.forks,
-      issues: (await repo.issues()).filter((issue) => issue.outside).length,
+      issues: issues.filter((issue) => issue.outside).length,
       npm: npm ?? null,
       downloads: npm === undefined ? null : await downloads(npm, repo.created, period.now),
     };

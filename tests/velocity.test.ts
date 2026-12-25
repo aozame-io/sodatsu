@@ -41,11 +41,10 @@ const pull = (merged: number, over: Partial<FakePull> = {}): FakePull => ({
 });
 
 describe('何のための PR か', () => {
-  const purposes = async (list: FakePull[], options?: Partial<RepoOptions>) =>
-    (table((await run({ pulls: list }, options)).page, '力の配り方') ?? []).map(([name, last]) => [
-      name,
-      last,
-    ]);
+  const purposes = async (list: FakePull[], options?: Partial<RepoOptions>) => {
+    const ran = await run({ pulls: list }, options);
+    return (table(ran.page, '力の配り方') ?? []).map(([name, last]) => [name, last]);
+  };
 
   test('題名の観点でまとめ、決まらなければラベルを見る', async () => {
     expect(
@@ -77,7 +76,8 @@ describe('何のための PR か', () => {
     });
     expect(table(page, title)).toEqual([['ブランチの名前', '直し', 50, 10]]);
     expect(table(page, '何を見て分けたか')).toContainEqual(['手がかりが無い', 1, 9.1]);
-    expect(table((await run({ pulls: marked('🐛 直す', 10) })).page, title)).toBeUndefined();
+    const ran = await run({ pulls: marked('🐛 直す', 10) });
+    expect(table(ran.page, title)).toBeUndefined();
   });
 
   test('何を見て分けたかを出す。分け方を設定で決めていれば出さない', async () => {
@@ -143,7 +143,8 @@ describe('速さ', () => {
     const { page } = await run({ pulls: [...daily(6), pull(3), pull(4)] });
     expect(panels(page)[0]).toMatchObject({ value: 4, compare: { prev: 2 } });
     expect(stat(page, '次の')).toBe('2');
-    expect(stat((await run({ pulls: daily(4) })).page, '次の')).toBeUndefined();
+    const ran = await run({ pulls: daily(4) });
+    expect(stat(ran.page, '次の')).toBeUndefined();
   });
 
   test('最初の PR より前にかかる期間は、少ない回として数えない', async () => {
@@ -152,7 +153,8 @@ describe('速さ', () => {
   });
 
   test('1 本も入っていなければ、何も出さない', async () => {
-    expect((await run({ pulls: [{ title: '✨ 足す', opened: 3 }] })).page.sections).toEqual([]);
+    const ran = await run({ pulls: [{ title: '✨ 足す', opened: 3 }] });
+    expect(ran.page.sections).toEqual([]);
   });
 });
 
@@ -168,7 +170,7 @@ describe('ポイント', () => {
       null,
       null,
     ]);
-    expect(pointsOf(['大きさ 13'], /^大きさ (\d+)$/)).toBe(13);
+    expect(pointsOf(['大きさ 13'], /^大きさ (\d+)$/u)).toBe(13);
   });
 
   test('入った PR と、終わった Issue を足す。やらないと決めたものは入れない', async () => {
@@ -186,7 +188,8 @@ describe('ポイント', () => {
       more: { issues: [issue(100, 'completed', 'SP 5'), issue(101, 'not_planned', 'SP 8')] },
     });
     expect(stat(page, '終わったポイント')).toBe(7);
-    expect(stat((await run({ pulls: [pull(1)] })).page, '終わったポイント')).toBeUndefined();
+    const ran = await run({ pulls: [pull(1)] });
+    expect(stat(ran.page, '終わったポイント')).toBeUndefined();
   });
 });
 

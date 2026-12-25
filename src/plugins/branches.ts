@@ -32,15 +32,17 @@ export const branches = definePlugin<Data>({
   lead: `入ったのに残っているものと、${QUIET} 日より長く動いていないもの。`,
   async collect({ repo, period }) {
     const found: { name: string; sha: string }[] = [];
+    // oxlint-disable-next-line no-restricted-syntax -- 短いページが来るまで、次のページを読む
     for (let page = 1; ; page += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- 上と同じ
       const got = list(await repo.api(`branches?per_page=${PAGE}&page=${page}`));
-      for (const row of got)
-        found.push({ name: str(row, 'name'), sha: str(rec(row['commit']), 'sha') });
+      found.push(
+        ...got.map((row) => ({ name: str(row, 'name'), sha: str(rec(row['commit']), 'sha') })),
+      );
       if (got.length < PAGE) break;
     }
-    const pulls = (await repo.pulls()).filter(
-      ({ headRepo }) => headRepo === null || headRepo === repo.name,
-    );
+    const allPulls = await repo.pulls();
+    const pulls = allPulls.filter(({ headRepo }) => headRepo === null || headRepo === repo.name);
     const others = found.filter(({ name }) => name !== repo.branch);
     // 名前は使い回されるので、入った後にコミットが足されたブランチは、残りものとしない
     const heads = new Set(

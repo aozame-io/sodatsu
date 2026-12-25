@@ -2,7 +2,7 @@
 import type { Icon } from '@soroe/icons/preact';
 
 import { type Coverage, DATASETS } from './data/types.ts';
-import { UsageError } from './errors.ts';
+import { messageOf, UsageError } from './errors.ts';
 import {
   type Api,
   connect,
@@ -104,7 +104,7 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   const repos = config.repos.map((repo) => (typeof repo === 'string' ? { repo } : repo));
   if (repos.length === 0) throw new UsageError('repos が空。見るリポジトリを 1 つは書く');
   repos.forEach(({ repo }, i) => {
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repo))
+    if (!/^[\w.-]+\/[\w.-]+$/u.test(repo))
       throw new UsageError(`repos の ${i + 1} 番目が owner/name の形でない`);
   });
   if (new Set(repos.map(({ repo }) => repo.toLowerCase())).size < repos.length)
@@ -134,7 +134,7 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   if (config.since !== undefined && Number.isNaN(Date.parse(config.since)))
     throw new UsageError('since は YYYY-MM-DD で');
   const { url, most } = config.digest ?? {};
-  if (url !== undefined && !/^https?:$/.test(URL.parse(url)?.protocol ?? ''))
+  if (url !== undefined && !/^https?:$/u.test(URL.parse(url)?.protocol ?? ''))
     throw new UsageError('digest の url は、http か https で始まる URL で');
   if (most !== undefined && !(Number.isInteger(most) && most > 0))
     throw new UsageError('digest の most は、1 以上の整数で');
@@ -215,7 +215,9 @@ export async function open(config: Config, options: BuildOptions): Promise<Opene
 
   // 公開リポジトリでは CI のログも公開される。読めないときも非公開のときも、名前ではなく順番で伝える
   const repos: Repo[] = [];
+  // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ読む。読めなければ、何番目かを伝えて止まる
   for (const [i, wantedRepo] of wanted.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- 上と同じ
     const repo = await openRepo(api, wantedRepo, read).catch((error: unknown) => {
       if (error instanceof RateLimitError) throw limited(at(error));
       throw new UsageError(
@@ -231,6 +233,23 @@ export async function open(config: Config, options: BuildOptions): Promise<Opene
   return { repos, now: options.now ?? Date.now(), audience, at };
 }
 
+function viewFrom(name: 'view' | 'overview', given: ViewConfig, able: Choices): View {
+  try {
+    return readView(given, able);
+  } catch (error) {
+    throw new UsageError(`設定の ${name} が読めない。${messageOf(error)}`);
+  }
+}
+const emptyPage = (repo: string | null): Page => ({
+  repo,
+  findings: [],
+  sections: [],
+  notes: [],
+  screen: null,
+});
+/** 並べただけのもの（report）のほかに、出す見せ方があるか */
+const touched = ({ pages }: View): boolean => pages.some((id) => id !== 'report');
+
 export async function build(config: Config, options: BuildOptions): Promise<Report> {
   const plugins = config.plugins ?? standard();
   const { repos, now, audience, at } = await open(config, options);
@@ -241,7 +260,9 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const dropped = plugins.filter((p) => !used.includes(p)).map((p) => p.name);
 
   const created: number[] = [];
+  // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ読む。読めなければ、何番目かを伝えて止まる
   for (const [i, repo] of repos.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- 上と同じ
     const pulls = await repo.pulls().catch((error: unknown) => {
       if (error instanceof RateLimitError) throw limited(at(error));
       const why = repo.data
@@ -250,13 +271,17 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
         ?.gaps.at(-1)?.text;
       throw new UsageError(`repos の ${i + 1} 番目の PR を読めない。${why ?? ''}`);
     });
-    for (const pr of pulls) created.push(pr.created);
+    pulls.forEach((pr) => {
+      created.push(pr.created);
+    });
   }
   // PR を使わない開発なら、コミットで期間を決める。読めなかったことは、注意に出る
-  if (created.length === 0)
-    for (const repo of repos)
-      for (const { committedAt } of await repo.data.commits().catch(() => []))
-        created.push(committedAt ?? now);
+  if (created.length === 0) {
+    const commits = await Promise.all(repos.map((repo) => repo.data.commits().catch(() => [])));
+    commits.flat().forEach(({ committedAt }) => {
+      created.push(committedAt ?? now);
+    });
+  }
   const first = created.reduce((a, b) => Math.min(a, b), now);
   const period = periodOf(now, config.tz ?? 0, config.bucket ?? pickBucket(first, now));
 
@@ -265,29 +290,16 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     audience === 'internal',
     used.map(({ name }) => name),
   );
-  const viewFrom = (name: 'view' | 'overview', given: ViewConfig, able: Choices): View => {
-    try {
-      return readView(given, able);
-    } catch (error) {
-      throw new UsageError(`設定の ${name} が読めない。${(error as Error).message}`);
-    }
-  };
   const view = viewFrom('view', config.view ?? {}, choices);
   const { panels: _, ...shared } = config.view ?? {};
   const together: ViewConfig = { ...shared, ...config.overview };
   const both = viewFrom('overview', together, { ...choices, many: true });
 
   const failures: Report['failures'] = [];
-  const page = (repo: string | null): Page => ({
-    repo,
-    findings: [],
-    sections: [],
-    notes: [],
-    screen: null,
-  });
-  const pages = repos.map((repo) => page(repo.name));
-  const overview = repos.length > 1 ? page(null) : null;
+  const pages = repos.map((repo) => emptyPage(repo.name));
+  const overview = repos.length > 1 ? emptyPage(null) : null;
 
+  // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ集める。前の指標が読んだものを使い回し、API を一度に呼びすぎない
   for (const plugin of used) {
     const section = (panels: readonly Panel[], failed = false): Section => ({
       plugin: plugin.name,
@@ -302,10 +314,13 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       failures.push({ plugin: plugin.name, error: String(error) });
     };
     const all: { repo: string; data: unknown }[] = [];
+    // oxlint-disable-next-line no-restricted-syntax -- 上と同じ
     for (const [i, repo] of repos.entries()) {
-      const target = pages[i] as Page;
+      const target = pages[i];
+      if (target === undefined) continue;
       const context: ViewContext = { repo: { name: repo.name, branch: repo.branch }, period };
       try {
+        // oxlint-disable-next-line no-await-in-loop -- 上と同じ
         const data: unknown = await plugin.collect({ repo, period });
         const panels = plugin.panels?.(data, context) ?? [];
         const findings = plugin.findings?.(data, context) ?? [];
@@ -331,20 +346,24 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     }
   }
 
+  // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ読み、API を一度に呼びすぎない
   for (const [i, repo] of repos.entries())
     pages[i]?.notes.push(
       ...worked(repo, audience),
       ...repo.notes,
+      // oxlint-disable-next-line no-await-in-loop -- 上と同じ
       ...(await loose(repo)),
       ...missing(repo.data.coverage()),
     );
-  const touched = ({ pages: ids }: View): boolean => ids.some((id) => id !== 'report');
   const comparing = overview !== null && touched(both);
   const read: Rows[] = [];
   if (touched(view) || comparing)
+    // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ読み、API を一度に呼びすぎない
     for (const [i, repo] of repos.entries()) {
-      const target = pages[i] as Page;
+      const target = pages[i];
+      if (target === undefined) continue;
       try {
+        // oxlint-disable-next-line no-await-in-loop -- 上と同じ
         const rows = await rowsOf(repo, now, period.tz, choices.rows);
         read.push(rows);
         if (!touched(view)) continue;
@@ -371,19 +390,19 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       );
     else {
       const own = { ...choices, many: true, shown: overview.sections.map(({ plugin }) => plugin) };
-      const first = readView(together, own);
-      const members = read.map((rows, i) => {
-        const { findings, sections, notes, repo } = pages[i] as Page;
+      const whole = readView(together, own);
+      const members = read.flatMap((rows, i) => {
+        const target = pages[i];
+        if (target === undefined) return [];
+        const { findings, sections, notes, repo } = target;
         const single = { ...choices, rows: false, shown: sections.map(({ plugin }) => plugin) };
-        return {
-          ...screenOf(rows, period, first, single, findings, sections, notes.length),
-          repo: repo ?? '',
-        };
+        const shown = screenOf(rows, period, whole, single, findings, sections, notes.length);
+        return [{ ...shown, repo: repo ?? '' }];
       });
       overview.screen = screenOf(
         mergeRows(read),
         period,
-        first,
+        whole,
         own,
         [],
         overview.sections,
@@ -393,12 +412,13 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     }
   }
   if (overview !== null)
-    for (const { repo, findings } of pages)
-      overview.findings.push(
-        ...findings
+    overview.findings.push(
+      ...pages.flatMap(({ repo, findings }) =>
+        findings
           .filter(({ tone }) => tone !== 'thin')
           .map((finding) => (repo === null ? finding : { ...finding, repo })),
-      );
+      ),
+    );
   await Promise.all(repos.map((repo) => repo.data.finish()));
   return { audience, period, overview, pages, dropped, failures, digest: config.digest ?? {} };
 }

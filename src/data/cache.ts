@@ -11,19 +11,16 @@ const [pack, unpack] = [promisify(gzip), promisify(gunzip)];
 export async function recall<T>(file: string, key: string): Promise<T | undefined> {
   try {
     const bytes = await readFile(file);
-    const got = JSON.parse(
-      (file.endsWith('.gz') ? await unpack(bytes) : bytes).toString('utf8'),
-    ) as {
-      key: string;
-      value: T;
-    };
+    const text = (file.endsWith('.gz') ? await unpack(bytes) : bytes).toString('utf8');
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 下の save が、同じ key で書いたもの
+    const got = JSON.parse(text) as { key: string; value: T };
     return got.key === key ? got.value : undefined;
   } catch {
     return undefined;
   }
 }
 
-export async function save<T>(file: string, key: string, value: T): Promise<void> {
+export async function save(file: string, key: string, value: unknown): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   // 書いている途中で止まると、半分のファイルが残る
   count += 1;

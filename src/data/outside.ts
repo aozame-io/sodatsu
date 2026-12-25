@@ -10,14 +10,14 @@ export type OutsideFiles = { tickets?: string; incidents?: string };
 type Report = (kind: Gap['kind'], text: string) => void;
 
 /** 日付だけか、UTC からのずれが付いた時刻。ずれが無いと、作る機械によって違う時刻になる */
-const WHEN = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))?$/;
+const WHEN = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))?$/u;
 /** 無いか null なら null、書いてあるのに読めなければ undefined */
 function when(row: Json, key: string): number | null | undefined {
   const value = row[key] ?? null;
   if (value === null) return null;
   if (typeof value !== 'string' || !WHEN.test(value)) return undefined;
   const at = Date.parse(
-    value.replace(/([+-]\d{2})(\d{2})$/, (all, hour: string, minute: string) =>
+    value.replace(/([+-]\d{2})(\d{2})$/u, (all, hour: string, minute: string) =>
       value.includes('T') ? `${hour}:${minute}` : all,
     ),
   );
@@ -87,6 +87,14 @@ export function incidentOf(row: Json): IncidentData | null {
   };
 }
 
+const parse = (part: string): unknown => {
+  try {
+    return JSON.parse(part) as unknown;
+  } catch {
+    return null;
+  }
+};
+
 /** 1 行ずつ直す。読めない行は数だけを伝え、中身は書かない。同じ id が 2 つあれば、後ろの行を使う */
 export async function readOutside<T extends { id: string }>(
   file: string,
@@ -98,32 +106,20 @@ export async function readOutside<T extends { id: string }>(
     gap('failed', '設定の files に書いたファイルを開けない');
     throw new Error('設定の files に書いたファイルを開けない');
   });
-  const parse = (part: string): unknown => {
-    try {
-      return JSON.parse(part) as unknown;
-    } catch {
-      return null;
-    }
-  };
-  const body = text.replace(/^\uFEFF/, '').trim();
+  const body = text.replace(/^\uFEFF/u, '').trim();
   const whole = body.startsWith('[')
     ? parse(body)
     : body
-        .split(/\r?\n/)
+        .split(/\r?\n/u)
         .filter((line) => line.trim() !== '')
         .map(parse);
   if (!Array.isArray(whole)) {
     gap('failed', '設定の files に書いたファイルが、JSON Lines でも JSON の配列でもない');
     throw new Error('設定の files に書いたファイルが、JSON Lines でも JSON の配列でもない');
   }
-  const found = new Map<string, T>();
-  let broken = 0;
-  for (const row of whole) {
-    const one = shape(rec(row));
-    if (one === null) broken += 1;
-    else found.set(one.id, one);
-  }
+  const rows = whole.map((row) => shape(rec(row))).filter((row) => row !== null);
+  const broken = whole.length - rows.length;
   if (broken > 0)
     gap('failed', `${broken.toLocaleString('ja-JP')} 行は、id か時刻が読めないので使っていない`);
-  return [...found.values()];
+  return [...new Map(rows.map((row) => [row.id, row])).values()];
 }

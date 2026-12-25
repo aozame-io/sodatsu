@@ -36,6 +36,7 @@ import {
 import type { VNode } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
+import { messageOf } from '../errors.ts';
 import { ENOUGH } from '../findings.ts';
 import { GROUPS } from '../plugin.ts';
 import {
@@ -71,6 +72,11 @@ const reposOf = (id: PanelId): MetricId | null => {
   return id.endsWith(':repos') && isMetric(name) ? name : null;
 };
 const pluginOf = (id: PanelId): string | null => (id.startsWith('report:') ? id.slice(7) : null);
+const TITLES: Readonly<Record<string, string>> = {
+  changes: '変わった所',
+  falls: '直近で落ちた PR',
+  viewpoints: '種類ごとの、一発で通った割合',
+};
 function titleOf(id: PanelId, branch: string): string {
   const chart = chartOf(id);
   if (chart !== null) return `${nameOf(metricOf(chart), branch)}の動き`;
@@ -79,11 +85,7 @@ function titleOf(id: PanelId, branch: string): string {
   if (isMetric(id)) return nameOf(metricOf(id), branch);
   const plugin = pluginOf(id);
   if (plugin !== null) return titleOfSection(plugin);
-  return {
-    changes: '変わった所',
-    falls: '直近で落ちた PR',
-    viewpoints: '種類ごとの、一発で通った割合',
-  }[id as 'changes' | 'falls' | 'viewpoints'];
+  return TITLES[id] ?? id;
 }
 
 const ORDER: readonly string[] = [SUMMARY, ...GROUPS];
@@ -186,6 +188,7 @@ function Repos({ id }: { id: MetricId }) {
   // 字の幅が違うと棒の長さもずれて比べられないので、いちばん長い字にそろえる
   const wide = Math.max(
     ...shown.map(({ last }) =>
+      // oxlint-disable-next-line typescript/no-misused-spread -- 数字と単位だけの短い字なので、組み合わせる絵文字などは無い
       [...put(last.value)].reduce((sum, c) => sum + (c > 'ÿ' ? 1 : 0.65), 0),
     ),
   );
@@ -297,9 +300,9 @@ function Panel({ id }: { id: PanelId }) {
 }
 
 function Limits() {
-  const { view, setView } = useApp();
+  const { view, saveView } = useApp();
   const set = (part: Partial<View['limits']>): void =>
-    setView({ ...view, limits: { ...view.limits, ...part } });
+    saveView({ ...view, limits: { ...view.limits, ...part } });
   const { points, ratio, count } = view.limits;
   return (
     <div>
@@ -349,7 +352,7 @@ function Limits() {
 }
 
 function Goals() {
-  const { screen, view, setView } = useApp();
+  const { screen, view, saveView } = useApp();
   return (
     <div>
       {METRICS.filter((m) => m.better !== undefined).map((metric) => (
@@ -369,7 +372,7 @@ function Goals() {
                 const { [metric.id]: _, ...goals } = view.goals;
                 const text = e.currentTarget.value;
                 const value = Number(text);
-                setView({
+                saveView({
                   ...view,
                   goals: text === '' || !(value >= 0) ? goals : { ...goals, [metric.id]: value },
                 });
@@ -383,22 +386,22 @@ function Goals() {
 }
 
 function ConfigFile() {
-  const { screen, view, setView } = useApp();
+  const { screen, view, saveView } = useApp();
   const toast = useToast();
   const [draft, setDraft] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const text = draft ?? viewText(view);
   const apply = (): void => {
     try {
-      setView(readView(JSON.parse(text), screen.choices));
+      saveView(readView(JSON.parse(text), screen.choices));
       setDraft(null);
-      setError(null);
+      setProblem(null);
       toast('設定のとおりにした');
-    } catch (cause) {
-      setError(
-        cause instanceof SyntaxError
+    } catch (error) {
+      setProblem(
+        error instanceof SyntaxError
           ? 'JSON として読めない。カンマや括弧を確かめる'
-          : (cause as Error).message,
+          : messageOf(error),
       );
     }
   };
@@ -418,7 +421,7 @@ function ConfigFile() {
       </p>
       <FormField
         label={screen.repo === null ? 'overview' : 'view'}
-        {...(error === null ? {} : { error })}
+        {...(problem === null ? {} : { error: problem })}
       >
         {(control) => (
           <TextArea
@@ -435,21 +438,27 @@ function ConfigFile() {
         <Button tone="primary" onClick={apply} disabled={draft === null}>
           書き換えた形にする
         </Button>
-        <Button onClick={copy}>コピー</Button>
+        <Button
+          onClick={() => {
+            void copy();
+          }}
+        >
+          コピー
+        </Button>
       </Stack>
     </Stack>
   );
 }
 
 export function BoardView() {
-  const { screen, view, setView } = useApp();
+  const { screen, view, saveView } = useApp();
   const initial = screen.view;
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const change = (next: View, said: string): void => {
     const before = view;
-    setView(next);
-    toast(said, { action: { label: '元に戻す', onPress: () => setView(before) } });
+    saveView(next);
+    toast(said, { action: { label: '元に戻す', onPress: () => saveView(before) } });
   };
   const changed = viewText(view) !== viewText(initial);
   const items = view.panels.map((panel) => ({
@@ -458,7 +467,7 @@ export function BoardView() {
     titleHidden: isMetric(panel.id),
   }));
   const save = (list: readonly PanelPlace[]): void =>
-    setView({
+    saveView({
       ...view,
       panels: list.map(({ id, width, height }) => ({
         id,

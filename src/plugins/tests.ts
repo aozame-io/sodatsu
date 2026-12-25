@@ -60,9 +60,10 @@ function runOf(results: readonly (ResultData & Tried)[]): Run {
 function flakyOf(results: readonly Tried[]): Data['flaky'] {
   const found = new Map<string, { commits: Set<string>; runs: number }>();
   const tried = new Map<string, Set<TestData['status']>>();
-  for (const [i, { sha, source, tests }] of results.entries())
-    for (const { key, status } of tests) {
-      if (status === 'skipped') continue;
+  results.forEach((result, i) => {
+    const { sha, source } = result;
+    result.tests.forEach(({ key, status }) => {
+      if (status === 'skipped') return;
       const own = found.get(key) ?? { commits: new Set(), runs: 0 };
       found.set(key, own);
       own.runs += 1;
@@ -71,7 +72,8 @@ function flakyOf(results: readonly Tried[]): Data['flaky'] {
       const had = tried.get(place) ?? new Set();
       tried.set(place, had.add(status));
       if (had.has('flaky') || (had.has('passed') && had.has('failed'))) own.commits.add(commit);
-    }
+    });
+  });
   return [...found]
     .flatMap(([name, { commits, runs }]) =>
       commits.size === 0 ? [] : [{ name, commits: commits.size, runs }],
@@ -120,7 +122,8 @@ export const tests = definePlugin<Data>({
   group: 'CI と品質',
   lead: 'カバレッジは、テストが通った行の割合。高くても、結果を正しく確かめているとは限らない。',
   async collect({ repo, period }) {
-    const all = (await repo.data.results())
+    const allResults = await repo.data.results();
+    const all = allResults
       .filter(({ createdAt }) => createdAt <= period.now)
       .map((one) => ({ ...one, tests: named(one.tests ?? []), ran: one.tests !== null }));
     const own = all.filter(

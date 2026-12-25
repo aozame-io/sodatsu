@@ -78,13 +78,13 @@ export async function artifacts(
 /** フォルダの名前を時刻に。ファイルの名前に使えない `:` は、`-` でもよい（`2026-12-24T10-30-00Z`） */
 export function timeOf(name: string): number | null {
   const found =
-    /^(\d{4}-\d{2}-\d{2})(?:[T_ ](\d{2})[:-]?(\d{2})(?:[:-]?(\d{2}))?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(
+    /^(\d{4}-\d{2}-\d{2})(?:[T_ ](\d{2})[:-]?(\d{2})(?:[:-]?(\d{2}))?(Z|[+-]\d{2}:?\d{2})?)?$/u.exec(
       name,
     );
   if (found === null) return null;
   const [, day, hour = '00', minute = '00', second = '00', zone = 'Z'] = found;
   const at = Date.parse(
-    `${day}T${hour}:${minute}:${second}${zone.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`,
+    `${day}T${hour}:${minute}:${second}${zone.replace(/^([+-]\d{2})(\d{2})$/u, '$1:$2')}`,
   );
   return Number.isNaN(at) ? null : at;
 }
@@ -95,17 +95,14 @@ export async function folder(
   commits: () => Promise<MainCommitData[]>,
   gap: Report,
 ): Promise<ResultData[]> {
-  const dirs = (await readdir(root, { withFileTypes: true })).filter((entry) =>
-    entry.isDirectory(),
-  );
+  const entries = await readdir(root, { withFileTypes: true });
+  const dirs = entries.filter((entry) => entry.isDirectory());
   let unknown = 0;
   let empty = 0;
   const got = await pool(dirs, 4, async ({ name }): Promise<ResultData[]> => {
     const at = timeOf(name);
-    const commit =
-      at === null && /^[\da-f]{7,64}$/.test(name)
-        ? (await commits()).find(({ sha }) => sha.startsWith(name))
-        : undefined;
+    const known = at === null && /^[\da-f]{7,64}$/u.test(name) ? await commits() : [];
+    const commit = known.find(({ sha }) => sha.startsWith(name));
     const createdAt = at ?? commit?.committedAt ?? null;
     if (createdAt === null) {
       unknown += 1;

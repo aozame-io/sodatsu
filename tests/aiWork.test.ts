@@ -247,13 +247,13 @@ describe('git のフック', () => {
         },
       );
     git(['init', '-q']);
-    for (const name of ['prepare-commit-msg', 'post-commit']) {
+    ['prepare-commit-msg', 'post-commit'].forEach((name) => {
       const body = readFileSync(join(root, '.githooks', name), 'utf8').replace(
         'src/record.ts',
         script,
       );
       writeFileSync(join(dir, '.git/hooks', name), body, { mode: 0o755 });
-    }
+    });
     const hook = (input: object, tool = 'claude-code') =>
       execFileSync('node', [script, 'hook', '--tool', tool], { env, input: JSON.stringify(input) });
     return { git, hook, state: env.AI_WORK_DIR };
@@ -278,9 +278,9 @@ describe('git のフック', () => {
     );
     const body = git(['log', '-1', '--format=%B']);
     expect(body).toMatch(
-      /anthropic\.com>\nAI-Work: tool=claude-code; model=claude-opus-5-6; active=\d+s\n/,
+      /anthropic\.com>\nAI-Work: tool=claude-code; model=claude-opus-5-6; active=\d+s\n/u,
     );
-    expect(body).not.toMatch(/\d{4}-\d\d-\d\d|\d\d:\d\d/);
+    expect(body).not.toMatch(/\d{4}-\d\d-\d\d|\d\d:\d\d/u);
   }, 20_000);
 
   test('Codex のコミットは、Codex が道具に渡すセッションの id で見分ける', () => {
@@ -291,7 +291,7 @@ describe('git のフック', () => {
     const inside = { CODEX_SESSION_ID: 'c1', CODEX_THREAD_ID: 'c1' };
     git(['commit', '-q', '--allow-empty', '-m', 'a'], inside);
     expect(git(['log', '-1', '--format=%B'])).toMatch(
-      /AI-Work: tool=codex; model=gpt-test; active=\d+s\n/,
+      /AI-Work: tool=codex; model=gpt-test; active=\d+s\n/u,
     );
     // Claude Code から動かした Codex には、両方の印が見える
     git(['commit', '-q', '--allow-empty', '-m', 'b'], { ...inside, CLAUDE_CODE_SESSION_ID: 's1' });

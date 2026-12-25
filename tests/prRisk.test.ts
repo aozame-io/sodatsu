@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { ciOf, holdOf, inOrder, type Open, type Scored, verdict } from '../examples/pr-risk.ts';
+import { ciOf, holdOf, inOrder, type Open, type Scored, verdict } from '../examples/prRisk.ts';
 import { readSoroe } from '../examples/soroe.config.ts';
 
 test('soroe のコメントからは、一番高い項目の点と、見てほしいことを読む', () => {

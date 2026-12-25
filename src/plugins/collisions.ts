@@ -23,6 +23,10 @@ const BANDS: readonly (readonly [label: string, from: number, to: number])[] = [
   ['6 本以上', 6, Infinity],
 ];
 
+function add(to: Map<string, number>, name: string): void {
+  to.set(name, (to.get(name) ?? 0) + 1);
+}
+
 export const collisions = definePlugin<Data>({
   name: 'collisions',
   title: '同時に進む PR',
@@ -42,13 +46,14 @@ export const collisions = definePlugin<Data>({
       ]),
     );
     const [pairs, touched] = [new Map<string, number>(), new Map<string, number>()];
-    const add = (to: Map<string, number>, name: string): void =>
-      void to.set(name, (to.get(name) ?? 0) + 1);
+    // oxlint-disable-next-line no-restricted-syntax -- PR の組を総当たりするので、途中の配列を作らない
     for (const [i, pr] of merged.entries()) {
       const mine = new Set(names.get(pr.number));
-      for (const name of mine) add(touched, name);
+      mine.forEach((name) => add(touched, name));
+      // oxlint-disable-next-line no-restricted-syntax -- 上と同じ
       for (const other of merged.slice(i + 1))
         if (other.created < pr.merged && pr.created < other.merged)
+          // oxlint-disable-next-line no-restricted-syntax -- 上と同じ
           for (const name of names.get(other.number) ?? []) if (mine.has(name)) add(pairs, name);
     }
     return {

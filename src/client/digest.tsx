@@ -47,8 +47,9 @@ function More({ plugins }: { plugins: readonly (string | undefined)[] }) {
   // まとめのページでは、そのリポジトリのページの節へ行く
   const file = links.repos.find(({ name }) => name === screen.repo)?.href ?? '';
   const found = [...new Set(plugins)].filter(
-    (name) => name !== undefined && hasSection(name) && screen.choices.shown.includes(name),
-  ) as string[];
+    (name): name is string =>
+      name !== undefined && hasSection(name) && screen.choices.shown.includes(name),
+  );
   if (found.length === 0 || !view.pages.includes('report')) return null;
   return (
     <Stack row gap="l">
@@ -142,6 +143,7 @@ export function RepoDigest() {
   const span = spanName(view.hours);
   const within = (member: Screen & { repo: string }, children: ComponentChildren) => (
     <AppContext.Provider
+      // oxlint-disable-next-line react/jsx-no-constructed-context-values -- 1 枚ごとに、違うリポジトリの値を渡す
       value={{
         ...app,
         screen: { ...member, rows: screen.rows === null ? null : rowsIn(screen.rows, member.repo) },

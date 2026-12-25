@@ -175,7 +175,7 @@ test('2 度目は、控えから読む', async () => {
   };
   const [first, second] = [await read(repo, cache), await read(repo, cache)];
   const own = (calls: string[]) =>
-    calls.filter((c) => /\/jobs|\/attempts\/|\/commits\/acme|\/commits\/web/.test(c));
+    calls.filter((c) => /\/jobs|\/attempts\/|\/commits\/acme|\/commits\/web/u.test(c));
   expect(own(first.calls)).toHaveLength(4);
   expect(own(second.calls)).toEqual([]);
   expect(second.page).toEqual(first.page);

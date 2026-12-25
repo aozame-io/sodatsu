@@ -3,6 +3,7 @@ import { TagIcon } from '@soroe/icons/preact';
 
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
+import { list, rec, str } from '../json.ts';
 import { median, numbers, percent, round1, sum } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { DAY, HOUR } from '../time.ts';
@@ -26,53 +27,55 @@ const PER_PAGE = 100;
 
 /** 名前がプレリリースの形か。1.0.0-rc.1 のほか、Python の 1.0.0b1 や 1.0.dev0 */
 export const isPre = (tag: string): boolean =>
-  /(?:^|[^a-z\d.])v?\d+(?:\.\d+)*(?:-[a-z]|[._]?(?:a|b|c|rc|alpha|beta|pre|preview|dev)\.?\d*$)/i.test(
+  /(?:^|[^a-z\d.])v?\d+(?:\.\d+)*(?:-[a-z]|[._]?(?:a|b|c|rc|alpha|beta|pre|preview|dev)\.?\d*$)/iu.test(
     tag,
   );
 
-type Tag = { name: string; commit: { sha: string } };
+type Tag = { name: string; sha: string };
 /** 一覧は名前の順で、新しい順ではない。だから途中で切らずに読む */
 async function allTags(repo: Repo): Promise<Tag[]> {
   const all: Tag[] = [];
-  for (let page = 1; ; page++) {
-    const got = (await repo.api(`tags?per_page=${PER_PAGE}&page=${page}`)) as Tag[];
-    all.push(...got);
+  // oxlint-disable-next-line no-restricted-syntax -- 短いページが来るまで、次のページを読む
+  for (let page = 1; ; page += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- 上と同じ
+    const got = list(await repo.api(`tags?per_page=${PER_PAGE}&page=${page}`));
+    all.push(
+      ...got.map((row) => ({ name: str(row, 'name'), sha: str(rec(row['commit']), 'sha') })),
+    );
     if (got.length < PER_PAGE) return all;
   }
 }
 
 async function commitTime(repo: Repo, sha: string): Promise<number> {
-  const got = (await repo.api(`commits/${sha}`)) as { commit: { committer: { date: string } } };
-  return Date.parse(got.commit.committer.date);
+  const { commit } = rec(await repo.api(`commits/${sha}`));
+  return Date.parse(str(rec(rec(commit)['committer']), 'date'));
 }
 
 async function readReleases(
   repo: Repo,
 ): Promise<Pick<Data, 'source' | 'unread'> & { list: Release[] }> {
-  const list = (await repo.data.releases()).map(
-    ({ tag, publishedAt, prerelease, body, downloads }): Release => ({
-      tag,
-      at: publishedAt,
-      pre: prerelease,
-      notes: body.trim().length,
-      downloads,
-    }),
-  );
-  if (list.length > 0) return { source: 'Releases', unread: 0, list };
+  const releases = await repo.data.releases();
+  const listed = releases.map(({ tag, publishedAt, prerelease, body, downloads }): Release => ({
+    tag,
+    at: publishedAt,
+    pre: prerelease,
+    notes: body.trim().length,
+    downloads,
+  }));
+  if (listed.length > 0) return { source: 'Releases', unread: 0, list: listed };
   const tags = await allTags(repo);
   // 既定ブランチのコミットなら、一覧に時刻がある
-  const known = new Map(
-    tags.length === 0 ? [] : (await repo.data.commits()).map((c) => [c.sha, c.committedAt]),
-  );
-  const away = [...new Set(tags.map(({ commit }) => commit.sha))].filter(
-    (sha) => known.get(sha) == null,
+  const commits = tags.length === 0 ? [] : await repo.data.commits();
+  const known = new Map(commits.map((c) => [c.sha, c.committedAt]));
+  const away = [...new Set(tags.map(({ sha }) => sha))].filter(
+    (sha) => (known.get(sha) ?? null) === null,
   );
   const found = await Promise.all(
     away.slice(0, MAX_LOOKUPS).map(async (sha) => [sha, await commitTime(repo, sha)] as const),
   );
   const times = new Map([...known, ...found]);
-  const dated = tags.flatMap(({ name, commit }): Release[] => {
-    const at = times.get(commit.sha) ?? null;
+  const dated = tags.flatMap(({ name, sha }): Release[] => {
+    const at = times.get(sha) ?? null;
     return at === null ? [] : [{ tag: name, at, pre: isPre(name), notes: 0, downloads: null }];
   });
   return {
@@ -82,6 +85,9 @@ async function readReleases(
   };
 }
 
+const fixes = (kinds: readonly Pull['kind'][]): number | null =>
+  percent(kinds.filter((kind) => kind === '直し').length, kinds.length);
+
 export const releaseContents = definePlugin<Data>({
   name: 'release-contents',
   title: 'リリースの中身',
@@ -89,8 +95,8 @@ export const releaseContents = definePlugin<Data>({
   group: 'リリース',
   lead: 'PR は、マージの後で最初に出たリリースに入れる。版の系列が 2 つ以上あっても、時刻だけで分ける。',
   async collect({ repo, period }) {
-    const { source, unread, list } = await readReleases(repo);
-    const ordered = list.toSorted((a, b) => a.at - b.at);
+    const { source, unread, list: releases } = await readReleases(repo);
+    const ordered = releases.toSorted((a, b) => a.at - b.at);
     const pulls = await repo.pulls();
     const merged = mergedOf(pulls);
     const cut = repo.data
@@ -140,8 +146,6 @@ export const releaseContents = definePlugin<Data>({
     const partial = perRelease.length < rows.length;
     const downloads = rows.some((row) => row.downloads !== null);
     const span = inHours ? `${window / HOUR} 時間` : `${window / DAY} 日`;
-    const fixes = (kinds: readonly Pull['kind'][]): number | null =>
-      percent(kinds.filter((kind) => kind === '直し').length, kinds.length);
     return [
       {
         type: 'stat',

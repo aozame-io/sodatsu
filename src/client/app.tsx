@@ -37,7 +37,8 @@ import { ROLE_DRAWER, RoleDrawer } from './roles.tsx';
 import { TimelineView } from './timeline.tsx';
 import { Tip, Whole } from './whole.tsx';
 
-const screen = JSON.parse(document.getElementById('screen')?.textContent ?? '{}') as Screen & {
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 書き出すときに、同じ版の sodatsu が入れたもの
+const screen = JSON.parse(document.querySelector('#screen')?.textContent ?? '{}') as Screen & {
   links: Links;
 };
 const { repo, links: pages } = screen;
@@ -112,28 +113,30 @@ const themeNow = (): 'light' | 'dark' | 'system' => {
 };
 
 /** 見せ方を変えずに、ほかのリポジトリへ移る */
-const RepoSwitch = ({ page }: { page: PageId }) => (
-  <Select
-    aria-label="リポジトリを切り替える"
-    value={repo ?? ''}
-    onChange={(e) => {
-      const to = pages.repos.find(({ name }) => name === e.currentTarget.value);
-      location.href = `${to?.href ?? pages.home}#${page}`;
-    }}
-  >
-    <option value="">まとめ（{pages.repos.length} つのリポジトリ）</option>
-    {pages.repos.map(({ name }) => (
-      <option key={name} value={name}>
-        {name}
-      </option>
-    ))}
-  </Select>
-);
+function RepoSwitch({ page }: { page: PageId }) {
+  return (
+    <Select
+      aria-label="リポジトリを切り替える"
+      value={repo ?? ''}
+      onChange={(e) => {
+        const to = pages.repos.find(({ name }) => name === e.currentTarget.value);
+        location.href = `${to?.href ?? pages.home}#${page}`;
+      }}
+    >
+      <option value="">まとめ（{pages.repos.length} つのリポジトリ）</option>
+      {pages.repos.map(({ name }) => (
+        <option key={name} value={name}>
+          {name}
+        </option>
+      ))}
+    </Select>
+  );
+}
 
 function App() {
   const [hash, setHash] = useState(location.hash);
   const [theme, setTheme] = useState(themeNow);
-  const [view, change] = useState(kept);
+  const [view, setView] = useState(kept);
   const [pull, setPull] = useState<PullRow | null>(null);
   useEffect(() => {
     const go = (): void => {
@@ -153,8 +156,8 @@ function App() {
       screen,
       links: pages,
       view,
-      setView: (next: View) => {
-        change(next);
+      saveView: (next: View) => {
+        setView(next);
         try {
           localStorage.setItem(KEY, JSON.stringify(next));
         } catch {
@@ -218,7 +221,7 @@ function App() {
                       title: spanName(hours),
                     }))}
                     selected={String(view.hours)}
-                    onSelect={(hours) => app.setView({ ...view, hours: Number(hours) })}
+                    onSelect={(hours) => app.saveView({ ...view, hours: Number(hours) })}
                   />
                   <Button opens={ROLE_DRAWER}>
                     <UsersIcon /> {view.role === null ? '見る人に合わせる' : ROLES[view.role].title}
@@ -237,4 +240,5 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById('app') as HTMLElement);
+const root = document.querySelector('#app');
+if (root !== null) render(<App />, root);

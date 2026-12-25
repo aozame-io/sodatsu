@@ -45,7 +45,8 @@ export const agentPulls = definePlugin<Row[]>({
   group: 'CI と品質',
   lead: '量ではなく、受け入れられた仕事で見る数字。AI のエージェントが出す PR の研究で使われているものに合わせた。',
   async collect({ repo }) {
-    const pulls = (await repo.pulls()).filter((pr) => pr.state !== 'open');
+    const allPulls = await repo.pulls();
+    const pulls = allPulls.filter((pr) => pr.state !== 'open');
     const checks = await repo.checks();
     const comments = await repo.comments();
     return pulls.map((pr) => ({

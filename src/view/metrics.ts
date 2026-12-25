@@ -23,9 +23,9 @@ export type Metric = {
   kind: Change['kind'];
   better?: 'up' | 'down';
   least?: number;
-  of(rows: Rows, span: Span): Side;
+  of: (rows: Rows, span: Span) => Side;
   /** その数字を動かした側の PR。目立つ順 */
-  pulls(rows: Rows, span: Span): { pull: PullRow; note: string }[];
+  pulls: (rows: Rows, span: Span) => { pull: PullRow; note: string }[];
   /** pulls の並べ方 */
   pullsTitle: string;
 };
@@ -53,6 +53,10 @@ export function fell({ fails, brokeMain }: PullRow, branch: string): string {
   const main = brokeMain === true ? `${branch} の CI が` : '';
   return own === '' && main === '' ? '' : `${[own, main].filter(Boolean).join('、')}落ちた`;
 }
+
+/** 最初のコミットからリリースまでの分。まだ出ていなければ 0 */
+const leadOf = (pr: PullRow): number =>
+  pr.released === null || pr.firstCommit === null ? 0 : (pr.released - pr.firstCommit) / 60_000;
 
 export const METRICS: readonly Metric[] = [
   {
@@ -92,9 +96,10 @@ export const METRICS: readonly Metric[] = [
     pullsTitle: 'CI が長かった PR',
     pulls: (rows, span) => {
       const slowest = new Map<number, number>();
-      for (const run of rows.pullRuns)
+      rows.pullRuns.forEach((run) => {
         if (run.ok && run.once && run.pull !== null && inside(run.start, span))
           slowest.set(run.pull, Math.max(slowest.get(run.pull) ?? 0, run.minutes));
+      });
       return top(
         rows.pulls.filter((pr) => slowest.has(pr.id)),
         (pr) => slowest.get(pr.id) ?? 0,
@@ -191,17 +196,12 @@ export const METRICS: readonly Metric[] = [
         ),
       ),
     pullsTitle: 'リリースまで長かった PR',
-    pulls: (rows, span) => {
-      const lead = (pr: PullRow): number =>
-        pr.released === null || pr.firstCommit === null
-          ? 0
-          : (pr.released - pr.firstCommit) / 60_000;
-      return top(
-        during(rows, span).filter((pr) => lead(pr) > 0),
-        lead,
-        (pr) => long(lead(pr)),
-      );
-    },
+    pulls: (rows, span) =>
+      top(
+        during(rows, span).filter((pr) => leadOf(pr) > 0),
+        leadOf,
+        (pr) => long(leadOf(pr)),
+      ),
   },
   {
     id: 'merged',
@@ -225,7 +225,11 @@ export const METRICS: readonly Metric[] = [
       ),
   },
 ];
-export const metricOf = (id: MetricId): Metric => METRICS.find((m) => m.id === id) as Metric;
+export function metricOf(id: MetricId): Metric {
+  const found = METRICS.find((m) => m.id === id);
+  if (found === undefined) throw new Error(`「${id}」という数字は無い`);
+  return found;
+}
 
 export const titleOf = ({ title }: Metric, branch: string): string =>
   title.replace('{branch}', branch);
@@ -324,8 +328,8 @@ export const compareAll = (from: Counted, hours: number, limits: Limits): Compar
   );
 
 export function clock(at: number, tz: number): string {
-  const date = new Date(at + tz * HOUR);
-  return `${date.getUTCHours()}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+  const local = new Date(at + tz * HOUR);
+  return `${local.getUTCHours()}:${String(local.getUTCMinutes()).padStart(2, '0')}`;
 }
 export function date(at: number, tz: number): string {
   const day = new Date(at + tz * HOUR);
