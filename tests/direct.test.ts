@@ -1,15 +1,10 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
 
 import { landingsOf } from '../src/github/landed.ts';
 import { build, direct, type MainCommitData, type Page } from '../src/index.ts';
 import { ago, fakeGitHub, type FakeRepo, NOW } from './fakeGitHub.ts';
 import { must } from './must.ts';
-
-const made: string[] = [];
-afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
+import { temp } from './temp.ts';
 
 describe('PR で入ったものと、直接入れたものを分ける', () => {
   /** 古い順に [sha, 文, 親] を書く。親を省くと 1 つ前 */
@@ -121,8 +116,7 @@ describe('レポート', () => {
     ...more,
   });
   const read = async (repo: FakeRepo, over: object = {}): Promise<Page> => {
-    const cache = await mkdtemp(join(tmpdir(), 'sodatsu-direct-'));
-    made.push(cache);
+    const cache = await temp();
     const { api } = fakeGitHub({ 'acme/web': repo });
     const report = await build(
       { repos: ['acme/web'], plugins: [direct], ...over },
@@ -179,8 +173,7 @@ describe('レポート', () => {
   test('PR が 1 本も無くても、コミットで期間を決める', async () => {
     const commits = [commit(1, 24 * 40, '🐛 直す'), commit(0, 24 * 60, '始め')];
     const { api } = fakeGitHub({ 'acme/web': { more: { commits } } });
-    const cache = await mkdtemp(join(tmpdir(), 'sodatsu-direct-'));
-    made.push(cache);
+    const cache = await temp();
     const report = await build({ repos: ['acme/web'] }, { api, now: NOW, cache });
     expect(report.failures).toEqual([]);
     expect(report.period.bucket).toBe('day');

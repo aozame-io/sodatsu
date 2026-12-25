@@ -1,17 +1,11 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
 
 import { build, cycleTime, type Page, review } from '../src/index.ts';
 import { ago, fakeGitHub, type FakePull, type FakeRepo, NOW } from './fakeGitHub.ts';
-
-const made: string[] = [];
-afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
+import { temp } from './temp.ts';
 
 async function read(repo: FakeRepo): Promise<Page> {
-  const cache = await mkdtemp(join(tmpdir(), 'sodatsu-review-'));
-  made.push(cache);
+  const cache = await temp();
   const { api } = fakeGitHub({ 'acme/web': repo });
   const report = await build(
     { repos: ['acme/web'], plugins: [cycleTime, review], bucket: 'hour' },

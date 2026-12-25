@@ -12,9 +12,9 @@ import { ChoiceCard, Choices, Drawer, Muted, Stack, useToast } from '@soroe/ui/p
 import { keysOf } from '../keys.ts';
 import { type RoleId, ROLES } from '../view/roles.ts';
 import { panelsFor } from '../view/view.ts';
-import { useApp } from './parts.tsx';
+import { useApp } from './context.ts';
+import { ROLE_DRAWER } from './drawers.ts';
 
-export const ROLE_DRAWER = 'role';
 const ICONS: Record<RoleId, typeof BugIcon> = {
   solo: UserIcon,
   team: UsersIcon,

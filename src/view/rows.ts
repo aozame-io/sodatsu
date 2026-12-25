@@ -1,6 +1,8 @@
 /** PR と CI を 1 本ずつの行にする。題名と時刻が入るので、画面に渡すのは内側向けのレポートだけ。 */
 import { RateLimitError } from '../github/client.ts';
-import { linksOf, type Repo, type Run } from '../github/repo.ts';
+import { linksOf } from '../github/links.ts';
+import type { Repo } from '../github/repo.ts';
+import type { Run } from '../github/runs.ts';
 import { brokeBy, landed } from '../plugins/direct.ts';
 import { firstPass, lines } from '../plugins/shared.ts';
 import type { Weight } from '../rules.ts';

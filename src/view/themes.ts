@@ -1,6 +1,6 @@
 /** 「めくる」の並べ方。同じ分類の変化を 1 枚にまとめる。待ちとリードタイムのように、同じことを別の数字で言うものが多い。 */
 import type { Finding } from '../plugin.ts';
-import { type Compared, compareAll } from './metrics.ts';
+import { type Compared, compareAll } from './compare.ts';
 import { ROLES } from './roles.ts';
 import type { Screen } from './screen.ts';
 import type { View } from './view.ts';

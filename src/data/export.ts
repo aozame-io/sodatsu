@@ -6,7 +6,8 @@ import { appendFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { RateLimitError } from '../github/client.ts';
-import { linksOf, toRun } from '../github/repo.ts';
+import { linksOf } from '../github/links.ts';
+import { toRun } from '../github/runs.ts';
 import { keysOf } from '../keys.ts';
 import type { Data } from './read.ts';
 import { type Coverage, type Dataset, DATASETS, type RunData } from './types.ts';

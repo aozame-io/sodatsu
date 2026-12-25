@@ -2,42 +2,21 @@
 import { join } from 'node:path';
 
 import type { OutsideFiles } from '../data/outside.ts';
-import { type Data, openData, type ResultsFrom } from '../data/read.ts';
-import type { JobData, RunData } from '../data/types.ts';
+import { type Data, openData } from '../data/read.ts';
+import type { ResultsFrom } from '../data/source.ts';
+import type { RunData } from '../data/types.ts';
+import { once } from '../once.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
 import { command } from '../run.ts';
-import { minutes, type WorkHours } from '../time.ts';
+import type { WorkHours } from '../time.ts';
 import type { Api, Download, Graph } from './client.ts';
 import { type Landing, landingsOf } from './landed.ts';
+import { type Checks, runsByPullOf, checksOf, linksOf } from './links.ts';
 import { type Pull, toPull } from './pulls.ts';
+import { type Run, type Red, type Job, type FirstTry, toRun, redSpans, outcomeOf } from './runs.ts';
 
-export type Job = JobData;
-/** やり直す前の、1 回目の結果 */
-export type FirstTry = { conclusion: string; end: number; jobs: Job[] };
-
-export type Run = {
-  id: number;
-  /** ワークフローの名前 */
-  workflow: string;
-  /** 何回目か。やり直すと増え、end だけが新しくなる */
-  attempt: number;
-  sha: string;
-  branch: string;
-  /** そのブランチがあるリポジトリ。消えたフォークなら null */
-  headRepo: string | null;
-  start: number;
-  /** 分からなければ、始まりと同じ */
-  end: number;
-  /** end が分かっている。かかった時間は、これが true の回だけで測る */
-  timed: boolean;
-  conclusion: string;
-};
-/** 既定ブランチが赤かった区間。落ちた回の終わりから、次に通った回の終わりまで。続いていれば null */
-export type Red = { from: number; minutes: number | null };
 export type Issue = { number: number; created: number; outside: boolean };
 export type Size = { category: string; files: number; lines: number };
-/** PR の CI と、マージした後の既定ブランチの CI。走っていなければ null */
-export type Checks = { fails: number | null; brokeMain: boolean | null };
 
 /** リポジトリごとの設定 */
 export type RepoOptions = {
@@ -147,109 +126,6 @@ export type ReadOptions = {
   graph?: Graph;
 };
 
-type Result = Pick<Run, 'sha' | 'conclusion'>;
-/** CI の回を結ぶのに見るもの */
-export type Linkable = Pick<Pull, 'number' | 'branch' | 'headRepo' | 'created' | 'closed' | 'shas'>;
-type PullRun = Pick<Run, 'sha' | 'branch' | 'headRepo' | 'start' | 'conclusion'>;
-const decided = (run: Result): boolean =>
-  run.conclusion === 'failure' || run.conclusion === 'success';
-
-export function redSpans(mainRuns: readonly Pick<Run, 'start' | 'end' | 'conclusion'>[]): Red[] {
-  const out: Red[] = [];
-  let from: number | null = null;
-  // oxlint-disable-next-line no-restricted-syntax -- いつから赤いかを持って、古い順に進む
-  for (const run of mainRuns) {
-    if (run.conclusion === 'failure') from ??= run.end;
-    else if (run.conclusion === 'success' && from !== null && run.end > from) {
-      out.push({ from, minutes: minutes(from, run.end) });
-      from = null;
-    }
-  }
-  if (from !== null) out.push({ from, minutes: null });
-  return out;
-}
-
-const wasOpen = (pr: Linkable, run: PullRun): boolean =>
-  pr.created <= run.start && run.start <= (pr.closed ?? Infinity);
-
-/**
- * PR に結んだ手がかり。sha は、コミットが今もその PR にある。branch は、コミットは無い（force-push で作り直した）が、
- * 走ったときに同じブランチから開いていた
- */
-type LinkedBy = 'sha' | 'branch';
-type Link<R> = { run: R; pull: number; by: LinkedBy };
-
-/**
- * CI の回を PR に結ぶ。having は、同じコミットがある PR。同じコミットは、積んだ PR や、ほかの PR を取りこんだ PR、
- * 同じブランチから出し直した PR にも入る。named は、同じ名前のブランチの PR。名前は使い回され、フォークとも重なる。
- * PR の CI は、その PR が開いている間に、その PR のブランチで走る。だから、両方に合うものを上から選ぶ
- */
-function linkOf(
-  run: PullRun,
-  having: readonly Linkable[],
-  named: readonly Linkable[],
-): { pr: Linkable; by: LinkedBy } | null {
-  const own = (pr: Linkable): boolean => pr.branch === run.branch && pr.headRepo === run.headRepo;
-  const open = having.filter((pr) => wasOpen(pr, run));
-  const exact = open.find(own);
-  if (exact !== undefined) return { pr: exact, by: 'sha' };
-  // 1 本に決まらなければ、選ばない
-  const [branch, ...others] = named.filter((pr) => own(pr) && wasOpen(pr, run));
-  if (branch !== undefined && others.length === 0) return { pr: branch, by: 'branch' };
-  // ブランチの名前を変えた PR と、閉じた直後に始まった回。それも無ければ、読んでいない PR の回とみなす
-  const pr = open[0] ?? having.findLast((one) => own(one) && one.created <= run.start);
-  return pr === undefined ? null : { pr, by: 'sha' };
-}
-
-/** PR に結べた回だけを、入力の順で返す */
-export function linksOf<R extends PullRun>(
-  pulls: readonly Linkable[],
-  pullRuns: readonly R[],
-): Link<R>[] {
-  const having = new Map<string, Linkable[]>();
-  pulls.forEach((pr) => {
-    pr.shas.forEach((sha) => {
-      having.set(sha, [...(having.get(sha) ?? []), pr]);
-    });
-  });
-  const named = Map.groupBy(pulls, ({ branch }) => branch);
-  return pullRuns.flatMap((run): Link<R>[] => {
-    const link = linkOf(run, having.get(run.sha) ?? [], named.get(run.branch) ?? []);
-    return link === null ? [] : [{ run, pull: link.pr.number, by: link.by }];
-  });
-}
-
-function runsByPullOf<R extends PullRun>(
-  pulls: readonly Linkable[],
-  pullRuns: readonly R[],
-): Map<number, R[]> {
-  const byPull = Map.groupBy(linksOf(pulls, pullRuns), ({ pull }) => pull);
-  return new Map([...byPull].map(([pull, links]) => [pull, links.map(({ run }) => run)]));
-}
-
-export function checksOf(
-  pulls: readonly Pull[],
-  mainRuns: readonly Result[],
-  pullRuns: readonly PullRun[],
-): Map<number, Checks> {
-  const out = new Map<number, Checks>(
-    pulls.map((pr) => [pr.number, { fails: null, brokeMain: null }]),
-  );
-  runsByPullOf(pulls, pullRuns.filter(decided)).forEach((runs, number) => {
-    const row = out.get(number);
-    if (row !== undefined) row.fails = runs.filter((run) => run.conclusion === 'failure').length;
-  });
-  const ran = mainRuns.filter(decided);
-  const failed = new Set(ran.filter((run) => run.conclusion === 'failure').map((run) => run.sha));
-  const judged = new Set(ran.map((run) => run.sha));
-  pulls.forEach((pr) => {
-    const row = out.get(pr.number);
-    if (row !== undefined && pr.merged !== null && judged.has(pr.mergeSha))
-      row.brokeMain = failed.has(pr.mergeSha);
-  });
-  return out;
-}
-
 async function sizeOf(clone: string, categories: readonly Category[]): Promise<Size[]> {
   const size = new Map(categoryNames(categories).map((c) => [c, { files: 0, lines: 0 }]));
   const args = ['-C', clone, 'grep', '-I', '-c', '', 'HEAD', '--', '.'];
@@ -263,28 +139,6 @@ async function sizeOf(clone: string, categories: readonly Category[]): Promise<S
   });
   return [...size].map(([category, row]) => ({ category, ...row }));
 }
-
-const once = <T>(work: () => Promise<T>): (() => Promise<T>) => {
-  let got: Promise<T> | undefined;
-  return () => (got ??= work());
-};
-
-/** 時間切れと、始められなかった回も、落ちた回に数える */
-const FAILED = new Set(['timed_out', 'startup_failure']);
-const outcomeOf = (conclusion: string | null): string =>
-  conclusion === null ? 'in_progress' : FAILED.has(conclusion) ? 'failure' : conclusion;
-export const toRun = (run: RunData): Run => ({
-  id: run.id,
-  workflow: run.workflow,
-  attempt: run.attempt,
-  sha: run.sha,
-  branch: run.branch,
-  headRepo: run.headRepo,
-  start: run.createdAt,
-  end: run.endedAt ?? run.startedAt,
-  timed: run.endedAt !== null,
-  conclusion: outcomeOf(run.conclusion),
-});
 
 export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions): Promise<Repo> {
   const data = await openData(api, {

@@ -11,60 +11,13 @@ import { Badge, Card, Heading, Link, List, Muted, Stack } from '@soroe/ui/preact
 import { type ComponentChildren, Fragment, type VNode } from 'preact';
 import { useState } from 'preact/hooks';
 
-import { type Bucket, BUCKET_LABEL, BUCKET_MS, floor, HOUR, steps } from '../time.ts';
+import { type Bucket, BUCKET_LABEL, BUCKET_MS, HOUR } from '../time.ts';
 import { clock, date, dayOf, fell, long } from '../view/metrics.ts';
-import type { DirectRow, PullRow, Rows } from '../view/rows.ts';
-import { PullLink, RepoFilter, useApp, useRepoName, useRows } from './parts.tsx';
-
-type Red = { from: number; to: number };
-/** 1 行。区切りが日や週のときも、これを使う */
-type Row = {
-  at: number;
-  pulls: PullRow[];
-  direct: DirectRow[];
-  releases: Rows['releases'];
-  red: Red[];
-};
-
-export function rowsBy(rows: Rows, bucket: Bucket): Row[] {
-  const { tz, now } = rows;
-  const red = rows.red.map(({ from, to }) => ({ from, to: to ?? now }));
-  const width = BUCKET_MS[bucket];
-  const start = (at: number): number => floor(at, bucket, tz);
-  const byHour = Map.groupBy(rows.pulls, (pr) => start(pr.merged));
-  const direct = Map.groupBy(rows.direct, (one) => start(one.at));
-  // 新しい順
-  const slots = steps(start(rows.first), start(now), width).toReversed();
-  return slots.map((at) => {
-    const end = Math.min(at + width, now);
-    return {
-      at,
-      pulls: (byHour.get(at) ?? []).toSorted((a, b) => a.merged - b.merged),
-      direct: direct.get(at) ?? [],
-      releases: rows.releases.filter((r) => r.at >= at && r.at < at + width),
-      red: red
-        .filter((r) => r.from < end && r.to > at)
-        .map((r) => ({ from: Math.max(r.from, at), to: Math.min(r.to, end) })),
-    };
-  });
-}
+import { useApp, useRepoName, useRows } from './context.ts';
+import { type Row, redMinutes, rowsBy, quiet } from './hours.ts';
+import { PullLink, RepoFilter } from './parts.tsx';
 
 const SIZE = { 小: '', 中: 'm', 大: 'l' } as const;
-/** どれかが赤かった分。いくつものリポジトリが同時に赤くても、二重には数えない */
-export function redMinutes({ red }: Pick<Row, 'red'>): number {
-  let [sum, end] = [0, -Infinity];
-  // oxlint-disable-next-line no-restricted-syntax -- 重なりを除くため、ここまでの終わりを持って進む
-  for (const { from, to } of red.toSorted((a, b) => a.from - b.from)) {
-    sum += Math.max(0, to - Math.max(from, end));
-    end = Math.max(end, to);
-  }
-  return Math.round(sum / 60_000);
-}
-const quiet = (hour: Row): boolean =>
-  hour.pulls.length === 0 &&
-  hour.direct.length === 0 &&
-  hour.releases.length === 0 &&
-  hour.red.length === 0;
 
 const quietName = (count: number, bucket: Bucket): string =>
   `${count}${{ hour: '時間', day: '日', week: '週間' }[bucket]}`;

@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 
-import type { Page, Report } from '../src/build.ts';
 import { periodOf } from '../src/period.ts';
 import { digest } from '../src/render/digest.ts';
+import type { Page, Report } from '../src/report.ts';
 import { NOW } from './fakeGitHub.ts';
 
 const page = (findings: Page['findings'], repo: string | null = 'acme/web'): Page => ({

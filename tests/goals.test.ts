@@ -1,16 +1,11 @@
-import { afterAll, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { expect, test } from 'bun:test';
 
 import { build, goals, type RepoOptions } from '../src/index.ts';
 import { ago, fakeGitHub, type FakePull, type FakeRepo, NOW } from './fakeGitHub.ts';
+import { temp } from './temp.ts';
 
-const made: string[] = [];
-afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
 async function pageOf(repo: FakeRepo, wanted?: RepoOptions['goals']) {
-  const cache = await mkdtemp(join(tmpdir(), 'sodatsu-goals-'));
-  made.push(cache);
+  const cache = await temp();
   const { api } = fakeGitHub({ 'acme/web': repo });
   const report = await build(
     {

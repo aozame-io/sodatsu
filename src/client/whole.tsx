@@ -2,25 +2,9 @@
 import { PlugIcon } from '@soroe/icons/preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
-import { OTHER } from '../plugin.ts';
+import { sections, body } from './sections.ts';
 
-const page = document.querySelector('#report');
 const tip = document.querySelector('#tip');
-const body = page?.querySelector('.whole') ?? null;
-const sections = new Map(
-  [...(body?.querySelectorAll<HTMLElement>('[data-section]') ?? [])].map((el) => [
-    el.dataset['section'] ?? '',
-    el,
-  ]),
-);
-
-export const hasSection = (plugin: string): boolean => sections.has(plugin);
-/** 「全部」の中の、その節 */
-export const hrefOf = (plugin: string): string => `#section-${plugin}`;
-export const groupOfSection = (plugin: string): string =>
-  sections.get(plugin)?.dataset['group'] ?? OTHER;
-export const leadOfSection = (plugin: string): string | undefined =>
-  sections.get(plugin)?.querySelector('h2 + .soroe-feedback-muted')?.textContent ?? undefined;
 /** 節の見出しに付いているアイコンの写し */
 export function SectionIcon({ plugin }: { plugin: string }) {
   const icon = sections.get(plugin)?.querySelector('h2 > svg');
@@ -28,17 +12,6 @@ export function SectionIcon({ plugin }: { plugin: string }) {
   const given = Object.fromEntries([...icon.attributes].map(({ name, value }) => [name, value]));
   // oxlint-disable-next-line react/no-danger -- このページに書き出してある SVG の写し
   return <svg {...given} dangerouslySetInnerHTML={{ __html: icon.innerHTML }} />;
-}
-export const titleOfSection = (plugin: string): string =>
-  sections.get(plugin)?.dataset['title'] ?? plugin;
-
-/** 節の中身の写し。見出しは、置く側が付ける */
-export function copyOf(plugin: string): Node[] {
-  const own = sections.get(plugin)?.firstElementChild ?? null;
-  if (own === null) return [document.createTextNode('いまは出すものが無い')];
-  const copy = document.importNode(own, true);
-  copy.firstElementChild?.remove();
-  return [copy];
 }
 
 export function Whole({ hash }: { hash: string }) {

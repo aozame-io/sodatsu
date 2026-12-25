@@ -4,11 +4,12 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { build, type BuildOptions, type Config, open } from './build.ts';
+import { build } from './build.ts';
 import { exportData, HEAVY } from './data/export.ts';
 import { type Dataset, DATASETS } from './data/types.ts';
 import { UsageError } from './errors.ts';
 import { rec } from './json.ts';
+import { type BuildOptions, type Config, open } from './open.ts';
 import { EXTRA, standard } from './plugins/index.ts';
 import { write } from './write.ts';
 
@@ -125,7 +126,7 @@ async function main(): Promise<number> {
     },
   });
   if (values.help) {
-    console.log(HELP);
+    process.stdout.write(`${HELP}\n`);
     return 0;
   }
   const command = positionals.join(' ');

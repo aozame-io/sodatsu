@@ -6,6 +6,7 @@ import { byBucket, inside, type Period, type Point, type Span } from '../period.
 import { definePlugin, type Panel } from '../plugin.ts';
 import { BUCKET_MS, floor, short } from '../time.ts';
 import { closesOf } from './issues.ts';
+import { pointsOf } from './points.ts';
 import {
   byOwn,
   CLUES,
@@ -19,13 +20,6 @@ import {
 } from './purpose.ts';
 import { lines, type Merged, mergedOf, perRepo } from './shared.ts';
 import { linker } from './tickets.ts';
-
-const POINTS = /^(?:sp|points?|story[ -]?points?|estimate)[\s:/=-]*(\d+(?:\.\d+)?)$/iu;
-/** ラベルに書いた見積もり。無ければ null */
-export function pointsOf(labels: readonly string[], pattern: RegExp = POINTS): number | null {
-  const found = labels.map((label) => Number(pattern.exec(label)?.[1] ?? Number.NaN));
-  return found.find((value) => Number.isFinite(value)) ?? null;
-}
 
 /** by と detail は、見分けた手がかり。分け方を設定で決めていれば無い */
 type Work = { at: number; number: number; purpose: string; lines: number } & Partial<

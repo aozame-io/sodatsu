@@ -1,19 +1,9 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
 
 import { build, ciFalls, type Page } from '../src/index.ts';
 import { LIMIT, stepOf } from '../src/plugins/ciFalls.ts';
 import { fakeGitHub, type FakePull, type FakeRepo, type FakeTry, NOW } from './fakeGitHub.ts';
-
-const made: string[] = [];
-afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
-async function temp(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'sodatsu-falls-'));
-  made.push(dir);
-  return dir;
-}
+import { temp } from './temp.ts';
 
 async function read(repo: FakeRepo, cache?: string, ci?: string) {
   const { api, calls } = fakeGitHub({ 'acme/web': repo });

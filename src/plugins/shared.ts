@@ -1,7 +1,8 @@
 /** 標準のプラグインが一緒に使うもの。 */
 import { ENOUGH } from '../findings.ts';
+import type { Checks } from '../github/links.ts';
 import type { Pull } from '../github/pulls.ts';
-import type { Checks, Repo } from '../github/repo.ts';
+import type { Repo } from '../github/repo.ts';
 import { median, numbers, percent } from '../math.ts';
 import type { Cell, Panel } from '../plugin.ts';
 import { minutes, stamp } from '../time.ts';

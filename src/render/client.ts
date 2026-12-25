@@ -7,7 +7,7 @@ const read = (path: string): Promise<string> => readFile(new URL(path, import.me
 async function make(): Promise<string> {
   // Soroe UI のスタイルも一緒に出てくるが、html.ts が全部を入れているので使わない
   const made = await Bun.build({
-    entrypoints: [fileURLToPath(new URL('../client/app.tsx', import.meta.url))],
+    entrypoints: [fileURLToPath(new URL('../client/main.tsx', import.meta.url))],
     target: 'browser',
     minify: true,
   });
@@ -18,7 +18,7 @@ let got: Promise<{ script: string; style: string }> | undefined;
 export const client = (): Promise<{ script: string; style: string }> =>
   (got ??= (async () => {
     const [script, style] = await Promise.all([
-      read('../client/app.js').catch(make),
+      read('../client/main.js').catch(make),
       read('../client/app.css'),
     ]);
     // HTML の中に置いても、途中で閉じないようにする

@@ -5,7 +5,7 @@ export default {
   entry: [
     // 配るもの。package.json の exports と bin は dist を指すので、元のファイルを書く
     'src/{index,ui,icons,cli,record}.ts',
-    'src/client/app.tsx',
+    'src/client/main.tsx',
     'examples/*.config.ts',
     // `bun fmt` が読む
     'oxfmt.config.ts',

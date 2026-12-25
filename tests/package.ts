@@ -87,7 +87,7 @@ export default defineConfig({
   await $`npx --no-install sodatsu build --out guide`.cwd(project).env(env);
   const text = await readFile(join(project, 'guide/report.md'), 'utf8');
   if (!text.includes('## 大きすぎる PR')) throw new Error('ガイドの自作の指標が出ていない');
-  console.log('公開する形で動いた');
+  process.stdout.write('公開する形で動いた\n');
 } finally {
   await rm(dir, { recursive: true });
 }

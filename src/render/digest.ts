@@ -1,6 +1,6 @@
-/** 変わった所だけの、短い知らせの文面。送ることはしない。どこへどう送るかは、使う側が決める。 */
-import type { Page, Report } from '../build.ts';
 import type { Finding } from '../plugin.ts';
+/** 変わった所だけの、短い知らせの文面。送ることはしない。どこへどう送るかは、使う側が決める。 */
+import type { Page, Report } from '../report.ts';
 import { stamp } from '../time.ts';
 import { MARK, titleOf } from './html.ts';
 

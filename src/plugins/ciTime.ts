@@ -1,7 +1,8 @@
 import { ClockIcon } from '@soroe/icons/preact';
 
 import { type Change, changes } from '../findings.ts';
-import type { Job, Repo, Run } from '../github/repo.ts';
+import type { Repo } from '../github/repo.ts';
+import type { Job, Run } from '../github/runs.ts';
 import { median, percent, quantile, round1, sum } from '../math.ts';
 import { inside, type Period, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';

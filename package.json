@@ -36,7 +36,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && bun build src/client/app.tsx --target browser --minify --outdir dist/client && cp src/client/app.css dist/client/app.css",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && bun build src/client/main.tsx --target browser --minify --outdir dist/client && cp src/client/app.css dist/client/app.css",
     "fmt": "bun fmt --no-script . && bunx --bun stylelint --fix 'src/**/*.css'",
     "lint": "bun lint --no-script --type-aware --max-warnings=0 && bunx --bun stylelint 'src/**/*.css' && bunx --bun markdownlint-cli2 && bunx --bun knip --treat-config-hints-as-errors && bunx syncpack lint",
     "check": "bun fmt --no-script --check . && bun run lint && tsc && bun test",

@@ -1,6 +1,5 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { describe, expect, test } from 'bun:test';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { incidentOf, readOutside, ticketOf } from '../src/data/outside.ts';
@@ -8,14 +7,8 @@ import { build, delivery, type RepoOptions, tickets, velocity } from '../src/ind
 import { linker, stays } from '../src/plugins/tickets.ts';
 import { ago, fakeGitHub, type FakePull, NOW } from './fakeGitHub.ts';
 import { must } from './must.ts';
+import { temp } from './temp.ts';
 
-const made: string[] = [];
-afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
-async function temp(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'sodatsu-outside-'));
-  made.push(dir);
-  return dir;
-}
 async function file(rows: readonly object[] | string): Promise<string> {
   const path = join(await temp(), 'data.jsonl');
   await writeFile(

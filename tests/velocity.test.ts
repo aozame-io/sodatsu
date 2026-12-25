@@ -1,20 +1,13 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { describe, expect, test } from 'bun:test';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { build, type Page, type RepoOptions, velocity, write } from '../src/index.ts';
-import { pointsOf } from '../src/plugins/velocity.ts';
+import { pointsOf } from '../src/plugins/points.ts';
 import { stacked } from '../src/render/charts.ts';
 import { ago, fakeGitHub, type FakePull, type FakeRepo, NOW } from './fakeGitHub.ts';
+import { temp } from './temp.ts';
 
-const made: string[] = [];
-afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
-async function temp(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'sodatsu-velocity-'));
-  made.push(dir);
-  return dir;
-}
 async function run(repo: FakeRepo, options: Partial<RepoOptions> = {}) {
   const { api } = fakeGitHub({ 'acme/web': repo });
   const report = await build(

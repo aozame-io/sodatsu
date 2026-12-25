@@ -8,7 +8,7 @@
 import { PauseIcon } from '@soroe/icons/preact';
 
 import type { Pull } from '../github/pulls.ts';
-import type { Red, Run } from '../github/repo.ts';
+import type { Red, Run } from '../github/runs.ts';
 import { percent, round1, sum } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { DAY, HOUR, short } from '../time.ts';

@@ -6,7 +6,8 @@ import type { Period } from '../period.ts';
 import { type Finding, OTHER } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
 import { type Bucket, HOUR } from '../time.ts';
-import { type Counted, METRICS, type MetricId, numbersOf, titleOf } from './metrics.ts';
+import type { Counted } from './compare.ts';
+import { METRICS, type MetricId, numbersOf, titleOf } from './metrics.ts';
 import type { Rows } from './rows.ts';
 import type { Choices, View } from './view.ts';
 

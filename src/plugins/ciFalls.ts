@@ -2,7 +2,7 @@ import { CircleXIcon } from '@soroe/icons/preact';
 
 import { changes } from '../findings.ts';
 import type { Pull } from '../github/pulls.ts';
-import type { FirstTry, Run } from '../github/repo.ts';
+import type { FirstTry, Run } from '../github/runs.ts';
 import { keysOf } from '../keys.ts';
 import { median, numbers, percent, round1 } from '../math.ts';
 import { inside } from '../period.ts';

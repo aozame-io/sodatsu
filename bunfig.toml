@@ -1,0 +1,3 @@
+[test]
+# 全部の試験の後に、使ったフォルダを消す
+preload = ["./tests/temp.ts"]

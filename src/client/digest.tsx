@@ -2,12 +2,14 @@
 import { Badge, Card, Carousel, List, Link, Muted, Stack, Stat } from '@soroe/ui/preact';
 import type { ComponentChildren } from 'preact';
 
+import type { Compared } from '../view/compare.ts';
 import { rowsIn } from '../view/merge.ts';
-import { type Compared, show, spanName, spans, titleOf } from '../view/metrics.ts';
+import { show, spanName, spans, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
 import { type Theme, themesOf } from '../view/themes.ts';
-import { AppContext, HalfBars, PullList, ToneBadge, useApp, useRepoName } from './parts.tsx';
-import { hasSection, hrefOf, titleOfSection } from './whole.tsx';
+import { AppContext, useApp, useRepoName } from './context.ts';
+import { HalfBars, PullList, ToneBadge } from './parts.tsx';
+import { hasSection, hrefOf, titleOfSection } from './sections.ts';
 
 function headline({ metric, last, prev }: Compared, branch: string): string {
   const title = titleOf(metric, branch);

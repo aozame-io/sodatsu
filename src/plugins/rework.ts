@@ -1,6 +1,6 @@
 import { RepeatIcon } from '@soroe/icons/preact';
 
-import type { Red, Run } from '../github/repo.ts';
+import type { Red, Run } from '../github/runs.ts';
 import { median, numbers, percent, round1 } from '../math.ts';
 import { perBucket } from '../period.ts';
 import { definePlugin } from '../plugin.ts';

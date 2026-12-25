@@ -2,12 +2,12 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
-import type { Page, Report } from './build.ts';
 import { UsageError } from './errors.ts';
 import { rec } from './json.ts';
 import { digest } from './render/digest.ts';
 import { html } from './render/html.ts';
 import { markdown } from './render/markdown.ts';
+import type { Page, Report } from './report.ts';
 import { stamp } from './time.ts';
 
 const SUMMARY = 'summary.json';

@@ -1,14 +1,10 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
 
 import { openData } from '../src/data/read.ts';
 import type { Graph } from '../src/github/client.ts';
 import { ago, fakeGitHub, type FakePull } from './fakeGitHub.ts';
+import { temp } from './temp.ts';
 
-const made: string[] = [];
-afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
 const pulls: FakePull[] = Array.from({ length: 50 }, (_, i) => ({
   title: `✨ ${i}`,
   opened: 60 - i,
@@ -66,8 +62,7 @@ const graphOf = (row: (number: number) => object | null): { graph: Graph; asked:
   return { graph, asked };
 };
 const open = async (graph: Graph, dir?: string) => {
-  const cache = dir ?? (await mkdtemp(join(tmpdir(), 'sodatsu-bulk-')));
-  if (dir === undefined) made.push(cache);
+  const cache = dir ?? (await temp());
   const { api, calls } = fakeGitHub({ 'acme/web': { pulls } });
   return {
     cache,

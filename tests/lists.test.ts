@@ -1,21 +1,12 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
+import { readdir } from 'node:fs/promises';
 import { setTimeout } from 'node:timers/promises';
 
 import { type Listing, openLists } from '../src/data/lists.ts';
 import { type Api, RateLimitError, readAnswer } from '../src/github/client.ts';
 import { num, str, time } from '../src/json.ts';
 import { must } from './must.ts';
-
-const made: string[] = [];
-afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
-const temp = async (): Promise<string> => {
-  const dir = await mkdtemp(join(tmpdir(), 'sodatsu-lists-'));
-  made.push(dir);
-  return dir;
-};
+import { temp } from './temp.ts';
 
 type Row = { id: number; state: string; created_at: string; updated_at: string };
 const iso = (at: number): string => new Date(at).toISOString();

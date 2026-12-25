@@ -1,7 +1,7 @@
 /** 見せ方が一緒に使う部品。 */
 import { Badge, Button, Drawer, Link, List, Meter, Muted, Select, Stack } from '@soroe/ui/preact';
-import { type ComponentChildren, createContext } from 'preact';
-import { useContext, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 
 import type { Finding } from '../plugin.ts';
 import { rowsIn } from '../view/merge.ts';
@@ -16,43 +16,9 @@ import {
   spanName,
   titleOf,
 } from '../view/metrics.ts';
-import type { PullRow, Rows } from '../view/rows.ts';
-import type { Screen } from '../view/screen.ts';
-import type { View } from '../view/view.ts';
-
-export type Links = { home: string; repos: readonly { name: string; href: string }[] };
-export type App = {
-  screen: Screen;
-  /** ほかのリポジトリのページ。リポジトリが 1 つなら空 */
-  links: Links;
-  view: View;
-  /** 見せ方を変えて、この端末に残す */
-  saveView: (view: View) => void;
-  openPull: (pull: PullRow) => void;
-};
-export const AppContext = createContext<App | null>(null);
-export function useApp(): App {
-  const app = useContext(AppContext);
-  if (app === null) throw new Error('AppContext の外では使えない');
-  return app;
-}
-/** PR を 1 本ずつ見せる画面で使う。公開向けのレポートでは、その画面を選べない */
-export function useRows(): Rows {
-  const { rows } = useApp().screen;
-  if (rows === null) throw new Error('公開向けのレポートには、PR が 1 本ずつは入っていない');
-  return rows;
-}
-
-const last = (name: string): string => name.split('/')[1] ?? name;
-/** リポジトリの短い名前。持ち主だけが違うものがあれば、全部を出す */
-export function shortName(repo: string, all: readonly { name: string }[]): string {
-  return all.filter(({ name }) => last(name) === last(repo)).length > 1 ? repo : last(repo);
-}
-/** まとめのページでだけ、どのリポジトリのものかを言う */
-export function useRepoName(): (repo: string) => string {
-  const { screen, links } = useApp();
-  return (repo) => (screen.repo === null ? shortName(repo, links.repos) : '');
-}
+import type { PullRow } from '../view/rows.ts';
+import { useApp, AppContext, useRepoName, useRows } from './context.ts';
+import { DRAWER } from './drawers.ts';
 
 /** まとめのページで、1 つのリポジトリの行だけに絞れるようにする */
 export function RepoFilter({ children }: { children: ComponentChildren }) {
@@ -202,10 +168,6 @@ export function PullList({
     </div>
   );
 }
-
-const DRAWER = 'pull-drawer';
-export const showPull = (): void =>
-  document.querySelector<HTMLDialogElement>(`#${DRAWER}`)?.showModal();
 
 /** PR 1 本の一生 */
 export function PullDrawer({ pull }: { pull: PullRow | null }) {

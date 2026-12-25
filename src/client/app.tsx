@@ -21,7 +21,7 @@ import {
   Toasts,
   UiProvider,
 } from '@soroe/ui/preact';
-import { type ComponentChildren, render, type VNode } from 'preact';
+import type { ComponentChildren, VNode } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { clock, date, spanName } from '../view/metrics.ts';
@@ -30,10 +30,12 @@ import type { PullRow } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
 import { type PageId, readView, type View } from '../view/view.ts';
 import { BoardView } from './board.tsx';
+import { AppContext, type Links, shortName } from './context.ts';
 import { Digest, RepoDigest } from './digest.tsx';
+import { ROLE_DRAWER, showPull } from './drawers.ts';
 import { Explore } from './explore.tsx';
-import { AppContext, type Links, PullDrawer, shortName, showPull } from './parts.tsx';
-import { ROLE_DRAWER, RoleDrawer } from './roles.tsx';
+import { PullDrawer } from './parts.tsx';
+import { RoleDrawer } from './roles.tsx';
 import { TimelineView } from './timeline.tsx';
 import { Tip, Whole } from './whole.tsx';
 
@@ -133,7 +135,7 @@ function RepoSwitch({ page }: { page: PageId }) {
   );
 }
 
-function App() {
+export function App() {
   const [hash, setHash] = useState(location.hash);
   const [theme, setTheme] = useState(themeNow);
   const [view, setView] = useState(kept);
@@ -239,6 +241,3 @@ function App() {
     </UiProvider>
   );
 }
-
-const root = document.querySelector('#app');
-if (root !== null) render(<App />, root);
