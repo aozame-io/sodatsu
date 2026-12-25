@@ -12,6 +12,8 @@ _sodatsu analyses how your GitHub repositories are developed and writes the repo
 
 ## 使い方
 
+初めてなら、[はじめての sodatsu](docs/guide.md) を上から順に。入れて、レポートを読み、自分用に変えるまでを案内する。
+
 Node 22.18 以上か Bun で動く。GitHub は `gh` で読む。`gh` が無ければ、`GH_TOKEN` か `GITHUB_TOKEN` を使う。
 
 このリポジトリで固めて、使う側のプロジェクトに入れる。
