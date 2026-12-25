@@ -71,6 +71,14 @@ export default defineConfig({
   const jobs = await readFile(join(project, 'data/acme--web/jobs.jsonl'), 'utf8');
   if (manifest.complete !== true || manifest.data.pulls.rows !== 1 || jobs === '')
     throw new Error(`データの書き出しが欠けている: ${JSON.stringify(manifest)}`);
+  // docs/guide.md の「自分の指標を足す」を、書いてあるとおりに置いて動かす
+  const guide = await readFile(join(root, 'docs/guide.md'), 'utf8');
+  const files = [...guide.matchAll(/^```ts\n\/\/ (\S+)\n(.*?)^```$/gms)];
+  if (files.length !== 2) throw new Error(`ガイドのファイルが 2 つでない: ${files.length}`);
+  for (const [, name, code] of files) await Bun.write(join(project, name as string), code as string);
+  await $`npx --no-install sodatsu build --out guide`.cwd(project).env(env);
+  if (!(await readFile(join(project, 'guide/report.md'), 'utf8')).includes('## 大きすぎる PR'))
+    throw new Error('ガイドの自作の指標が出ていない');
   console.log('公開する形で動いた');
 } finally {
   await rm(dir, { recursive: true });

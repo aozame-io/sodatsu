@@ -54,6 +54,15 @@ describe('何のための PR か', () => {
     ).toEqual([['新しい機能', 25], ['直し', 25], ['保守と改善', 12.5], ['ドキュメント', 12.5], ['その他', 25]]);
   });
 
+  test('当てにしなかった手がかりを出す。無ければ出さない', async () => {
+    const marked = (title: string, count: number) => Array.from({ length: count }, (_, i) => pull(i + 1, { title, branch: 'fix/x' }));
+    const title = 'このリポジトリでは当てにしなかった手がかり';
+    const { page } = await run({ pulls: [...marked('🐛 直す', 5), ...marked('♻️ 整える', 5), ...marked('題名だけ', 1)] });
+    expect(table(page, title)).toEqual([['ブランチの名前', '直し', 50, 10]]);
+    expect(table(page, '何を見て分けたか')).toContainEqual(['手がかりが無い', 1, 9.1]);
+    expect(table((await run({ pulls: marked('🐛 直す', 10) })).page, title)).toBeUndefined();
+  });
+
   test('何を見て分けたかを出す。分け方を設定で決めていれば出さない', async () => {
     const pulls = [pull(1), pull(2, { title: '題名だけ', labels: ['bug'] }), pull(3, { title: '題名だけ' })];
     const { page } = await run({ pulls });

@@ -41,6 +41,7 @@ export const ROLES: Record<RoleId, Role> = {
       { id: 'report:goals', width: 4 },
       { id: 'report:review', width: 4 },
       { id: 'report:open-pulls', width: 4 },
+      { id: 'report:direct', width: 4 },
     ],
   },
   oss: {
@@ -68,6 +69,7 @@ export const ROLES: Record<RoleId, Role> = {
       { id: 'ciTime:chart', width: 2 },
       { id: 'mainFail:chart', width: 2 },
       { id: 'viewpoints', width: 2 },
+      { id: 'report:tests', width: 4 },
       { id: 'report:ci-time', width: 4 },
       { id: 'report:ci-falls', width: 4 },
       { id: 'report:rework', width: 4 },

@@ -3,13 +3,16 @@ import { execFile } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
-import { rec } from '../json.ts';
+import { rec, str } from '../json.ts';
 
 /** `repos/acme/web/pulls` のような道を渡すと、答えの JSON が返る */
 export type Api = (path: string) => Promise<unknown>;
 
 /** 成果物のような、JSON でないものを読む */
 export type Download = (path: string) => Promise<Uint8Array>;
+
+/** GraphQL で読む。答えの JSON が返る */
+export type Graph = (query: string, variables: Record<string, string>) => Promise<unknown>;
 
 /** GitHub が断った。message には道（リポジトリの名前）が入るので、そのまま公開の場所に書かない */
 export class ApiError extends Error {
@@ -69,6 +72,7 @@ async function viaFetch(path: string): Promise<Answer> {
 }
 
 const nexts = new WeakMap<object, string | null>();
+const lasts = new WeakMap<object, number>();
 /**
  * 一覧の答えの、次のページの問い合わせ（`after=…&per_page=100`）。最後のページなら null、分からなければ undefined。
  * 大きなリポジトリの Issue は、ページの番号では読めず、GitHub が教えるこの続きでしか読めない
@@ -76,12 +80,20 @@ const nexts = new WeakMap<object, string | null>();
 export const nextOf = (answer: unknown): string | null | undefined =>
   typeof answer === 'object' && answer !== null ? nexts.get(answer) : undefined;
 
+/** 一覧の最後のページの番号。GitHub が教えない一覧（大きなリポジトリの Issue など）では undefined */
+export const lastOf = (answer: unknown): number | undefined =>
+  typeof answer === 'object' && answer !== null ? lasts.get(answer) : undefined;
+
 /** 答えを JSON にするか、断られた訳を投げる */
 export function readAnswer(path: string, { status, header, body }: Answer, now = Date.now()): unknown {
   if (status >= 200 && status < 300) {
     const answer = body === '' ? null : (JSON.parse(body) as unknown);
     const next = /<[^>?]*\?([^>]*)>;\s*rel="next"/.exec(header('link') ?? '')?.[1] ?? null;
-    if (typeof answer === 'object' && answer !== null) nexts.set(answer, next);
+    const last = /<[^>]*[?&]page=(\d+)[^>]*>;\s*rel="last"/.exec(header('link') ?? '')?.[1];
+    if (typeof answer === 'object' && answer !== null) {
+      nexts.set(answer, next);
+      if (last !== undefined) lasts.set(answer, Number(last));
+    }
     return answer;
   }
   if (status === 429 || status === 403) {
@@ -149,21 +161,53 @@ async function bytesViaFetch(path: string): Promise<Uint8Array> {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-const hasGh = (): Promise<boolean> =>
-  run('gh', ['--version']).then(
-    () => true,
-    () => false,
+/**
+ * gh で読むか。1 回ごとに gh を起こすと遅いので、トークンが渡されていれば、直に読む。
+ * プロキシと、github.com でない GitHub は、gh に任せる
+ */
+async function usesGh(): Promise<boolean> {
+  const { GH_TOKEN, GITHUB_TOKEN, GH_HOST, HTTPS_PROXY, https_proxy } = process.env;
+  const direct = (GH_TOKEN ?? GITHUB_TOKEN ?? '') !== '' && !GH_HOST && !HTTPS_PROXY && !https_proxy;
+  return (
+    !direct &&
+    (await run('gh', ['--version']).then(
+      () => true,
+      () => false,
+    ))
   );
+}
 
 /** 成果物を読む口。断られ方と待ち方は、connect と同じ */
 export async function connectDownload(options: { wait?: boolean } = {}): Promise<Download> {
-  const read = retrying((await hasGh()) ? bytesViaGh : bytesViaFetch, options);
+  const read = retrying((await usesGh()) ? bytesViaGh : bytesViaFetch, options);
   return async (path) => (await read(path)) as Uint8Array;
 }
 
 export async function connect(options: { wait?: boolean } = {}): Promise<Api> {
-  const ask = (await hasGh()) ? viaGh : viaFetch;
+  const ask = (await usesGh()) ? viaGh : viaFetch;
   return retrying(async (path) => readAnswer(path, await ask(path)), options);
+}
+
+/** GraphQL の回数は、REST とは別に数えられる。使えなければ REST で読めるので、待たずに、すぐ投げる */
+export async function connectGraph(): Promise<Graph> {
+  if (await usesGh())
+    return async (query, variables) => {
+      const given = Object.entries(variables).flatMap(([name, value]) => ['-f', `${name}=${value}`]);
+      const said = await run('gh', ['api', 'graphql', '-f', `query=${query}`, ...given], {
+        maxBuffer: 512 * 1024 * 1024,
+      }).catch((error: unknown) => {
+        // 1 本だけ読めなくても gh は落ちるが、読めた分は出ている
+        const stdout = str(rec(error), 'stdout');
+        if (stdout === '') throw error;
+        return { stdout };
+      });
+      return JSON.parse(said.stdout) as unknown;
+    };
+  return async (query, variables) => {
+    const body = JSON.stringify({ query, variables });
+    const res = await fetch('https://api.github.com/graphql', { method: 'POST', headers: headers(), body });
+    return readAnswer('graphql', { status: res.status, header: (name) => res.headers.get(name), body: await res.text() });
+  };
 }
 
 /** 同時に limit 個まで。順番は入力と同じ。どれかが落ちたら、新しいものは始めない */

@@ -7,12 +7,13 @@ import { isRole, type RoleId, ROLES } from './roles.ts';
 /** digest は「めくる」、board は「組む」、timeline は「たどる」、explore は「さがす」、report は全部の指標 */
 export type PageId = 'digest' | 'board' | 'timeline' | 'explore' | 'report';
 /**
- * 数字だけ（wait）、その動き（wait:chart）、変わった所、直近で落ちた PR、種類ごとの割合、
+ * 数字だけ（wait）、その動き（wait:chart）、リポジトリごとの比べ（wait:repos。まとめのページだけ）、変わった所、直近で落ちた PR、種類ごとの割合、
  * プラグインの節（report: の後ろがプラグインの名前）
  */
 export type PanelId =
   | MetricId
   | `${MetricId}:chart`
+  | `${MetricId}:repos`
   | 'changes'
   | 'falls'
   | 'viewpoints'
@@ -50,6 +51,8 @@ export type Choices = {
   min: number;
   /** PR の題名と時刻を画面に渡すか */
   rows: boolean;
+  /** まとめのページか。リポジトリを比べるパネルを選べる */
+  many: boolean;
   /** プラグインの名前 */
   plugins: readonly string[];
   /** そのうち、このページに節があるもの。使っていないもの（Issue など）は、節ごと出ない */
@@ -63,10 +66,11 @@ const NEEDS_ROWS: readonly string[] = ['timeline', 'explore', 'falls'];
 
 export const pagesOf = ({ rows }: Choices): PageId[] =>
   PAGES.filter((id) => rows || !NEEDS_ROWS.includes(id));
-export const panelsOf = ({ rows, plugins }: Choices): PanelId[] => [
+export const panelsOf = ({ rows, many, plugins }: Choices): PanelId[] => [
   'changes',
   ...metricIds,
   ...metricIds.map((id) => `${id}:chart` as const),
+  ...(many ? metricIds.map((id) => `${id}:repos` as const) : []),
   ...(rows ? (['falls'] as const) : []),
   'viewpoints',
   ...plugins.map((name) => `report:${name}` as const),
@@ -85,7 +89,16 @@ const PANELS: readonly PanelPlace[] = [
 /** 立場ごとの最初の形。このページに出せないものは抜く */
 export function panelsFor(role: RoleId | null, choices: Choices): PanelPlace[] {
   const able = panelsOf({ ...choices, plugins: choices.shown });
-  return (role === null ? PANELS : ROLES[role].panels).filter(({ id }) => able.includes(id));
+  const panels = role === null ? PANELS : ROLES[role].panels;
+  return (choices.many ? comparing(panels) : panels).filter(({ id }) => able.includes(id));
+}
+/** まとめのページでは、数字も動きも、リポジトリを比べる形にする */
+function comparing(panels: readonly PanelPlace[]): PanelPlace[] {
+  const placed = panels.map((panel): PanelPlace => {
+    const metric = metricIds.find((id) => id === panel.id.split(':')[0]);
+    return metric === undefined ? { ...panel } : { id: `${metric}:repos`, width: 2 };
+  });
+  return placed.filter(({ id }, i) => placed.findIndex((one) => one.id === id) === i);
 }
 
 function amount(value: unknown, name: string, min: number, max: number): number {
@@ -98,6 +111,8 @@ function known<T extends string>(value: unknown, all: readonly T[], what: string
   if (found !== undefined) return found;
   if (typeof value === 'string' && NEEDS_ROWS.includes(value))
     throw new Error(`${what}「${value}」は、PR の題名と時刻が要るので、公開のレポートでは出せない`);
+  if (typeof value === 'string' && metricIds.some((id) => value === `${id}:repos`))
+    throw new Error(`${what}「${value}」は、リポジトリを比べるものなので、まとめのページ（設定の overview）でだけ使える`);
   throw new Error(`${what}「${String(value)}」は無い。あるもの: ${all.join('、')}`);
 }
 function listOf(value: unknown, name: string): unknown[] {

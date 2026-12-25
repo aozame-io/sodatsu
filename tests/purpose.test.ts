@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { byBranch, byFiles, byLabels, byWords, judge } from '../src/plugins/purpose.ts';
+import { byBranch, byFiles, byLabels, byWords, doubtsOf, judge } from '../src/plugins/purpose.ts';
 import { defaultCategories, viewpointOf } from '../src/rules.ts';
 
 const code = ['src/a.ts'];
@@ -68,4 +68,36 @@ test('強い手がかりから順に使う', () => {
 test('ファイルと動詞が食い違うか、何も無ければ「その他」に残す', () => {
   expect(see('Fix types', { files: ['package.json'] })).toEqual(['その他', '手がかりが食い違う']);
   expect(see('Update x')).toEqual(['その他', '手がかりが無い']);
+});
+
+describe('リポジトリごとの答え合わせ', () => {
+  const list = (right: number, wrong: number) => [
+    ...Array.from({ length: right }, () => ({ pr: pr('x', { labels: ['bug'], branch: 'fix/x' }), closing: [] })),
+    ...Array.from({ length: wrong }, () => ({ pr: pr('x', { labels: ['feature'], branch: 'fix/x' }), closing: [] })),
+  ];
+
+  test('書いた人の印と 8 割も合わない手がかりは使わない。10 本に届かなければ疑わない', () => {
+    expect(doubtsOf(list(7, 3))).toEqual([{ by: 'ブランチの名前', purpose: '直し', right: 7, count: 10 }]);
+    expect(doubtsOf(list(8, 2))).toEqual([]);
+    expect(doubtsOf(list(0, 9))).toEqual([]);
+  });
+
+  test('ラベルも、題名の印と合わなければ使わず、答え合わせの答えにもしない', () => {
+    const area = { labels: ['feat: css'], branch: 'fix/x' };
+    const doubts = doubtsOf([
+      ...Array.from({ length: 10 }, () => ({ pr: pr('fix: x', area), closing: [] })),
+      ...Array.from({ length: 10 }, () => ({ pr: pr('x', area), closing: [] })),
+    ]);
+    expect(doubts).toEqual([{ by: 'ラベル', purpose: '新しい機能', right: 0, count: 10 }]);
+    expect(judge(pr('x', area), [], defaultCategories, doubts)).toMatchObject({ purpose: '直し', by: 'ブランチの名前' });
+  });
+
+  test('疑うのは、その手がかりのその分け方だけ。次の手がかりで決める', () => {
+    const doubts = doubtsOf(list(5, 5));
+    const of = (title: string, branch: string) => judge(pr(title, { branch }), [], defaultCategories, doubts);
+    expect(of('x', 'fix/x').by).toBe('手がかりが無い');
+    expect(of('Refactor x', 'fix/x')).toMatchObject({ purpose: '保守と改善', by: '題名の動詞' });
+    expect(of('x', 'docs/x')).toMatchObject({ purpose: 'ドキュメント', by: 'ブランチの名前' });
+    expect(judge(pr('x', { labels: ['bug'], branch: 'fix/x' }), [], defaultCategories, doubts).by).toBe('ラベル');
+  });
 });

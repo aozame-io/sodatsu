@@ -6,7 +6,7 @@ import { byBucket, inside, type Period, type Point, type Span } from '../period.
 import { definePlugin, type Panel } from '../plugin.ts';
 import { BUCKET_MS, floor, short } from '../time.ts';
 import { closesOf } from './issues.ts';
-import { byOwn, CLUES, judge, MOST, PURPOSES, REST, type Verdict } from './purpose.ts';
+import { byOwn, CLUES, type Doubt, doubtsOf, judge, MOST, PURPOSES, REST, type Verdict } from './purpose.ts';
 import { lines, type Merged, mergedOf, perRepo } from './shared.ts';
 import { linker } from './tickets.ts';
 
@@ -25,6 +25,8 @@ type Work = { at: number; number: number; purpose: string; lines: number } & Par
 type Data = {
   rows: Work[];
   names: string[];
+  /** このリポジトリでは当てにしなかった手がかり */
+  doubts: Doubt[];
   /** 見積もりのある PR と、終わった Issue と課題 */
   points: { at: number; value: number }[];
 };
@@ -58,7 +60,7 @@ function pace(rows: readonly Work[], period: Period): Point[] {
 
 const SHOWN = 20;
 /** 何を見て分けたか。間違いに気付いて、設定で直せるように */
-function reasons(rows: readonly Work[]): Panel[] {
+function reasons(rows: readonly Work[], doubts: readonly Doubt[]): Panel[] {
   const newest = rows.toSorted((a, b) => b.at - a.at).slice(0, SHOWN);
   return [
     {
@@ -80,6 +82,16 @@ function reasons(rows: readonly Work[]): Panel[] {
         detail === '' ? by : `${by}（${detail}）`,
       ]),
     },
+    ...(doubts.length === 0
+      ? []
+      : [
+          {
+            type: 'table' as const,
+            title: 'このリポジトリでは当てにしなかった手がかり',
+            head: ['手がかり', 'それだけで見ると', '合っていた（%）', '比べた PR'],
+            rows: doubts.map(({ by, purpose, right, count }) => [by, purpose, percent(right, count), count]),
+          },
+        ]),
   ];
 }
 
@@ -101,15 +113,17 @@ export const velocity = definePlugin<Data>({
       ...closesOf(pr.body, repo.name).flatMap((number) => labelsOf.get(number) ?? []),
       ...ticketsOf(pr).flatMap(({ labels }) => labels),
     ];
+    const doubts = investments === undefined ? doubtsOf(merged.map((pr) => ({ pr, closing: toldBy(pr) })), repo.categories) : [];
     const own = investments?.slice(0, MOST).map(({ name }) => name) ?? PURPOSES;
     return {
       rows: merged.map((pr) => ({
         at: pr.merged,
         number: pr.number,
-        ...(investments === undefined ? judge(pr, toldBy(pr), repo.categories) : { purpose: byOwn(pr, investments) }),
+        ...(investments === undefined ? judge(pr, toldBy(pr), repo.categories, doubts) : { purpose: byOwn(pr, investments) }),
         lines: lines(pr),
       })),
       names: [...new Set([...own, REST])],
+      doubts,
       points: [
         ...merged.map((pr) => ({ at: pr.merged, value: pointsOf(pr.labels, pattern) })),
         // やらないと決めて閉じたものは、終わった仕事ではない
@@ -120,7 +134,7 @@ export const velocity = definePlugin<Data>({
       ].flatMap(({ at, value }) => (at === null || value === null ? [] : [{ at, value }])),
     };
   },
-  panels({ rows, names, points }, { period }) {
+  panels({ rows, names, points, doubts }, { period }) {
     if (rows.length === 0) return [];
     const { last, prev, label } = period;
     const first = rows.reduce((least, { at }) => Math.min(least, at), Infinity);
@@ -195,7 +209,7 @@ export const velocity = definePlugin<Data>({
         }),
       },
     );
-    if (rows.some(({ by }) => by !== undefined)) panels.push(...reasons(rows));
+    if (rows.some(({ by }) => by !== undefined)) panels.push(...reasons(rows, doubts));
     if (spans.length >= 2)
       panels.push({
         type: 'table',

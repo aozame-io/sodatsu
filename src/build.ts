@@ -3,7 +3,7 @@ import type { Icon } from '@soroe/icons/preact';
 
 import { type Coverage, DATASETS } from './data/types.ts';
 import { UsageError } from './errors.ts';
-import { type Api, connect, connectDownload, type Download, RateLimitError } from './github/client.ts';
+import { type Api, connect, connectDownload, connectGraph, type Download, type Graph, RateLimitError } from './github/client.ts';
 import { openRepo, type Repo, type RepoOptions } from './github/repo.ts';
 import { percent } from './math.ts';
 import { type Period, periodOf } from './period.ts';
@@ -11,9 +11,10 @@ import { type Finding, OTHER, type Panel, type Plugin, type ViewContext } from '
 import { isStandard, standard } from './plugins/index.ts';
 import type { Digest } from './render/digest.ts';
 import { type Bucket, pickBucket, stamp } from './time.ts';
-import { rowsOf } from './view/rows.ts';
+import { mergeRows } from './view/merge.ts';
+import { type Rows, rowsOf } from './view/rows.ts';
 import { choicesOf, type Screen, screenOf } from './view/screen.ts';
-import { readView, type ViewConfig } from './view/view.ts';
+import { type Choices, readView, type View, type ViewConfig } from './view/view.ts';
 
 export type Config = {
   /**
@@ -39,6 +40,8 @@ export type Config = {
   bucket?: Bucket;
   /** リポジトリのページの見せ方。`{ pages: ['report'] }` なら、全部の指標を並べただけの 1 枚になる */
   view?: ViewConfig;
+  /** まとめのページの見せ方。書かなかったものは view と同じ。panels だけは引き継がず、リポジトリを比べる形になる */
+  overview?: ViewConfig;
   /** digest.txt（変わった所だけの、短い知らせの文面）の中身 */
   digest?: Digest;
 };
@@ -62,7 +65,7 @@ export type Page = {
   findings: (Finding & { repo?: string })[];
   sections: Section[];
   notes: string[];
-  /** 触れる見せ方に渡すもの。まとめのページと、全部の指標だけのページでは null */
+  /** 触れる見せ方に渡すもの。全部の指標だけのページでは null */
   screen: Screen | null;
 };
 export type Report = {
@@ -83,6 +86,7 @@ export type BuildOptions = {
   /** 試験で差し替える */
   api?: Api;
   download?: Download;
+  graph?: Graph;
   now?: number;
   /** API の回数が尽きたら、戻るまで待つ */
   wait?: boolean;
@@ -168,6 +172,7 @@ export async function open(config: Config, options: BuildOptions): Promise<Opene
   const wanted = check(config, config.plugins ?? standard());
   const api = options.api ?? (await connect({ wait: options.wait ?? false }));
   const download = options.download ?? (await connectDownload({ wait: options.wait ?? false }));
+  const graph = options.graph ?? (options.api === undefined ? await connectGraph() : undefined);
   const at = (error: RateLimitError): string => stamp(error.at, config.tz ?? 0);
   const read = {
     since: config.since === undefined ? null : Date.parse(config.since),
@@ -175,6 +180,7 @@ export async function open(config: Config, options: BuildOptions): Promise<Opene
     ...(config.maxRows === undefined ? {} : { maxRows: config.maxRows }),
     cache: options.cache,
     download,
+    ...(graph === undefined ? {} : { graph }),
   };
 
   // 公開リポジトリでは CI のログも公開される。読めないときも非公開のときも、名前ではなく順番で伝える
@@ -221,13 +227,17 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const period = periodOf(now, config.tz ?? 0, config.bucket ?? pickBucket(first, now));
 
   const choices = choicesOf(period, audience === 'internal', used.map(({ name }) => name));
-  const view = (() => {
+  const viewFrom = (name: 'view' | 'overview', given: ViewConfig, able: Choices): View => {
     try {
-      return readView(config.view ?? {}, choices);
+      return readView(given, able);
     } catch (error) {
-      throw new UsageError(`設定の view が読めない。${(error as Error).message}`);
+      throw new UsageError(`設定の ${name} が読めない。${(error as Error).message}`);
     }
-  })();
+  };
+  const view = viewFrom('view', config.view ?? {}, choices);
+  const { panels: _, ...shared } = config.view ?? {};
+  const together: ViewConfig = { ...shared, ...config.overview };
+  const both = viewFrom('overview', together, { ...choices, many: true });
 
   const failures: Report['failures'] = [];
   const page = (repo: string | null): Page => ({ repo, findings: [], sections: [], notes: [], screen: null });
@@ -279,11 +289,16 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
 
   for (const [i, repo] of repos.entries())
     pages[i]?.notes.push(...worked(repo, audience), ...repo.notes, ...(await loose(repo)), ...missing(repo.data.coverage()));
-  if (view.pages.some((id) => id !== 'report'))
+  const touched = ({ pages: ids }: View): boolean => ids.some((id) => id !== 'report');
+  const comparing = overview !== null && touched(both);
+  const read: Rows[] = [];
+  if (touched(view) || comparing)
     for (const [i, repo] of repos.entries()) {
       const target = pages[i] as Page;
       try {
-        const rows = await rowsOf(repo, now, period.tz);
+        const rows = await rowsOf(repo, now, period.tz, choices.rows);
+        read.push(rows);
+        if (!touched(view)) continue;
         const { findings, sections, notes } = target;
         const own = { ...choices, shown: sections.map(({ plugin }) => plugin) };
         target.screen = screenOf(rows, period, readView(config.view ?? {}, own), own, findings, sections, notes.length);
@@ -292,6 +307,20 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
         target.notes.push('PR か CI を読めなかったので、全部の指標だけを出している。');
       }
     }
+  if (overview !== null && comparing) {
+    if (read.length < pages.length)
+      overview.notes.push('PR か CI を読めなかったリポジトリがあるので、全部の指標だけを出している。');
+    else {
+      const own = { ...choices, many: true, shown: overview.sections.map(({ plugin }) => plugin) };
+      const first = readView(together, own);
+      const members = read.map((rows, i) => {
+        const { findings, sections, notes, repo } = pages[i] as Page;
+        const single = { ...choices, rows: false, shown: sections.map(({ plugin }) => plugin) };
+        return { ...screenOf(rows, period, first, single, findings, sections, notes.length), repo: repo ?? '' };
+      });
+      overview.screen = screenOf(mergeRows(read), period, first, own, [], overview.sections, overview.notes.length, members);
+    }
+  }
   if (overview !== null)
     for (const { repo, findings } of pages)
       overview.findings.push(
@@ -299,5 +328,6 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
           .filter(({ tone }) => tone !== 'thin')
           .map((finding) => (repo === null ? finding : { ...finding, repo })),
       );
+  await Promise.all(repos.map((repo) => repo.data.finish()));
   return { audience, period, overview, pages, dropped, failures, digest: config.digest ?? {} };
 }

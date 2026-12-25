@@ -15,6 +15,8 @@ export type FakePull = {
   body?: string;
   draft?: boolean;
   labels?: string[];
+  /** ブランチの名前。省くと work。CI の回は work のまま */
+  branch?: string;
   /** 出した人。省くと someone */
   author?: string;
   files?: { filename: string; additions: number; deletions: number }[];
@@ -117,7 +119,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
             title: p.title,
             draft: p.draft ?? false,
             body: p.body ?? '',
-            head: { ref: 'work' },
+            head: { ref: p.branch ?? 'work' },
             labels: (p.labels ?? []).map((label) => ({ name: label })),
             state: p.merged === undefined ? 'open' : 'closed',
             user: { login: p.author ?? 'someone', type: 'User' },

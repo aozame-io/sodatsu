@@ -1,6 +1,7 @@
 /** 組む: 見る人がパネルを選んで並べる。画面で変えた形は、そのまま設定ファイルになる。 */
 import {
   ChartBarIcon,
+  CompareIcon,
   EllipsisIcon,
   HashIcon,
   ListIcon,
@@ -16,6 +17,7 @@ import {
   Drawer,
   Empty,
   FormField,
+  Link,
   List,
   Menu,
   MenuItem,
@@ -47,7 +49,7 @@ import {
   spans,
   titleOf as nameOf,
 } from '../view/metrics.ts';
-import { HalfBars, PullList, ToneBadge, useApp } from './parts.tsx';
+import { HalfBars, PullList, ToneBadge, useApp, useRepoName } from './parts.tsx';
 import {
   type PanelId,
   type PanelPlace,
@@ -64,10 +66,16 @@ const chartOf = (id: PanelId): MetricId | null => {
   const name = id.split(':')[0] ?? '';
   return id.endsWith(':chart') && isMetric(name) ? name : null;
 };
+const reposOf = (id: PanelId): MetricId | null => {
+  const name = id.split(':')[0] ?? '';
+  return id.endsWith(':repos') && isMetric(name) ? name : null;
+};
 const pluginOf = (id: PanelId): string | null => (id.startsWith('report:') ? id.slice(7) : null);
 function titleOf(id: PanelId, branch: string): string {
   const chart = chartOf(id);
   if (chart !== null) return `${nameOf(metricOf(chart), branch)}の動き`;
+  const repos = reposOf(id);
+  if (repos !== null) return `${nameOf(metricOf(repos), branch)}をリポジトリで比べる`;
   if (isMetric(id)) return nameOf(metricOf(id), branch);
   const plugin = pluginOf(id);
   if (plugin !== null) return titleOfSection(plugin);
@@ -90,7 +98,10 @@ function aboutOf(id: PanelId): { group: string; icon: VNode; description: string
       keywords: `${plugin} ${leadOfSection(plugin) ?? ''}`,
     };
   const chart = chartOf(id);
-  const metric = metricOf(chart ?? (isMetric(id) ? id : 'firstPass'));
+  const repos = reposOf(id);
+  const metric = metricOf(chart ?? repos ?? (isMetric(id) ? id : 'firstPass'));
+  if (repos !== null)
+    return { group: metric.group, icon: <CompareIcon />, description: 'リポジトリごとの棒', keywords: `${id} ${metric.how}` };
   if (chart !== null || isMetric(id))
     return {
       group: metric.group,
@@ -131,17 +142,69 @@ function MetricPanel({ id }: { id: MetricId }) {
   );
 }
 
+/** 同じ数字を、リポジトリごとに並べる。全体は、元の PR と CI を合わせて数え直したもの */
+function Repos({ id }: { id: MetricId }) {
+  const { screen, view, links } = useApp();
+  const short = useRepoName();
+  const metric = metricOf(id);
+  const rows = [
+    ...screen.members.map((member) => ({
+      name: short(member.repo),
+      href: links.repos.find(({ name }) => name === member.repo)?.href,
+      ...compare(member, metric, view.hours, view.limits),
+    })),
+    { name: '全体', href: undefined, ...compare(screen, metric, view.hours, view.limits) },
+  ];
+  // 本数の全体は足した数なので、ほかと同じ物差しに乗せると、棒がみんな短くなる
+  const total = id === 'merged';
+  const shown = total ? rows.slice(0, -1) : rows;
+  const max = metric.kind === 'percent' ? 100 : Math.max(1, ...shown.map(({ last }) => last.value ?? 0));
+  const put = (value: number | null): string => (value === null ? '—' : `${show(value)}${metric.unit}`);
+  // 字の幅が違うと棒の長さもずれて比べられないので、いちばん長い字にそろえる
+  const wide = Math.max(...shown.map(({ last }) => [...put(last.value)].reduce((sum, c) => sum + (c > 'ÿ' ? 1 : 0.65), 0)));
+  return (
+    <div class="versus" style={{ '--versus-text': `${wide}em` }}>
+      {rows.map(({ name, href, last, prev, finding }) => (
+        <div key={name}>
+          <div class="item">
+            {href === undefined ? <strong>{name}</strong> : <Link href={href}>{name}</Link>}
+            <Stack row gap="s">
+              {finding === null || finding.tone === 'thin' ? null : <ToneBadge tone={finding.tone} />}
+              {total && href === undefined ? <span class="digits">{put(last.value)}</span> : null}
+              <Muted>その前は {put(prev.value)}</Muted>
+            </Stack>
+          </div>
+          {total && href === undefined ? null : (
+            <Meter label={name} value={last.value ?? 0} max={max} text={put(last.value)} />
+          )}
+          {id === 'merged' || last.count === 0 || last.count >= ENOUGH ? null : (
+            <Muted>
+              数えたのは {last.count}
+              {metric.counter}だけ
+            </Muted>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Changes() {
   const { screen, view } = useApp();
-  const moved = compareAll(screen, view.hours, view.limits).filter(
-    ({ finding }) => finding !== null && finding.tone !== 'thin',
+  const short = useRepoName();
+  const moved = (screen.repo === null ? screen.members : [screen]).flatMap((from) =>
+    compareAll(from, view.hours, view.limits)
+      .filter(({ finding }) => finding !== null && finding.tone !== 'thin')
+      .map((item) => ({ ...item, id: `${from.repo} ${item.metric.id}`, repo: short(from.repo ?? ''), branch: from.branch })),
   );
   if (moved.length === 0) return <Muted>大きく変わった数字は無い</Muted>;
   return (
-    <List label="変わった所" items={moved.map((item) => ({ id: item.metric.id, ...item }))}>
-      {({ metric, finding, last, prev }) => (
+    <List label="変わった所" items={moved}>
+      {({ metric, finding, last, prev, repo, branch }) => (
         <div class="item">
-          <span>{nameOf(metric, screen.branch)}</span>
+          <span>
+            {repo === '' ? null : <Muted>{repo}</Muted>} {nameOf(metric, branch)}
+          </span>
           <Stack row gap="m">
             <span class="digits">
               {show(prev.value ?? 0)} → {show(last.value ?? 0)}
@@ -188,6 +251,8 @@ function Panel({ id }: { id: PanelId }) {
   const { rows, now } = screen;
   const chart = chartOf(id);
   if (chart !== null) return <HalfBars metric={metricOf(chart)} />;
+  const repos = reposOf(id);
+  if (repos !== null) return <Repos id={repos} />;
   if (isMetric(id)) return <MetricPanel id={id} />;
   if (id === 'changes') return <Changes />;
   if (id === 'viewpoints') return <Viewpoints />;
@@ -279,8 +344,8 @@ function ConfigFile() {
   };
   return (
     <Stack gap="l">
-      <p>画面で変えた形が、そのまま入っている。sodatsu.config.ts の view に貼ると、開いた人みんなの最初の形になる。</p>
-      <FormField label="view" {...(error === null ? {} : { error })}>
+      <p>画面で変えた形が、そのまま入っている。sodatsu.config.ts の {screen.repo === null ? 'overview' : 'view'} に貼ると、開いた人みんなの最初の形になる。</p>
+      <FormField label={screen.repo === null ? 'overview' : 'view'} {...(error === null ? {} : { error })}>
         {(control) => (
           <TextArea {...control} code rows={16} spellcheck={false} value={text} onInput={(e) => setDraft(e.currentTarget.value)} />
         )}
@@ -353,6 +418,9 @@ export function BoardView() {
       >
         {({ id }) => <Panel id={id} />}
       </Dashboard>
+      {screen.repo === null ? (
+        <Muted>「全体」は、全部のリポジトリの PR と CI を合わせて数え直したもの。PR の多いリポジトリに寄る。</Muted>
+      ) : null}
       <Muted>変えた形は、この端末だけに残る。</Muted>
 
       <CommandPalette

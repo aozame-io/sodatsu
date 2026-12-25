@@ -7,17 +7,21 @@ import { gunzip, gzip } from 'node:zlib';
 let count = 0;
 const [pack, unpack] = [promisify(gzip), promisify(gunzip)];
 
-/** key が前と同じなら控えを返し、違えば読んで控える。key が null のものは、まだ変わるので控えない。file が .gz で終われば縮める */
-export async function cached<T>(file: string, key: string | null, read: () => Promise<T>): Promise<T> {
-  if (key === null) return read();
+/** key が前と同じなら控えを返す。無いか、違うか、壊れていれば undefined。file が .gz で終われば縮めてある */
+export async function recall<T>(file: string, key: string): Promise<T | undefined> {
   try {
     const bytes = await readFile(file);
-    const got = JSON.parse((file.endsWith('.gz') ? await unpack(bytes) : bytes).toString('utf8')) as { key: string; value: T };
-    if (got.key === key) return got.value;
+    const got = JSON.parse((file.endsWith('.gz') ? await unpack(bytes) : bytes).toString('utf8')) as {
+      key: string;
+      value: T;
+    };
+    return got.key === key ? got.value : undefined;
   } catch {
-    // 無いか、壊れている
+    return undefined;
   }
-  const value = await read();
+}
+
+export async function save<T>(file: string, key: string, value: T): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   // 書いている途中で止まると、半分のファイルが残る
   count += 1;
@@ -25,5 +29,14 @@ export async function cached<T>(file: string, key: string | null, read: () => Pr
   const text = JSON.stringify({ key, value });
   await writeFile(next, file.endsWith('.gz') ? await pack(text) : text);
   await rename(next, file);
+}
+
+/** key が前と同じなら控えを返し、違えば読んで控える。key が null のものは、まだ変わるので控えない */
+export async function cached<T>(file: string, key: string | null, read: () => Promise<T>): Promise<T> {
+  if (key === null) return read();
+  const had = await recall<T>(file, key);
+  if (had !== undefined) return had;
+  const value = await read();
+  await save(file, key, value);
   return value;
 }
