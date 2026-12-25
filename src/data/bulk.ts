@@ -36,12 +36,11 @@ function accountOf(actor: unknown): Account {
   return { login: bot && !login.endsWith('[bot]') ? `${login}[bot]` : login, bot };
 }
 
-/** GraphQL は、ボットのコミットを誰とも結ばない。REST は、このメールアドレスで結んでいる */
+/** GraphQL は、ボットのコミットを、誰とも結ばないか、人とする。REST は、このメールアドレスで結んでいる */
 function committerOf(author: Json): Account | null {
-  const login = str(rec(author['user']), 'login');
-  if (login !== '') return { login, bot: false };
   const bot = /^(?:\d+\+)?([^@]+\[bot\])@users\.noreply\.github\.com$/i.exec(str(author, 'email'))?.[1];
-  return bot === undefined ? null : { login: bot, bot: true };
+  const login = bot ?? str(rec(author['user']), 'login');
+  return login === '' ? null : { login, bot: login.endsWith('[bot]') };
 }
 
 const STATUS: Readonly<Record<string, string>> = { DELETED: 'removed' };
