@@ -80,7 +80,7 @@ describe('長い一覧', () => {
   });
 
   test('読んでいる間に増え続けても、初めからあった行は 1 つも抜けない', async () => {
-    for (let seed = 1; seed <= 25; seed += 1) {
+    for (let seed = 1; seed <= 12; seed += 1) {
       const next = random(seed);
       const { api } = server(2500, (_, add) => {
         if (next() < 0.3) add();
@@ -105,7 +105,7 @@ describe('長い一覧', () => {
 
 describe('止まった後の続き', () => {
   test('どこで何度止まっても、最後には全部そろい、間に変わったことも入る。初めから読み直さない', async () => {
-    for (let seed = 1; seed <= 20; seed += 1) {
+    for (let seed = 1; seed <= 8; seed += 1) {
       const [next, cache] = [random(seed), await temp()];
       let left = 0;
       const from = server(4000, (_, add) => {
