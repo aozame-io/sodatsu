@@ -65,10 +65,10 @@ describe('何のための PR か', () => {
     expect(table(own.page, '何を見て分けたか')).toBeUndefined();
   });
 
-  test('閉じる Issue のラベルも見る', async () => {
+  test('Issue や課題のラベルも見る', async () => {
     const issue = { number: 100, created_at: ago(9), closed_at: ago(1), state: 'closed', state_reason: 'completed', user: { login: 'someone' }, labels: [{ name: 'bug' }] };
     const { page } = await run({ pulls: [pull(1, { title: '題名だけ', body: 'Closes #100' })], more: { issues: [issue] } });
-    expect(table(page, '新しい 1 本')).toEqual([['#1', '直し', '閉じる Issue のラベル（bug）']]);
+    expect(table(page, '新しい 1 本')).toEqual([['#1', '直し', 'Issue や課題のラベル（bug）']]);
   });
 
   test('設定した分け方は、上から順に当てる', async () => {

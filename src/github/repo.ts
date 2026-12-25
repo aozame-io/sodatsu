@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { type Data, openData, type ResultsFrom } from '../data/read.ts';
+import type { OutsideFiles } from '../data/outside.ts';
 import type { JobData, RunData } from '../data/types.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
 import { minutes, type WorkHours } from '../time.ts';
@@ -54,6 +55,11 @@ export type RepoOptions = {
   categories?: readonly Category[];
   /** CI が出すテスト結果（JUnit）とカバレッジ（LCOV、Cobertura、Istanbul）の場所。省くと読まない */
   results?: ResultsFrom;
+  /**
+   * GitHub の外の課題（tickets）と障害（incidents）のファイル。JSON Lines か JSON の配列で、形は README の「外のデータ」。
+   * incidents を書くと、失敗率と復旧をこれで数える。incident（ラベル）とは一緒に使えない
+   */
+  files?: OutsideFiles;
   /**
    * 何をデプロイとみなすか。省くとリリース（'releases'）。environment は GitHub のデプロイの環境の名前、
    * workflow はデプロイのワークフローのファイル名（`deploy.yml`）
@@ -273,6 +279,7 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
     repo: options.repo,
     cache: join(read.cache, options.repo.replace('/', '__')),
     ...(options.results === undefined ? {} : { results: options.results }),
+    ...(options.files === undefined ? {} : { files: options.files }),
   });
   const { defaultBranch: branch, owner } = data.repo;
   const categories = options.categories ?? defaultCategories;

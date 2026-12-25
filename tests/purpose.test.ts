@@ -59,7 +59,7 @@ test('強い手がかりから順に使う', () => {
   expect(see('feat: x', { labels: ['bug'] })).toEqual(['新しい機能', '題名の印']);
   expect(see('Bump x', { labels: ['bug'], branch: 'feat/x' })).toEqual(['直し', 'ラベル']);
   expect(see('Bump x', { branch: 'feat/x', closing: ['type: bug'] })).toEqual(['新しい機能', 'ブランチの名前']);
-  expect(see('Bump x', { closing: ['type: bug'] })).toEqual(['直し', '閉じる Issue のラベル']);
+  expect(see('Bump x', { closing: ['type: bug'] })).toEqual(['直し', 'Issue や課題のラベル']);
   expect(see('Bump x', { closing: ['bug', 'enhancement'] })).toEqual(['保守と改善', '題名の動詞']);
   expect(see('Fix typo', { files: ['README.md'] })).toEqual(['ドキュメント', '変えたファイル']);
   expect(see('Change x', { files: ['package.json'] })).toEqual(['保守と改善', '変えたファイル']);
