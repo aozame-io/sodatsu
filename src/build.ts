@@ -101,6 +101,10 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
     if (workHours !== undefined && !(workHours.from >= 0 && workHours.from < workHours.to && workHours.to <= 24))
       throw new UsageError(`repos の ${i + 1} 番目の workHours は、0 から 24 の間で、from を to より前にする`);
   });
+  repos.forEach(({ incident, files }, i) => {
+    if (incident !== undefined && files?.incidents !== undefined)
+      throw new UsageError(`repos の ${i + 1} 番目に、incident と files の incidents がある。同じ障害を 2 回数えるので、どちらかにする`);
+  });
   const names = plugins.map(({ name }) => name);
   const twice = names.find((name, i) => names.indexOf(name) !== i);
   if (twice !== undefined) throw new UsageError(`プラグインの名前「${twice}」が 2 つある`);

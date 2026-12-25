@@ -10,6 +10,7 @@ import { sum } from '../math.ts';
 import { HOUR } from '../time.ts';
 import { parseWork } from './aiWork.ts';
 import { cached } from './cache.ts';
+import { incidentOf, type OutsideFiles, readOutside, ticketOf } from './outside.ts';
 import { artifacts, folder } from './results.ts';
 import type {
   Account,
@@ -22,6 +23,7 @@ import type {
   EventData,
   FileData,
   Gap,
+  IncidentData,
   IssueData,
   JobData,
   LabelData,
@@ -33,6 +35,7 @@ import type {
   ResultData,
   ReviewData,
   RunData,
+  TicketData,
 } from './types.ts';
 
 /**
@@ -53,6 +56,8 @@ export type DataOptions = {
   cache: string;
   /** CI が残したテスト結果とカバレッジの場所 */
   results?: ResultsFrom;
+  /** GitHub の外の課題と障害のファイル */
+  files?: OutsideFiles;
   /** 成果物を読む。省くと、成果物は読めない */
   download?: Download;
 };
@@ -85,6 +90,10 @@ export type Data = {
   deployments(): Promise<DeploymentData[]>;
   /** テスト結果とカバレッジ。古い順。設定に場所を書いていなければ空 */
   results(): Promise<ResultData[]>;
+  /** GitHub の外の課題。設定に場所を書いていなければ空 */
+  tickets(): Promise<TicketData[]>;
+  /** GitHub の外の障害。古い順。設定に場所を書いていなければ空 */
+  incidents(): Promise<IncidentData[]>;
   /** ここまでに読んだものの、数と、取れなかったもの */
   coverage(): Coverage[];
   /** GitHub の REST を読む。道は `repos/<owner>/<name>/` から後ろ */
@@ -507,6 +516,25 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
       createdAt: time(row, 'created_at') ?? 0,
     });
 
+  const outside = <T extends { id: string }>(
+    data: 'tickets' | 'incidents',
+    shape: (row: Json) => T | null,
+    at: (one: T) => number,
+  ): (() => Promise<T[]>) =>
+    once(() =>
+      reading(data, async () => {
+        const file = options.files?.[data];
+        if (file === undefined) {
+          gap(data, 'setting', `設定の files に ${data} を書いていない`);
+          return [];
+        }
+        if (since !== null) gap(data, 'setting', `${new Date(since).toISOString().slice(0, 10)} より後だけ`);
+        return (await readOutside(file, shape, (kind, text) => gap(data, kind, text)))
+          .filter((one) => at(one) >= (since ?? -Infinity))
+          .toSorted((a, b) => at(a) - at(b));
+      }),
+    );
+
   return {
     repo,
     pulls,
@@ -688,6 +716,8 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
         });
       }),
     ),
+    tickets: outside('tickets', ticketOf, ({ createdAt }) => createdAt),
+    incidents: outside('incidents', incidentOf, ({ startedAt }) => startedAt),
     coverage: () => [...covered.values()],
     api: (path) => api(`${base}/${path}`),
   };
