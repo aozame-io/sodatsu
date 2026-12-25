@@ -7,7 +7,7 @@ import { type Data, openData, type ResultsFrom } from '../data/read.ts';
 import type { JobData, RunData } from '../data/types.ts';
 import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
 import { minutes, type WorkHours } from '../time.ts';
-import type { Api, Download } from './client.ts';
+import type { Api, Download, Graph } from './client.ts';
 import { type Landing, landingsOf } from './landed.ts';
 import { type Pull, toPull } from './pulls.ts';
 
@@ -133,7 +133,7 @@ export type Repo = {
   notes: string[];
 };
 
-export type ReadOptions = { since: number | null; maxPulls: number; maxRows?: number; cache: string; download?: Download };
+export type ReadOptions = { since: number | null; maxPulls: number; maxRows?: number; cache: string; download?: Download; graph?: Graph };
 
 type Result = Pick<Run, 'sha' | 'conclusion'>;
 /** CI の回を結ぶのに見るもの */

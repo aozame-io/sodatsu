@@ -4,12 +4,13 @@
  */
 import { join } from 'node:path';
 
-import { type Api, ApiError, type Download, nextOf, pool, RateLimitError } from '../github/client.ts';
+import { type Api, ApiError, type Download, type Graph, nextOf, pool, RateLimitError } from '../github/client.ts';
 import { type Json, list, num, rec, str, time } from '../json.ts';
 import { sum } from '../math.ts';
 import { HOUR } from '../time.ts';
 import { parseWork } from './aiWork.ts';
-import { cached } from './cache.ts';
+import { bulk, type Detail } from './bulk.ts';
+import { cached, recall, save } from './cache.ts';
 import { type Listing, openLists } from './lists.ts';
 import { artifacts, folder } from './results.ts';
 import type {
@@ -56,6 +57,8 @@ export type DataOptions = {
   results?: ResultsFrom;
   /** 成果物を読む。省くと、成果物は読めない */
   download?: Download;
+  /** PR をまとめて読む。省くと、1 本ずつ読む */
+  graph?: Graph;
 };
 
 export type Data = {
@@ -169,12 +172,6 @@ const jobOf = (row: Json): JobData[] => {
     },
   ];
 };
-
-/** PR ごとに API を呼んで分かること。閉じた後は変わらない */
-type Detail = Pick<
-  PullData,
-  'mergedBy' | 'mergeable' | 'commitCount' | 'fileCount' | 'additions' | 'deletions' | 'commits' | 'files'
->;
 
 /** 一覧だけで分かること */
 type Listed = Omit<PullData, keyof Detail | 'aiWork'>;
@@ -308,10 +305,38 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
   ): (() => Promise<T[]>) =>
     once(() => reading(data, async () => (await all(data, path, { ...listing, shape })).flat()));
 
-  const readDetail = ({ number, closedAt }: Listed): Promise<Detail> => {
-    // 開き直して、また閉じた PR は読み直す
-    const closed = closedAt === null ? null : `4 ${new Date(closedAt).toISOString().replace('.000Z', 'Z')}`;
-    return cached(join(cache, `pull-${number}.json`), closed, async () => {
+  /** 開き直して、また閉じた PR は読み直す */
+  const detailOf = ({ number, closedAt }: Listed): [file: string, key: string | null] => [
+    join(cache, `pull-${number}.json`),
+    closedAt === null ? null : `4 ${new Date(closedAt).toISOString().replace('.000Z', 'Z')}`,
+  ];
+  /** 閉じた後のレビューもあるので、最後に動いた時刻を見る */
+  const reviewsOf = ({ number, state, updatedAt }: Listed): [file: string, key: string | null] => [
+    join(cache, `reviews-${number}.json`),
+    state === 'open' ? null : `1 ${updatedAt}`,
+  ];
+  /** 閉じた PR のうち、控えに無いものをまとめて読んで控える。読めなかったものは、後で 1 本ずつ読む */
+  const prepare = async (rows: readonly Listed[]): Promise<void> => {
+    const { graph } = options;
+    if (graph === undefined) return;
+    const wanted = await pool(rows, 32, async (row) => {
+      const [file, key] = detailOf(row);
+      return key !== null && (await recall(file, key)) === undefined ? [row] : [];
+    });
+    const byNumber = new Map(wanted.flat().map((row) => [row.number, row]));
+    await bulk(graph, options.repo, [...byNumber.keys()], async ({ number, detail, reviews }) => {
+      const row = byNumber.get(number);
+      if (row === undefined) return;
+      const [[file, key], [reviewFile, reviewKey]] = [detailOf(row), reviewsOf(row)];
+      if (key !== null) await save(file, key, detail);
+      if (reviews !== null && reviewKey !== null) await save(reviewFile, reviewKey, reviews);
+    });
+  };
+
+  const readDetail = (row: Listed): Promise<Detail> => {
+    const { number } = row;
+    const [file, closed] = detailOf(row);
+    return cached(file, closed, async () => {
       const [single, commits, files] = await Promise.all([
         api(`${base}/pulls/${number}`).then(rec),
         // GitHub が返すのは、コミットは 250 個、ファイルは 3,000 個まで
@@ -341,6 +366,7 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
         shape: listedOf,
         changed: updated('pulls?state=all'),
       });
+      await prepare(rows);
       let broken = 0;
       const got = await pool(rows, 8, async (row): Promise<PullData[]> => {
         try {
@@ -575,9 +601,8 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
       const list = await pulls();
       return reading('reviews', async () => {
         const got = await pool(list, 8, (pr) => {
-          // 閉じた後のレビューもあるので、最後に動いた時刻を見る
-          const key = pr.state === 'open' ? null : `1 ${pr.updatedAt}`;
-          return cached(join(cache, `reviews-${pr.number}.json`), key, async () =>
+          const [file, key] = reviewsOf(pr);
+          return cached(file, key, async () =>
             (await all('reviews', `pulls/${pr.number}/reviews`, { id: 'id', shape: raw })).flatMap((row): ReviewData[] => {
               const submittedAt = time(row, 'submitted_at');
               // まだ送っていないレビューは、書いている本人にだけ見える
