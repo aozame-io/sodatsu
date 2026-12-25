@@ -3,13 +3,16 @@ import { execFile } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
-import { rec } from '../json.ts';
+import { rec, str } from '../json.ts';
 
 /** `repos/acme/web/pulls` のような道を渡すと、答えの JSON が返る */
 export type Api = (path: string) => Promise<unknown>;
 
 /** 成果物のような、JSON でないものを読む */
 export type Download = (path: string) => Promise<Uint8Array>;
+
+/** GraphQL で読む。答えの JSON が返る */
+export type Graph = (query: string, variables: Record<string, string>) => Promise<unknown>;
 
 /** GitHub が断った。message には道（リポジトリの名前）が入るので、そのまま公開の場所に書かない */
 export class ApiError extends Error {
@@ -183,6 +186,28 @@ export async function connectDownload(options: { wait?: boolean } = {}): Promise
 export async function connect(options: { wait?: boolean } = {}): Promise<Api> {
   const ask = (await usesGh()) ? viaGh : viaFetch;
   return retrying(async (path) => readAnswer(path, await ask(path)), options);
+}
+
+/** GraphQL の回数は、REST とは別に数えられる。使えなければ REST で読めるので、待たずに、すぐ投げる */
+export async function connectGraph(): Promise<Graph> {
+  if (await hasGh())
+    return async (query, variables) => {
+      const given = Object.entries(variables).flatMap(([name, value]) => ['-f', `${name}=${value}`]);
+      const said = await run('gh', ['api', 'graphql', '-f', `query=${query}`, ...given], {
+        maxBuffer: 512 * 1024 * 1024,
+      }).catch((error: unknown) => {
+        // 1 本だけ読めなくても gh は落ちるが、読めた分は出ている
+        const stdout = str(rec(error), 'stdout');
+        if (stdout === '') throw error;
+        return { stdout };
+      });
+      return JSON.parse(said.stdout) as unknown;
+    };
+  return async (query, variables) => {
+    const body = JSON.stringify({ query, variables });
+    const res = await fetch('https://api.github.com/graphql', { method: 'POST', headers: headers(), body });
+    return readAnswer('graphql', { status: res.status, header: (name) => res.headers.get(name), body: await res.text() });
+  };
 }
 
 /** 同時に limit 個まで。順番は入力と同じ。どれかが落ちたら、新しいものは始めない */
