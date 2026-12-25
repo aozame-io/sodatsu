@@ -295,5 +295,6 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
           .filter(({ tone }) => tone !== 'thin')
           .map((finding) => (repo === null ? finding : { ...finding, repo })),
       );
+  await Promise.all(repos.map((repo) => repo.data.finish()));
   return { audience, period, overview, pages, dropped, failures, digest: config.digest ?? {} };
 }

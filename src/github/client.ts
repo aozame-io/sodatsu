@@ -69,6 +69,7 @@ async function viaFetch(path: string): Promise<Answer> {
 }
 
 const nexts = new WeakMap<object, string | null>();
+const lasts = new WeakMap<object, number>();
 /**
  * 一覧の答えの、次のページの問い合わせ（`after=…&per_page=100`）。最後のページなら null、分からなければ undefined。
  * 大きなリポジトリの Issue は、ページの番号では読めず、GitHub が教えるこの続きでしか読めない
@@ -76,12 +77,20 @@ const nexts = new WeakMap<object, string | null>();
 export const nextOf = (answer: unknown): string | null | undefined =>
   typeof answer === 'object' && answer !== null ? nexts.get(answer) : undefined;
 
+/** 一覧の最後のページの番号。GitHub が教えない一覧（大きなリポジトリの Issue など）では undefined */
+export const lastOf = (answer: unknown): number | undefined =>
+  typeof answer === 'object' && answer !== null ? lasts.get(answer) : undefined;
+
 /** 答えを JSON にするか、断られた訳を投げる */
 export function readAnswer(path: string, { status, header, body }: Answer, now = Date.now()): unknown {
   if (status >= 200 && status < 300) {
     const answer = body === '' ? null : (JSON.parse(body) as unknown);
     const next = /<[^>?]*\?([^>]*)>;\s*rel="next"/.exec(header('link') ?? '')?.[1] ?? null;
-    if (typeof answer === 'object' && answer !== null) nexts.set(answer, next);
+    const last = /<[^>]*[?&]page=(\d+)[^>]*>;\s*rel="last"/.exec(header('link') ?? '')?.[1];
+    if (typeof answer === 'object' && answer !== null) {
+      nexts.set(answer, next);
+      if (last !== undefined) lasts.set(answer, Number(last));
+    }
     return answer;
   }
   if (status === 429 || status === 403) {
