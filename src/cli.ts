@@ -4,11 +4,12 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { build, type BuildOptions, type Config, open } from './build.ts';
+import { build } from './build.ts';
 import { exportData, HEAVY } from './data/export.ts';
 import { type Dataset, DATASETS } from './data/types.ts';
 import { UsageError } from './errors.ts';
 import { rec } from './json.ts';
+import { type BuildOptions, type Config, open } from './open.ts';
 import { EXTRA, standard } from './plugins/index.ts';
 import { write } from './write.ts';
 
@@ -25,7 +26,9 @@ const HELP = `使い方: sodatsu build [オプション]   レポートを作る
   --with <名前,…>       build: 最初は出さない指標（${EXTRA.join('、')}）を足す。all なら全部
                         data: 省くと読まないもの（${HEAVY.join('、')}）も読む
   --without <名前,…>    build: 指標を外す。data: 読まない
-                        build の名前: ${standard({ with: 'all' }).map(({ name }) => name).join('、')}
+                        build の名前: ${standard({ with: 'all' })
+                          .map(({ name }) => name)
+                          .join('、')}
                         data の名前: ${Object.keys(DATASETS).join('、')}
 
 設定も --repo も無ければ、GITHUB_REPOSITORY（GitHub Actions が入れる）を見る。
@@ -34,17 +37,18 @@ GitHub は gh で読む。gh が無ければ GH_TOKEN か GITHUB_TOKEN を使う
 
 async function configFile(given: string | undefined): Promise<string | undefined> {
   if (given !== undefined) return resolve(given);
-  for (const name of ['sodatsu.config.ts', 'sodatsu.config.mjs', 'sodatsu.config.js']) {
-    const file = resolve(name);
-    if (
-      await access(file).then(
+  const files = ['sodatsu.config.ts', 'sodatsu.config.mjs', 'sodatsu.config.js'].map((name) =>
+    resolve(name),
+  );
+  const found = await Promise.all(
+    files.map((file) =>
+      access(file).then(
         () => true,
         () => false,
-      )
-    )
-      return file;
-  }
-  return undefined;
+      ),
+    ),
+  );
+  return files.find((_, i) => found[i] === true);
 }
 
 async function load(file: string | undefined): Promise<Partial<Config>> {
@@ -52,32 +56,45 @@ async function load(file: string | undefined): Promise<Partial<Config>> {
   const loaded = rec({ ...(await import(pathToFileURL(file).href)) })['default'];
   if (typeof loaded !== 'object' || loaded === null)
     throw new UsageError(`${file} が、設定を export default していない`);
-  return loaded as Config;
+  return loaded;
 }
 
 const split = (given = ''): string[] =>
-  given.split(',').map((name) => name.trim()).filter((name) => name !== '');
+  given
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '');
 
+const isDataset = (name: string): name is Dataset => Object.hasOwn(DATASETS, name);
 function datasets(option: string, given?: string): Dataset[] {
   const names = split(given);
-  const wrong = names.find((name) => !Object.hasOwn(DATASETS, name));
+  const wrong = names.find((name) => !isDataset(name));
   if (wrong !== undefined)
-    throw new UsageError(`${option} の「${wrong}」という種類は無い。あるもの: ${Object.keys(DATASETS).join('、')}`);
-  return names as Dataset[];
+    throw new UsageError(
+      `${option} の「${wrong}」という種類は無い。あるもの: ${Object.keys(DATASETS).join('、')}`,
+    );
+  return names.filter(isDataset);
 }
 
-async function data(config: Config, options: BuildOptions, out: string, skip: Dataset[]): Promise<number> {
+async function data(
+  config: Config,
+  options: BuildOptions,
+  out: string,
+  skip: Dataset[],
+): Promise<number> {
   const { repos, at } = await open(config, options);
   let complete = true;
+  // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ書き出し、API の回数の上限に当たったら、そこで止める
   for (const [i, repo] of repos.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- 上と同じ
     const { manifest, limited } = await exportData(repo.data, out, { skip });
     // 公開の CI のログに出ることがあるので、名前ではなく順番で書く
     console.error(`${i + 1} 番目のリポジトリ`);
-    for (const [name, got] of Object.entries(manifest.data)) {
-      const label = DATASETS[name as Dataset];
+    Object.entries(manifest.data).forEach(([name, got]) => {
+      const label = isDataset(name) ? DATASETS[name] : name;
       const gaps = got.gaps.map(({ text }) => `（${text}）`).join('');
       console.error(`  ${label}: ${got.rows === null ? '書いていない' : `${got.rows} 件`}${gaps}`);
-    }
+    });
     complete &&= manifest.complete;
     if (limited !== null)
       throw new UsageError(
@@ -109,7 +126,7 @@ async function main(): Promise<number> {
     },
   });
   if (values.help) {
-    console.log(HELP);
+    process.stdout.write(`${HELP}\n`);
     return 0;
   }
   const command = positionals.join(' ');
@@ -123,27 +140,36 @@ async function main(): Promise<number> {
   if (values.clone !== undefined) {
     const [only] = repos;
     if (only === undefined || repos.length > 1)
-      throw new UsageError('--clone は、見るリポジトリが 1 つのときだけ。複数なら設定の clone に書く');
-    repos = [{ ...(typeof only === 'string' ? { repo: only } : only), clone: resolve(values.clone) }];
+      throw new UsageError(
+        '--clone は、見るリポジトリが 1 つのときだけ。複数なら設定の clone に書く',
+      );
+    repos = [
+      { ...(typeof only === 'string' ? { repo: only } : only), clone: resolve(values.clone) },
+    ];
   }
   const whole: Config = { ...config, repos, ...(values.internal ? { audience: 'internal' } : {}) };
   const options = { cache: resolve(values.cache), wait: values.wait };
   const out = resolve(values.out ?? (command === 'data' ? 'sodatsu-data' : 'sodatsu-report'));
   if (command === 'data') {
     const extra = datasets('--with', values.with);
-    const skip = [...HEAVY.filter((name) => !extra.includes(name)), ...datasets('--without', values.without)];
+    const skip = [
+      ...HEAVY.filter((name) => !extra.includes(name)),
+      ...datasets('--without', values.without),
+    ];
     return data(whole, options, out, skip);
   }
   const picked = values.with !== undefined || values.without !== undefined;
   if (picked && config.plugins !== undefined)
-    throw new UsageError('設定に plugins があるので、--with と --without は使えない。standard({ with: […] }) に書く');
+    throw new UsageError(
+      '設定に plugins があるので、--with と --without は使えない。standard({ with: […] }) に書く',
+    );
   const plugins = standard({
     with: values.with === 'all' ? 'all' : split(values.with),
     without: split(values.without),
   });
   const report = await build(picked ? { ...whole, plugins } : whole, options);
   const names = await write(report, out);
-  for (const { plugin, error } of report.failures) console.error(`${plugin} が落ちた: ${error}`);
+  report.failures.forEach(({ plugin, error }) => console.error(`${plugin} が落ちた: ${error}`));
   if (report.dropped.length > 0)
     console.error(`publish に無いので出さなかった: ${report.dropped.join('、')}`);
   console.error(`${names.length} 個のファイルを ${out} に書いた（index.html を開く）`);

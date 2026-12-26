@@ -20,7 +20,7 @@ type Data = {
 
 const PAGE = 100;
 /** 日付はコミットを 1 つずつ読まないと分からないので、ここまでにする */
-export const MOST = 100;
+const MOST = 100;
 /** これより長く動いていなければ、止まっているとみなす */
 const QUIET = 7;
 
@@ -32,16 +32,25 @@ export const branches = definePlugin<Data>({
   lead: `入ったのに残っているものと、${QUIET} 日より長く動いていないもの。`,
   async collect({ repo, period }) {
     const found: { name: string; sha: string }[] = [];
+    // oxlint-disable-next-line no-restricted-syntax -- 短いページが来るまで、次のページを読む
     for (let page = 1; ; page += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- 上と同じ
       const got = list(await repo.api(`branches?per_page=${PAGE}&page=${page}`));
-      for (const row of got) found.push({ name: str(row, 'name'), sha: str(rec(row['commit']), 'sha') });
+      found.push(
+        ...got.map((row) => ({ name: str(row, 'name'), sha: str(rec(row['commit']), 'sha') })),
+      );
       if (got.length < PAGE) break;
     }
-    const pulls = (await repo.pulls()).filter(({ headRepo }) => headRepo === null || headRepo === repo.name);
+    const allPulls = await repo.pulls();
+    const pulls = allPulls.filter(({ headRepo }) => headRepo === null || headRepo === repo.name);
     const others = found.filter(({ name }) => name !== repo.branch);
     // 名前は使い回されるので、入った後にコミットが足されたブランチは、残りものとしない
-    const heads = new Set(pulls.filter(({ merged }) => merged !== null).flatMap(({ shas }) => shas.at(-1) ?? []));
-    const working = new Set(pulls.filter(({ state }) => state === 'open').map(({ branch }) => branch));
+    const heads = new Set(
+      pulls.filter(({ merged }) => merged !== null).flatMap(({ shas }) => shas.at(-1) ?? []),
+    );
+    const working = new Set(
+      pulls.filter(({ state }) => state === 'open').map(({ branch }) => branch),
+    );
     const left = others.filter(({ name, sha }) => !working.has(name) && heads.has(sha));
     const rest = others.filter(({ name, sha }) => !working.has(name) && !heads.has(sha));
     const idle = await pool(rest.slice(0, MOST), 8, async ({ sha }) => {
@@ -60,8 +69,20 @@ export const branches = definePlugin<Data>({
     if (all === 0) return [];
     const quiet = idle.filter((days) => days > QUIET).length;
     return [
-      { type: 'stat', label: 'ブランチ', value: all, unit: '本', hint: `既定ブランチを除く。開いている PR のものは ${open} 本` },
-      { type: 'stat', label: 'PR が入ったのに残っている', value: left, unit: '本', hint: '消してよいことが多い' },
+      {
+        type: 'stat',
+        label: 'ブランチ',
+        value: all,
+        unit: '本',
+        hint: `既定ブランチを除く。開いている PR のものは ${open} 本`,
+      },
+      {
+        type: 'stat',
+        label: 'PR が入ったのに残っている',
+        value: left,
+        unit: '本',
+        hint: '消してよいことが多い',
+      },
       {
         type: 'stat',
         label: 'PR が無く、止まっている',

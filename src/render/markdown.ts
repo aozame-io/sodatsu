@@ -1,6 +1,6 @@
-/** 同じ数字の文章。CI の Summary やチャットに貼る。 */
-import type { Page, Report } from '../build.ts';
 import type { Cell, Finding, Panel } from '../plugin.ts';
+/** 同じ数字の文章。CI の Summary やチャットに貼る。 */
+import type { Page, Report } from '../report.ts';
 import { stamp } from '../time.ts';
 import { byRepo, MARK, readingOf, titleOf } from './html.ts';
 
@@ -18,7 +18,7 @@ function panel(p: Panel): string[] {
       const hint = p.hint === undefined ? '' : `。${p.hint}`;
       return [`- ${p.label}: ${cell(p.value, p.value === null ? '' : p.unit)}${prev}${hint}`];
     }
-    case 'table':
+    case 'table': {
       return [
         '',
         `**${p.title}**`,
@@ -28,25 +28,30 @@ function panel(p: Panel): string[] {
         ...p.rows.map((cells) => row(cells.map((value) => cell(value)))),
         '',
       ];
-    case 'text':
+    }
+    case 'text': {
       return ['', p.text, ''];
+    }
     // 並びの長いグラフは文章に向かない。値は summary.json にある
     case 'line':
     case 'bars':
     case 'stacked':
-    case 'html':
-      return [];
+    case 'html': {
+      break;
+    }
   }
+  return [];
 }
+
+const bullets = (findings: readonly Finding[]): string[] =>
+  findings.map(({ tone, text }) => `- ${MARK[tone]}: ${text}`);
 
 function findingsOf(page: Page, all: readonly Page[]): string[] {
   if (page.findings.length === 0) return ['大きく変わった数字は無い。'];
-  const list = (findings: readonly Finding[]): string[] =>
-    findings.map(({ tone, text }) => `- ${MARK[tone]}: ${text}`);
-  if (page.repo !== null) return list(page.findings);
+  if (page.repo !== null) return bullets(page.findings);
   const { groups, rest } = byRepo(page, all);
   return [
-    ...groups.flatMap(({ repo, findings }) => [`### ${repo}`, '', ...list(findings), '']),
+    ...groups.flatMap(({ repo, findings }) => [`### ${repo}`, '', ...bullets(findings), '']),
     rest,
   ];
 }
@@ -62,15 +67,14 @@ export function markdown(report: Report, page: Page): string {
     '',
     ...findingsOf(page, report.pages),
     '',
+    ...page.sections.flatMap(({ title, failed, panels }) => [
+      `## ${title}`,
+      '',
+      ...(failed ? ['取れなかった。'] : panels.flatMap(panel)),
+      '',
+    ]),
   ];
-  for (const section of page.sections)
-    out.push(
-      `## ${section.title}`,
-      '',
-      ...(section.failed ? ['取れなかった。'] : section.panels.flatMap(panel)),
-      '',
-    );
   if (page.notes.length > 0)
     out.push('## 読むときの注意', '', ...page.notes.map((note) => `- ${note}`), '');
-  return out.join('\n').replaceAll(/\n{3,}/g, '\n\n');
+  return out.join('\n').replaceAll(/\n{3,}/gu, '\n\n');
 }

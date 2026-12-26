@@ -2,7 +2,8 @@ import { CircleXIcon } from '@soroe/icons/preact';
 
 import { changes } from '../findings.ts';
 import type { Pull } from '../github/pulls.ts';
-import type { FirstTry, Run } from '../github/repo.ts';
+import type { FirstTry, Run } from '../github/runs.ts';
+import { keysOf } from '../keys.ts';
 import { median, numbers, percent, round1 } from '../math.ts';
 import { inside } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
@@ -25,7 +26,7 @@ const FIXES = {
   never: 'その PR では、まだ通っていない',
 } as const;
 type Fix = keyof typeof FIXES;
-const KINDS = Object.keys(FIXES) as Fix[];
+const KINDS = keysOf(FIXES);
 
 /** 落ちた回 1 つ。minutes は、落ちてから通るまで */
 type Fall = { start: number; step: string; fix: Fix; minutes: number | null };
@@ -39,7 +40,9 @@ type Data = {
 
 /** 最初に落ちたジョブの、落ちた手順。落ちた手順が残っていなければ、ジョブの名前 */
 export function stepOf({ jobs }: FirstTry): string {
-  const failed = jobs.filter((job) => job.conclusion === 'failure').toSorted((a, b) => a.end - b.end);
+  const failed = jobs
+    .filter((job) => job.conclusion === 'failure')
+    .toSorted((a, b) => a.end - b.end);
   const job = failed.find(({ failedStep }) => failedStep !== null) ?? failed[0];
   return job?.failedStep ?? job?.name ?? '手順が分からない';
 }
@@ -48,7 +51,7 @@ export function stepOf({ jobs }: FirstTry): string {
  * 落ちた回の後、同じワークフローが最初に通った回と、その間に PR へ足したコミット。
  * どちらかのコミットが PR に残っていなければ、間は分からないので null
  */
-export function recovery(
+function recovery(
   pr: Pick<Pull, 'commits'>,
   run: Run,
   runs: readonly Run[],
@@ -60,8 +63,11 @@ export function recovery(
   );
   if (next === undefined) return { end: null, between: [] };
   if (next.sha === run.sha) return { end: next.end, between: [] };
-  const [from, to] = [run, next].map(({ sha }) => pr.commits.findIndex((commit) => commit.sha === sha));
-  if (from === undefined || to === undefined || from < 0 || to < 0) return { end: next.end, between: null };
+  const [from, to] = [run, next].map(({ sha }) =>
+    pr.commits.findIndex((commit) => commit.sha === sha),
+  );
+  if (from === undefined || to === undefined || from < 0 || to < 0)
+    return { end: next.end, between: null };
   return { end: next.end, between: pr.commits.slice(from + 1, to + 1) };
 }
 
@@ -94,20 +100,25 @@ export const ciFalls = definePlugin<Data>({
       return [{ pr, run, first, ...recovery(pr, run, byPull.get(pr.number) ?? []) }];
     });
 
-    const own = failed.map(({ between }) => (between ?? []).filter(({ merge }) => !merge).map(({ sha }) => sha));
+    const own = failed.map(({ between }) =>
+      (between ?? []).filter(({ merge }) => !merge).map(({ sha }) => sha),
+    );
     const shas = [...new Set(own.flat())];
     const files = await repo.commitFiles(shas);
     const touched = new Map(
-      shas.map((sha, i) => [sha, (files[i] ?? []).map((name) => categoryOf(name, repo.categories))]),
+      shas.map((sha, i) => [
+        sha,
+        (files[i] ?? []).map((name) => categoryOf(name, repo.categories)),
+      ]),
     );
     const fixOf = (end: number | null, between: number | null, mine: readonly string[]): Fix => {
       if (end === null) return 'never';
       if (between === null) return 'rewritten';
       if (between === 0) return 'rerun';
       if (mine.length === 0) return 'main';
-      const changed = mine.flatMap((sha) => touched.get(sha) ?? []);
-      if (changed.includes(PRODUCT)) return 'code';
-      return changed.includes(TESTS) ? 'tests' : 'other';
+      const changed = new Set(mine.flatMap((sha) => touched.get(sha) ?? []));
+      if (changed.has(PRODUCT)) return 'code';
+      return changed.has(TESTS) ? 'tests' : 'other';
     };
     const falls = failed.map(({ run, first, end, between }, i): Fall => {
       const step = stepOf(first);
@@ -183,10 +194,22 @@ export const ciFalls = definePlugin<Data>({
       {
         type: 'table',
         title: `どの手順で落ちたか${steps.length > TOP ? `（全部で ${steps.length} 個のうち、多い方から ${TOP} 個）` : ''}`,
-        head: ['最初に落ちた手順', '回', '割合（%）', 'コードを直さずに通った回', '通るまでの中央値（分）'],
+        head: [
+          '最初に落ちた手順',
+          '回',
+          '割合（%）',
+          'コードを直さずに通った回',
+          '通るまでの中央値（分）',
+        ],
         rows: steps
           .slice(0, TOP)
-          .map(([step, own]) => [step, own.length, percent(own.length, falls.length), unchanged(own), waits(own)]),
+          .map(([step, own]) => [
+            step,
+            own.length,
+            percent(own.length, falls.length),
+            unchanged(own),
+            waits(own),
+          ]),
       },
     );
     return panels;
@@ -194,11 +217,20 @@ export const ciFalls = definePlugin<Data>({
   overview: (all) => {
     if (all.every(({ data }) => data.falls.length === 0)) return [];
     return [
-      perRepo('全期間', ['PR の CI が落ちた回', 'コードを直さずに通った（%）', '通るまで（分）'], all, (data) => {
-        const falls = data.flatMap((d) => d.falls);
-        const passed = falls.filter((fall) => fall.minutes !== null).length;
-        return [falls.length, [percent(unchanged(falls), falls.length), falls.length], [waits(falls), passed]];
-      }),
+      perRepo(
+        '全期間',
+        ['PR の CI が落ちた回', 'コードを直さずに通った（%）', '通るまで（分）'],
+        all,
+        (data) => {
+          const falls = data.flatMap((d) => d.falls);
+          const passed = falls.filter((fall) => fall.minutes !== null).length;
+          return [
+            falls.length,
+            [percent(unchanged(falls), falls.length), falls.length],
+            [waits(falls), passed],
+          ];
+        },
+      ),
     ];
   },
   findings({ falls, cut }, { period }) {

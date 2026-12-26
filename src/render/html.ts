@@ -5,10 +5,8 @@ import { fileURLToPath } from 'node:url';
 import {
   AppLayout,
   Badge,
-  Card,
   DataList,
   Disclosure,
-  Grid,
   Heading,
   ja,
   Link,
@@ -16,20 +14,19 @@ import {
   Muted,
   Notice,
   Stack,
-  Stat,
-  Table,
   UiProvider,
 } from '@soroe/ui/preact';
 import { type ComponentChild, h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 
-import type { Page, Report, Section } from '../build.ts';
 import { ENOUGH } from '../findings.ts';
 import type { Period } from '../period.ts';
-import { type Cell, type Finding, GROUPS, OTHER, type Panel } from '../plugin.ts';
+import { type Finding, GROUPS, OTHER } from '../plugin.ts';
+import type { Page, Report, Section } from '../report.ts';
 import { stamp } from '../time.ts';
-import { bars, escape, legend, line, rows, stacked } from './charts.ts';
+import { escape } from './charts.ts';
 import { client } from './client.ts';
+import { panelsOf } from './panels.ts';
 
 // Soroe と同じ Geist と Noto Sans JP。ネットが無いときは端末の書体になる
 const FONTS =
@@ -60,114 +57,10 @@ const BOOT_JS = `document.documentElement.classList.add('js');addEventListener('
 /** script の中に置いても、途中で閉じないようにする */
 const json = (value: unknown): string => JSON.stringify(value).replaceAll('<', String.raw`\u003c`);
 
-export const HOW = 'https://github.com/aozame-io/sodatsu#readme';
-const cell = (value: Cell, unit = ''): string => {
-  if (value === null) return '—';
-  return `${typeof value === 'number' ? value.toLocaleString('ja-JP') : value}${unit}`;
-};
-
-type StatPanel = Extract<Panel, { type: 'stat' }>;
-
-/** 直近とその前の差。上がるのが良いか悪いかは、数字ごとに違う */
-function versus({ value, unit, compare }: StatPanel, label: string): object {
-  if (compare === undefined) return {};
-  const { prev, better } = compare;
-  if (typeof value !== 'number' || prev === null) return { change: `その前の${label}は数字が無い` };
-  const change = `その前の${label}は ${cell(prev, unit)}`;
-  if (value === prev) return { change };
-  const up = value > prev;
-  const good = better === undefined ? undefined : (better === 'up') === up;
-  const tone = good === undefined ? {} : { tone: good ? 'success' : 'danger' };
-  return { change, trend: up ? 'up' : 'down', ...tone };
-}
-
-const card = (title: string, body: ComponentChild): ComponentChild =>
-  h(Card, { title, level: 3 }, body);
-
-function chart(panel: Extract<Panel, { type: 'line' | 'bars' }>): ComponentChild {
-  const draw = panel.type === 'line' ? line : panel.horizontal === true ? rows : bars;
-  const svg = draw(panel.points, panel.unit ?? '');
-  return card(
-    panel.title,
-    svg === ''
-      ? h(Muted, null, 'まだ数字が無い')
-      : h('div', { class: 'chart', dangerouslySetInnerHTML: { __html: svg } }),
-  );
-}
-
-function stack({ title, unit, series, points }: Extract<Panel, { type: 'stacked' }>): ComponentChild {
-  const svg = stacked(series, points, unit ?? '');
-  const html = `${legend(series)}${svg}`;
-  return card(
-    title,
-    svg === ''
-      ? h(Muted, null, 'まだ数字が無い')
-      : h('div', { class: 'chart', dangerouslySetInnerHTML: { __html: html } }),
-  );
-}
-
-function table({ title, head, rows: body }: Extract<Panel, { type: 'table' }>): ComponentChild {
-  const headRow = head.map((text, i) => h('th', { scope: 'col', class: i > 0 ? 'num' : '' }, text));
-  const bodyRows = body.map((row) =>
-    h(
-      'tr',
-      null,
-      row.map((value, i) =>
-        i > 0 ? h('td', { class: 'num' }, cell(value)) : h('th', { scope: 'row' }, cell(value)),
-      ),
-    ),
-  );
-  return card(
-    title,
-    h(Table, {
-      label: title,
-      children: [h('thead', null, h('tr', null, headRow)), h('tbody', null, bodyRows)],
-    }),
-  );
-}
-
-function one(panel: Panel, period: Period): ComponentChild {
-  switch (panel.type) {
-    case 'stat': {
-      const { label, value, unit, hint } = panel;
-      const more = { ...(hint === undefined ? {} : { hint }), ...versus(panel, period.label) };
-      return h(Stat, { label, value: cell(value, value === null ? '' : unit), ...more });
-    }
-    case 'line':
-    case 'bars':
-      return chart(panel);
-    case 'stacked':
-      return stack(panel);
-    case 'table':
-      return table(panel);
-    case 'text':
-      return h(Muted, null, panel.text);
-    case 'html':
-      return card(panel.title, panel.node);
-  }
-}
-
-/** 続いている数字は、横に並べる */
-function panelsOf(panels: readonly Panel[], period: Period): ComponentChild[] {
-  const out: ComponentChild[] = [];
-  let stats: ComponentChild[] = [];
-  const flush = (): void => {
-    if (stats.length > 0) out.push(h(Grid, { column: 's' }, stats));
-    stats = [];
-  };
-  for (const panel of panels) {
-    if (panel.type === 'stat') stats.push(one(panel, period));
-    else {
-      flush();
-      out.push(one(panel, period));
-    }
-  }
-  flush();
-  return out;
-}
+const HOW = 'https://github.com/aozame-io/sodatsu#readme';
 
 /** 節の場所。目次と「変わった所」から飛ぶ。プラグインの名前は、ほかの id と重ならないように頭に付ける */
-export const anchorOf = (plugin: string): string => `section-${plugin}`;
+const anchorOf = (plugin: string): string => `section-${plugin}`;
 
 const sectionOf = (section: Section, period: Period): ComponentChild =>
   h(
@@ -182,19 +75,33 @@ const sectionOf = (section: Section, period: Period): ComponentChild =>
     h(
       Stack,
       { gap: 'm' },
-      h(Heading, { level: 2 }, section.icon === null ? null : [h(section.icon, null), ' '], section.title),
+      h(
+        Heading,
+        { level: 2 },
+        section.icon === null ? null : [h(section.icon, null), ' '],
+        section.title,
+      ),
       section.lead === '' ? null : h(Muted, null, section.lead),
       section.failed
-        ? h(Notice, { tone: 'warning', title: '取れなかった', children: '集めている途中で落ちた。訳は、作ったときのログにある。' })
+        ? h(Notice, {
+            tone: 'warning',
+            title: '取れなかった',
+            children: '集めている途中で落ちた。訳は、作ったときのログにある。',
+          })
         : panelsOf(section.panels, period),
     ),
   );
 
+const ORDER: readonly string[] = GROUPS;
+const rankOf = (group: string): number => {
+  if (group === OTHER) return ORDER.length + 1;
+  return ORDER.includes(group) ? ORDER.indexOf(group) + 1 : ORDER.length;
+};
 /** 分類ごとの並び。GROUPS の順で、知らない分類はその後ろ */
-export function byGroup<T extends { group: string }>(items: readonly T[]): [string, T[]][] {
-  const place = (name: string): number =>
-    name === OTHER ? GROUPS.length + 1 : (GROUPS as readonly string[]).indexOf(name) + 1 || GROUPS.length;
-  return [...Map.groupBy(items, ({ group }) => group)].toSorted(([a], [b]) => place(a) - place(b));
+function byGroup<T extends { group: string }>(items: readonly T[]): [string, T[]][] {
+  return [...Map.groupBy(items, ({ group }) => group)].toSorted(
+    ([a], [b]) => rankOf(a) - rankOf(b),
+  );
 }
 
 /** これより少なければ、目次は出さない */
@@ -254,36 +161,50 @@ export const MARK: Record<Finding['tone'], string> = {
 const TONE = { good: 'success', bad: 'danger', neutral: 'neutral', thin: 'neutral' } as const;
 
 /** 変わった所の一覧。言った節が分かれば、そこへのリンクを付ける */
-const listOf = (findings: readonly Finding[], sectionOf: (finding: Finding) => Place | null): ComponentChild =>
+const listOf = (
+  findings: readonly Finding[],
+  placeOf: (finding: Finding) => Place | null,
+): ComponentChild =>
   h(List<{ id: string; finding: Finding }>, {
     label: '変わった所',
     items: findings.map((finding, i) => ({ id: String(i), finding })),
     children: ({ finding }) => {
-      const place = sectionOf(finding);
+      const place = placeOf(finding);
       return [
         h(Badge, { tone: TONE[finding.tone], children: MARK[finding.tone] }),
-        h('span', null, finding.text, ' ', place === null ? null : h(Link, { href: place.href }, place.title)),
+        h(
+          'span',
+          null,
+          finding.text,
+          ' ',
+          place === null ? null : h(Link, { href: place.href }, place.title),
+        ),
       ];
     },
   });
 type Place = { href: string; title: string };
 
+/** 変わった所を言ったプラグインの節を、sections から探す */
+const placeIn =
+  (sections: readonly Section[], file = '') =>
+  ({ plugin }: Finding): Place | null => {
+    const found = sections.find((section) => section.plugin === plugin);
+    return found === undefined
+      ? null
+      : { href: `${file}#${anchorOf(found.plugin)}`, title: found.title };
+  };
+
 function findingsOf(page: Page, all: readonly Page[], links: Links): ComponentChild {
   const { groups, rest } = byRepo(page, all);
-  const placeOf =
-    (sections: readonly Section[], file = '') =>
-    ({ plugin }: Finding): Place | null => {
-      const section = sections.find((one) => one.plugin === plugin);
-      return section === undefined ? null : { href: `${file}#${anchorOf(section.plugin)}`, title: section.title };
-    };
-  let body: ComponentChild = listOf(page.findings, placeOf(page.sections));
+  let body: ComponentChild = listOf(page.findings, placeIn(page.sections));
   if (page.findings.length === 0) body = h(Muted, null, '大きく変わった数字は無い。');
   else if (page.repo === null)
     body = [
       ...groups.flatMap(({ repo, findings }) => {
         const file = links.repos.find(({ name }) => name === repo)?.href;
-        const sections = file === undefined ? [] : (all.find((one) => one.repo === repo)?.sections ?? []);
-        return [h(Heading, { level: 3 }, repo), listOf(findings, placeOf(sections, file))];
+        const own =
+          file === undefined ? [] : (all.find((other) => other.repo === repo)?.sections ?? []);
+        return [h(Heading, { level: 3 }, repo), listOf(findings, placeIn(own, file))];
       }),
       rest === '' ? null : h(Muted, null, rest),
     ];
@@ -314,7 +235,9 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
     h(AppLayout, {
       title: page.repo?.split('/')[1] ?? 'まとめ',
       width: 'l',
-      ...(page.repo === null || links.repos.length === 0 ? {} : { back: { href: links.home, label: 'まとめ' } }),
+      ...(page.repo === null || links.repos.length === 0
+        ? {}
+        : { back: { href: links.home, label: 'まとめ' } }),
       // 画面の「全部」が、この中身を移して見せる
       children: h(
         'div',
@@ -327,13 +250,17 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
             { gap: 's' },
             h(Heading, { level: 1 }, title),
             h(Muted, null, lead),
-            page.repo !== null
-              ? null
-              : h(
+            page.repo === null
+              ? h(
                   'nav',
                   { 'aria-label': 'リポジトリ' },
-                  h(Stack, { row: true, gap: 'l' }, links.repos.map(({ name, href }) => h(Link, { href }, name))),
-                ),
+                  h(
+                    Stack,
+                    { row: true, gap: 'l' },
+                    links.repos.map(({ name, href }) => h(Link, { href }, name)),
+                  ),
+                )
+              : null,
           ),
           findingsOf(page, report.pages, links),
           contentsOf(page.sections),
@@ -343,7 +270,11 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
             : h(Notice, {
                 tone: 'info',
                 title: '読むときの注意',
-                children: h('ul', null, page.notes.map((note) => h('li', null, note))),
+                children: h(
+                  'ul',
+                  null,
+                  page.notes.map((note) => h('li', null, note)),
+                ),
               }),
           h(Muted, null, h(Link, { href: HOW }, '数え方（sodatsu の README）')),
         ),

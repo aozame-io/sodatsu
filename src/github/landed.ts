@@ -12,7 +12,7 @@ export type Landing = {
 type Known = Pick<Pull, 'number' | 'merged' | 'mergeSha' | 'commits'>;
 
 /** GitHub がマージするときに付ける文。設定で変えられるので、PR を読めていないときだけ使う */
-const SAID = /^(?:Merge pull request #(\d+) from |.*\(#(\d+)\)$)/;
+const SAID = /^(?:Merge pull request #(\d+) from |.*\(#(\d+)\)$)/u;
 const said = (message: string): number | null => {
   const found = SAID.exec(message.split('\n', 1)[0] ?? '');
   return found === null ? null : Number(found[1] ?? found[2]);
@@ -26,6 +26,7 @@ export function landingsOf(commits: readonly MainCommitData[], pulls: readonly K
   const bySha = new Map(commits.map((commit) => [commit.sha, commit]));
   const line: MainCommitData[] = [];
   let next = commits[0];
+  // oxlint-disable-next-line no-restricted-syntax -- 親を 1 つずつ辿る
   while (next !== undefined) {
     line.push(next);
     const [parent] = next.parents;
@@ -35,7 +36,9 @@ export function landingsOf(commits: readonly MainCommitData[], pulls: readonly K
   const merged = pulls.filter((pr) => pr.merged !== null);
   const byMerge = new Map(merged.map((pr) => [pr.mergeSha, pr]));
   // 手元でマージして送った PR と、早送りで入った PR
-  const having = new Map(merged.flatMap((pr) => pr.commits.map(({ sha }) => [sha, pr.number] as const)));
+  const having = new Map(
+    merged.flatMap((pr) => pr.commits.map(({ sha }) => [sha, pr.number] as const)),
+  );
   const found = new Map<string, number>();
   line.forEach((commit, i) => {
     const pr = byMerge.get(commit.sha);
@@ -45,8 +48,10 @@ export function landingsOf(commits: readonly MainCommitData[], pulls: readonly K
     // rebase で入れると、PR のコミットが別の sha で並び、最後の 1 つだけが PR に結ばれる。前の分は文で確かめる
     const own = pr.commits.filter(({ merge }) => !merge).toReversed();
     if (own[0]?.message !== commit.message) return;
-    for (let back = 1; back < own.length && line[i + back]?.message === own[back]?.message; back += 1)
-      found.set(line[i + back]?.sha ?? '', pr.number);
+    const end = own.findIndex(({ message }, back) => line[i + back]?.message !== message);
+    line.slice(i + 1, i + (end === -1 ? own.length : end)).forEach(({ sha }) => {
+      found.set(sha, pr.number);
+    });
   });
   return line
     .map((commit) => ({

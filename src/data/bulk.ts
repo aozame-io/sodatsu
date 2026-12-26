@@ -9,7 +9,14 @@ import type { Account, CommitData, FileData, PullData, ReviewData } from './type
 /** PR ごとに API を呼んで分かること。閉じた後は変わらない */
 export type Detail = Pick<
   PullData,
-  'mergedBy' | 'mergeable' | 'commitCount' | 'fileCount' | 'additions' | 'deletions' | 'commits' | 'files'
+  | 'mergedBy'
+  | 'mergeable'
+  | 'commitCount'
+  | 'fileCount'
+  | 'additions'
+  | 'deletions'
+  | 'commits'
+  | 'files'
 >;
 /** reviews は、多すぎて読み切れなければ null */
 export type Bulk = { number: number; detail: Detail; reviews: ReviewData[] | null };
@@ -38,20 +45,23 @@ function accountOf(actor: unknown): Account {
 
 /** GraphQL は、ボットのコミットを、誰とも結ばないか、人とする。REST は、このメールアドレスで結んでいる */
 function committerOf(author: Json): Account | null {
-  const bot = /^(?:\d+\+)?([^@]+\[bot\])@users\.noreply\.github\.com$/i.exec(str(author, 'email'))?.[1];
+  const bot = /^(?:\d+\+)?([^@]+\[bot\])@users\.noreply\.github\.com$/iu.exec(
+    str(author, 'email'),
+  )?.[1];
   const login = bot ?? str(rec(author['user']), 'login');
   return login === '' ? null : { login, bot: login.endsWith('[bot]') };
 }
 
 const STATUS: Readonly<Record<string, string>> = { DELETED: 'removed' };
 
+const nodes = (from: Json): Json[] => list(from['nodes']);
+const whole = (from: Json): boolean => nodes(from).length === num(from, 'totalCount');
 function bulkOf(row: Json): Bulk | null {
   const [commits, files, reviews] = [rec(row['commits']), rec(row['files']), rec(row['reviews'])];
-  const nodes = (from: Json): Json[] => list(from['nodes']);
-  const whole = (from: Json): boolean => nodes(from).length === num(from, 'totalCount');
   const number = num(row, 'number');
   // 大きな PR と、GitHub がファイルを数え直せなくなった古い PR
-  if (!whole(commits) || !whole(files) || num(row, 'changedFiles') !== num(files, 'totalCount')) return null;
+  if (!whole(commits) || !whole(files) || num(row, 'changedFiles') !== num(files, 'totalCount'))
+    return null;
   return {
     number,
     detail: {
@@ -111,19 +121,25 @@ export async function bulk(
   found: (one: Bulk) => Promise<void>,
 ): Promise<void> {
   const [owner = '', name = ''] = repo.split('/');
-  const groups = Array.from({ length: Math.ceil(numbers.length / EACH) }, (_, i) => numbers.slice(i * EACH, (i + 1) * EACH));
+  const groups = Array.from({ length: Math.ceil(numbers.length / EACH) }, (_, i) =>
+    numbers.slice(i * EACH, (i + 1) * EACH),
+  );
   let refused = 0;
   await pool(groups, 4, async (group) => {
     if (refused >= TOLERATED) return;
-    const asked = group.map((number) => `p${number}: pullRequest(number: ${number}) { ...F }`).join('\n');
+    const asked = group
+      .map((number) => `p${number}: pullRequest(number: ${number}) { ...F }`)
+      .join('\n');
     const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {\n${asked}\n} }\n${FIELDS}`;
     const got = await graph(query, { owner, name }).then(
       (answer) => Object.values(rec(rec(rec(answer)['data'])['repository'])),
       () => [],
     );
     refused = got.length === 0 ? refused + 1 : 0;
+    // oxlint-disable-next-line no-restricted-syntax -- 読めた順に 1 つずつ渡す
     for (const row of got) {
       const one = bulkOf(rec(row));
+      // oxlint-disable-next-line no-await-in-loop -- 上と同じ
       if (one !== null && one.number > 0) await found(one);
     }
   });

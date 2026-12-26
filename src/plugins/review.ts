@@ -29,9 +29,15 @@ type Row = {
 /** reviewers は、人ごとの、レビューした PR の数。名前は持たない */
 type Data = { rows: Row[]; reviewers: number[] };
 
-export function rowOf({ pull, ready, reviews, byBot, comments, replies }: Facts, merged: number, hours: Hours): Row {
+function rowOf(
+  { pull, ready, reviews, byBot, comments, replies }: Facts,
+  merged: number,
+  hours: Hours,
+): Row {
   const first = reviews[0]?.submittedAt ?? null;
-  const later = pull.commits.flatMap(({ at, merge }) => (at === null || merge || at > merged ? [] : [at]));
+  const later = pull.commits.flatMap(({ at, merge }) =>
+    at === null || merge || at > merged ? [] : [at],
+  );
   // 承認して終わったレビューには、返すものが無い
   const asked = reviews[0]?.state === 'APPROVED' ? null : first;
   const answers = asked === null ? [] : [...later, ...replies].filter((at) => at > asked);
@@ -52,10 +58,15 @@ export function rowOf({ pull, ready, reviews, byBot, comments, replies }: Facts,
 
 const mean = (values: readonly number[]): number | null =>
   values.length === 0 ? null : round1(sum(values) / values.length);
-const middle = (values: readonly (number | null)[]): number | null => round1(median(numbers(values)));
-const within = (rows: readonly Row[], span: Span): Row[] => rows.filter(({ merged }) => inside(merged, span));
+const middle = (values: readonly (number | null)[]): number | null =>
+  round1(median(numbers(values)));
+const within = (rows: readonly Row[], span: Span): Row[] =>
+  rows.filter(({ merged }) => inside(merged, span));
 const known = (values: readonly (number | null)[]): number => numbers(values).length;
 const WEIGHTS: readonly Weight[] = ['小', '中', '大'];
+
+const pct = (rows: readonly Row[], what: (row: Row) => boolean | null): number | null =>
+  share(rows.map(what)).value;
 
 export const review = definePlugin<Data>({
   name: 'review',
@@ -71,14 +82,15 @@ export const review = definePlugin<Data>({
       (login) => login,
     );
     return {
-      rows: all.flatMap((one) => (one.pull.merged === null ? [] : [rowOf(one, one.pull.merged, hours)])),
+      rows: all.flatMap((one) =>
+        one.pull.merged === null ? [] : [rowOf(one, one.pull.merged, hours)],
+      ),
       reviewers: [...reviewers.values()].map((prs) => prs.length).toSorted((a, b) => b - a),
     };
   },
   panels({ rows, reviewers }, { period }) {
     if (rows.length === 0) return [];
     const [last, prev] = [within(rows, period.last), within(rows, period.prev)];
-    const pct = (of: readonly Row[], what: (row: Row) => boolean | null) => share(of.map(what)).value;
     const added: Panel = {
       type: 'stat',
       label: '開いた後にコミットを足した PR',
@@ -99,7 +111,10 @@ export const review = definePlugin<Data>({
       return [
         added,
         bots,
-        { type: 'text', text: `入った PR ${rows.length} 本に、ほかの人のレビューは 1 つも無い。レビューの時間や往復は出していない。` },
+        {
+          type: 'text',
+          text: `入った PR ${rows.length} 本に、ほかの人のレビューは 1 つも無い。レビューの時間や往復は出していない。`,
+        },
       ];
     const total = sum(reviewers);
     return [
@@ -155,7 +170,14 @@ export const review = definePlugin<Data>({
       {
         type: 'table',
         title: 'PR の重さごとのレビュー（全期間）',
-        head: ['重さ', 'PR', 'レビューした（%）', '最初のレビューまで（時間）', '往復（平均）', '人のコメント（平均）'],
+        head: [
+          '重さ',
+          'PR',
+          'レビューした（%）',
+          '最初のレビューまで（時間）',
+          '往復（平均）',
+          '人のコメント（平均）',
+        ],
         rows: WEIGHTS.map((weight) => {
           const mine = rows.filter((row) => row.weight === weight);
           return [
@@ -173,10 +195,19 @@ export const review = definePlugin<Data>({
   overview: (all, { period }) => [
     perRepo(
       `直近${period.label}`,
-      ['マージ', 'レビューした（%）', '最初のレビューまで（時間）', 'レビューに返すまで（時間）', '往復（平均）'],
+      [
+        'マージ',
+        'レビューした（%）',
+        '最初のレビューまで（時間）',
+        'レビューに返すまで（時間）',
+        '往復（平均）',
+      ],
       all,
       (data) => {
-        const rows = within(data.flatMap((d) => d.rows), period.last);
+        const rows = within(
+          data.flatMap((d) => d.rows),
+          period.last,
+        );
         const [first, reply, rounds] = [
           rows.map((row) => row.first),
           rows.map((row) => row.reply),

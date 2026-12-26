@@ -37,7 +37,12 @@ export function change(c: Change, label: string, limits: Limits = LIMITS): Findi
   const { last, prev, counter = '本' } = c;
   if (last.count === 0 && prev.count === 0) return null;
   const counts = `直近${label} ${show(last.count)} ${counter}、その前 ${show(prev.count)} ${counter}`;
-  if (last.count < limits.count || prev.count < limits.count || last.value === null || prev.value === null)
+  if (
+    last.count < limits.count ||
+    prev.count < limits.count ||
+    last.value === null ||
+    prev.value === null
+  )
     return { tone: 'thin', text: `${c.label}は、比べるだけの数が無い（${counts}）。` };
   const diff = last.value - prev.value;
   const [low, high] = [Math.min(last.value, prev.value), Math.max(last.value, prev.value)];

@@ -6,22 +6,25 @@ import { byBucket, inside, type Period, type Point, type Span } from '../period.
 import { definePlugin, type Panel } from '../plugin.ts';
 import { BUCKET_MS, floor, short } from '../time.ts';
 import { closesOf } from './issues.ts';
-import { byOwn, CLUES, type Doubt, doubtsOf, judge, MOST, PURPOSES, REST, type Verdict } from './purpose.ts';
+import { pointsOf } from './points.ts';
+import {
+  byOwn,
+  CLUES,
+  type Doubt,
+  doubtsOf,
+  judge,
+  MOST,
+  PURPOSES,
+  REST,
+  type Verdict,
+} from './purpose.ts';
 import { lines, type Merged, mergedOf, perRepo } from './shared.ts';
 import { linker } from './tickets.ts';
 
-const POINTS = /^(?:sp|points?|story[ -]?points?|estimate)[\s:/=-]*(\d+(?:\.\d+)?)$/i;
-/** ラベルに書いた見積もり。無ければ null */
-export function pointsOf(labels: readonly string[], pattern: RegExp = POINTS): number | null {
-  for (const label of labels) {
-    const found = pattern.exec(label)?.[1];
-    if (found !== undefined && Number.isFinite(Number(found))) return Number(found);
-  }
-  return null;
-}
-
 /** by と detail は、見分けた手がかり。分け方を設定で決めていれば無い */
-type Work = { at: number; number: number; purpose: string; lines: number } & Partial<Pick<Verdict, 'by' | 'detail'>>;
+type Work = { at: number; number: number; purpose: string; lines: number } & Partial<
+  Pick<Verdict, 'by' | 'detail'>
+>;
 type Data = {
   rows: Work[];
   names: string[];
@@ -35,9 +38,10 @@ const WINDOWS = 8;
 /** 新しい順。1 つは「直近」と同じ長さ。最初の PR より前にかかるものは入れない */
 function windows(first: number, { now, last: [from] }: Period): Span[] {
   const width = now - from;
-  return Array.from({ length: WINDOWS }, (_, i): Span => [now - (i + 1) * width, now - i * width]).filter(
-    ([start]) => start >= first,
-  );
+  return Array.from({ length: WINDOWS }, (_, i): Span => [
+    now - (i + 1) * width,
+    now - i * width,
+  ]).filter(([start]) => start >= first);
 }
 
 const count = (rows: readonly { at: number }[], span: Span): number =>
@@ -54,7 +58,9 @@ function pace(rows: readonly Work[], period: Period): Point[] {
   if (rows.every(({ at }) => at >= current)) return [];
   return done.slice(width - 1).map(({ label }, i) => ({
     label,
-    value: Math.round((sum(done.slice(i, i + width).map(({ items }) => items.length)) / width) * 10) / 10,
+    value:
+      Math.round((sum(done.slice(i, i + width).map(({ items }) => items.length)) / width) * 10) /
+      10,
   }));
 }
 
@@ -68,8 +74,8 @@ function reasons(rows: readonly Work[], doubts: readonly Doubt[]): Panel[] {
       title: '何を見て分けたか（全期間）',
       head: ['手がかり', 'PR', '割合（%）'],
       rows: CLUES.flatMap((clue) => {
-        const count = rows.filter(({ by }) => by === clue).length;
-        return count === 0 ? [] : [[clue, count, percent(count, rows.length)]];
+        const { length } = rows.filter(({ by }) => by === clue);
+        return length === 0 ? [] : [[clue, length, percent(length, rows.length)]];
       }),
     },
     {
@@ -89,7 +95,12 @@ function reasons(rows: readonly Work[], doubts: readonly Doubt[]): Panel[] {
             type: 'table' as const,
             title: 'このリポジトリでは当てにしなかった手がかり',
             head: ['手がかり', 'それだけで見ると', '合っていた（%）', '比べた PR'],
-            rows: doubts.map(({ by, purpose, right, count }) => [by, purpose, percent(right, count), count]),
+            rows: doubts.map((doubt) => [
+              doubt.by,
+              doubt.purpose,
+              percent(doubt.right, doubt.count),
+              doubt.count,
+            ]),
           },
         ]),
   ];
@@ -113,13 +124,21 @@ export const velocity = definePlugin<Data>({
       ...closesOf(pr.body, repo.name).flatMap((number) => labelsOf.get(number) ?? []),
       ...ticketsOf(pr).flatMap(({ labels }) => labels),
     ];
-    const doubts = investments === undefined ? doubtsOf(merged.map((pr) => ({ pr, closing: toldBy(pr) })), repo.categories) : [];
+    const doubts =
+      investments === undefined
+        ? doubtsOf(
+            merged.map((pr) => ({ pr, closing: toldBy(pr) })),
+            repo.categories,
+          )
+        : [];
     const own = investments?.slice(0, MOST).map(({ name }) => name) ?? PURPOSES;
     return {
       rows: merged.map((pr) => ({
         at: pr.merged,
         number: pr.number,
-        ...(investments === undefined ? judge(pr, toldBy(pr), repo.categories, doubts) : { purpose: byOwn(pr, investments) }),
+        ...(investments === undefined
+          ? judge(pr, toldBy(pr), repo.categories, doubts)
+          : { purpose: byOwn(pr, investments) }),
         lines: lines(pr),
       })),
       names: [...new Set([...own, REST])],
@@ -130,7 +149,9 @@ export const velocity = definePlugin<Data>({
         ...issues
           .filter(({ stateReason }) => stateReason !== 'not_planned' && stateReason !== 'duplicate')
           .map(({ closedAt, labels }) => ({ at: closedAt, value: pointsOf(labels, pattern) })),
-        ...outside.filter(({ canceled }) => !canceled).map(({ closedAt, points }) => ({ at: closedAt, value: points })),
+        ...outside
+          .filter(({ canceled }) => !canceled)
+          .map(({ closedAt, points }) => ({ at: closedAt, value: points })),
       ].flatMap(({ at, value }) => (at === null || value === null ? [] : [{ at, value }])),
     };
   },
@@ -154,7 +175,9 @@ export const velocity = definePlugin<Data>({
     ];
     // 4 つ無いと、幅が 1 回の多い少ないだけで決まる
     if (counts.length >= 4) {
-      const [low, high] = [quantile(counts, 0.25), quantile(counts, 0.75)].map((value) => Math.round(value ?? 0));
+      const [low, high] = [quantile(counts, 0.25), quantile(counts, 0.75)].map((value) =>
+        Math.round(value ?? 0),
+      );
       panels.push({
         type: 'stat',
         label: `次の${label}の見込み`,
@@ -193,7 +216,14 @@ export const velocity = definePlugin<Data>({
       {
         type: 'table',
         title: '力の配り方（PR の本数の割合）',
-        head: ['何のため', `直近${label}（%）`, 'その前（%）', '全期間（%）', '全期間の PR', '全期間の行'],
+        head: [
+          '何のため',
+          `直近${label}（%）`,
+          'その前（%）',
+          '全期間（%）',
+          '全期間の PR',
+          '全期間の行',
+        ],
         rows: used.map((name) => {
           const share = (of: readonly Work[]) =>
             percent(of.filter(({ purpose }) => purpose === name).length, of.length);

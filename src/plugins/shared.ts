@@ -1,7 +1,8 @@
 /** 標準のプラグインが一緒に使うもの。 */
 import { ENOUGH } from '../findings.ts';
+import type { Checks } from '../github/links.ts';
 import type { Pull } from '../github/pulls.ts';
-import type { Checks, Repo } from '../github/repo.ts';
+import type { Repo } from '../github/repo.ts';
 import { median, numbers, percent } from '../math.ts';
 import type { Cell, Panel } from '../plugin.ts';
 import { minutes, stamp } from '../time.ts';
@@ -23,7 +24,9 @@ export function perRepo<Data>(
     row(data).map((cell) => {
       if (typeof cell !== 'object' || cell === null) return cell;
       const [value, count] = cell;
-      return value === null || count >= ENOUGH ? value : `${value.toLocaleString('ja-JP')}（${count}）`;
+      return value === null || count >= ENOUGH
+        ? value
+        : `${value.toLocaleString('ja-JP')}（${count}）`;
     });
   return {
     type: 'table',
@@ -44,13 +47,16 @@ export const lines = (pr: Pull): number => pr.netAdditions + pr.netDeletions;
 export const wait = (pr: Merged): number => minutes(pr.created, pr.merged);
 
 /** 一発で通った PR か。PR の CI が一度も落ちず、入れた後の既定ブランチも落とさなかった。CI が走っていなければ null */
-export const firstPass = (checks: Checks | undefined): boolean | null =>
-  checks === undefined || checks.fails === null
-    ? null
-    : checks.fails === 0 && checks.brokeMain !== true;
+export function firstPass(checks: Checks | undefined): boolean | null {
+  const fails = checks?.fails ?? null;
+  return fails === null ? null : fails === 0 && checks?.brokeMain !== true;
+}
 
 /** null を除いた中で、true の割合と、数えた数 */
-export function share(values: readonly (boolean | null)[]): { value: number | null; count: number } {
+export function share(values: readonly (boolean | null)[]): {
+  value: number | null;
+  count: number;
+} {
   const known = numbers(values.map((value) => (value === null ? null : Number(value))));
   return { value: percent(known.filter((v) => v === 1).length, known.length), count: known.length };
 }
@@ -73,4 +79,5 @@ export function mid(values: readonly number[]): number | null {
   return value === null ? null : Math.round(value);
 }
 
-export const dayOf = (at: number, tz: number): string => stamp(at, tz).slice(0, 10).replaceAll('-', '/');
+export const dayOf = (at: number, tz: number): string =>
+  stamp(at, tz).slice(0, 10).replaceAll('-', '/');

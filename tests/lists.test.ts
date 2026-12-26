@@ -1,36 +1,40 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
+import { readdir } from 'node:fs/promises';
+import { setTimeout } from 'node:timers/promises';
 
 import { type Listing, openLists } from '../src/data/lists.ts';
 import { type Api, RateLimitError, readAnswer } from '../src/github/client.ts';
 import { num, str, time } from '../src/json.ts';
-
-const made: string[] = [];
-afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
-const temp = async (): Promise<string> => {
-  const dir = await mkdtemp(join(tmpdir(), 'sodatsu-lists-'));
-  made.push(dir);
-  return dir;
-};
+import { must } from './must.ts';
+import { temp } from './temp.ts';
 
 type Row = { id: number; state: string; created_at: string; updated_at: string };
 const iso = (at: number): string => new Date(at).toISOString();
 /** 毎回同じ並びの、でたらめな数 */
-const random = (seed: number) => (): number => {
-  seed = (seed * 1103515245 + 12345) % 2147483648;
-  return seed / 2147483648;
+const random = (seed: number) => {
+  let last = seed;
+  return (): number => {
+    last = (last * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return last / 2_147_483_648;
+  };
 };
 
 /** 新しい順の一覧を、ページの番号で返す。読まれるたびに before が呼ばれ、行を足したり、断ったりできる */
 function server(count: number, before: (calls: number, add: () => void) => void = () => {}) {
   const old = Date.now() - 30 * 24 * 3_600_000;
   const rows: Row[] = Array.from({ length: count }, (_, i) => ({
-    id: count - i, state: 'open', created_at: iso(old + (count - i) * 1000), updated_at: iso(old + (count - i) * 1000),
+    id: count - i,
+    state: 'open',
+    created_at: iso(old + (count - i) * 1000),
+    updated_at: iso(old + (count - i) * 1000),
   }));
   const add = (): void => {
-    rows.unshift({ id: rows.length + 1, state: 'open', created_at: iso(Date.now()), updated_at: iso(Date.now()) });
+    rows.unshift({
+      id: rows.length + 1,
+      state: 'open',
+      created_at: iso(Date.now()),
+      updated_at: iso(Date.now()),
+    });
   };
   const calls: string[] = [];
   let [busy, most, served] = [0, 0, 0];
@@ -40,16 +44,26 @@ function server(count: number, before: (calls: number, add: () => void) => void 
     most = Math.max(most, busy);
     try {
       // 答えの順番を、呼んだ順番と変える
-      await new Promise((done) => setTimeout(done, (calls.length * 7) % 5));
+      await setTimeout((calls.length * 7) % 5);
       before(calls.length, add);
       served += 1;
       const query = new URLSearchParams(path.split('?')[1]);
       const [size, page] = [Number(query.get('per_page')), Number(query.get('page'))];
-      const sorted = query.get('sort') === 'updated' ? rows.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at)) : rows;
+      const sorted =
+        query.get('sort') === 'updated'
+          ? rows.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at))
+          : rows;
       const last = Math.max(1, Math.ceil(rows.length / size));
-      const link = page >= last ? null : `<https://x/y?per_page=${size}&page=${page + 1}>; rel="next", <https://x/y?per_page=${size}&page=${last}>; rel="last"`;
+      const link =
+        page >= last
+          ? null
+          : `<https://x/y?per_page=${size}&page=${page + 1}>; rel="next", <https://x/y?per_page=${size}&page=${last}>; rel="last"`;
       const body = JSON.stringify(sorted.slice((page - 1) * size, page * size));
-      return readAnswer(path, { status: 200, header: (name) => (name === 'link' ? link : null), body });
+      return readAnswer(path, {
+        status: 200,
+        header: (name) => (name === 'link' ? link : null),
+        body,
+      });
     } finally {
       busy -= 1;
     }
@@ -66,29 +80,35 @@ const listing: Listing<{ id: number; state: string; at: number | null }> = {
 const open = (api: Api, cache: string, over: object = {}) =>
   openLists(api, { base: 'repos/a/b', since: null, maxRows: 100_000, cache, ...over });
 const ids = (rows: readonly { id: number }[]): number[] => rows.map(({ id }) => id);
+/** でたらめな数の種。1 から count まで */
+const seeds = (count: number): number[] => upTo(count).toReversed();
 const upTo = (count: number): number[] => Array.from({ length: count }, (_, i) => count - i);
 
 describe('長い一覧', () => {
   test('同時に読んでも、全部の行が、新しい順に 1 回ずつ出る。短い一覧は 1 ページずつ', async () => {
     const long = server(3050);
-    expect(ids((await open(long.api, await temp()).pages('things', listing)).rows)).toEqual(upTo(3050));
+    const all = await open(long.api, await temp()).pages('things', listing);
+    expect(ids(all.rows)).toEqual(upTo(3050));
     expect(long.most()).toBeGreaterThan(4);
     expect(long.calls.length).toBeLessThan(31 + 8);
     const short = server(350);
-    expect(ids((await open(short.api, await temp()).pages('things', listing)).rows)).toEqual(upTo(350));
+    const few = await open(short.api, await temp()).pages('things', listing);
+    expect(ids(few.rows)).toEqual(upTo(350));
     expect([short.most(), short.calls.length]).toEqual([1, 4]);
   });
 
-  test('読んでいる間に増え続けても、初めからあった行は 1 つも抜けない', async () => {
-    for (let seed = 1; seed <= 12; seed += 1) {
+  test.each(seeds(12))(
+    '読んでいる間に増え続けても、初めからあった行は 1 つも抜けない（%i）',
+    async (seed) => {
       const next = random(seed);
       const { api } = server(2500, (_, add) => {
         if (next() < 0.3) add();
       });
-      const got = new Set(ids((await open(api, await temp()).pages('things', listing)).rows));
+      const { rows } = await open(api, await temp()).pages('things', listing);
+      const got = new Set(ids(rows));
       expect(upTo(2500).filter((id) => !got.has(id))).toEqual([]);
-    }
-  });
+    },
+  );
 
   test('上限と since では、要らないページをほとんど読まない', async () => {
     const { api, calls } = server(5000);
@@ -104,8 +124,9 @@ describe('長い一覧', () => {
 });
 
 describe('止まった後の続き', () => {
-  test('どこで何度止まっても、最後には全部そろい、間に変わったことも入る。初めから読み直さない', async () => {
-    for (let seed = 1; seed <= 8; seed += 1) {
+  test.each(seeds(8))(
+    'どこで何度止まっても、最後には全部そろい、間に変わったことも入る。初めから読み直さない（%i）',
+    async (seed) => {
       const [next, cache] = [random(seed), await temp()];
       let left = 0;
       const from = server(4000, (_, add) => {
@@ -113,22 +134,24 @@ describe('止まった後の続き', () => {
         left -= 1;
         if (next() < 0.1) add();
       });
-      let got: Awaited<ReturnType<ReturnType<typeof open>['kept']>> | undefined;
-      let tries = 0;
-      for (; got === undefined && tries < 30; tries += 1) {
+      /** 読み終えるまでやり直す。返すのは、読めた行と、読んだ回数 */
+      const readAll = async (
+        tries = 1,
+      ): Promise<{ rows: readonly { id: number; state: string }[]; tries: number }> => {
         left = 12 + Math.floor(next() * 10);
-        got = (await open(from.api, cache).kept('things', listing).catch((error: unknown) => {
-          if (!(error instanceof RateLimitError)) throw error;
-          return undefined;
-        })) as typeof got;
-        // 止まっている間に、増えて、古いものが閉じる
-        if (got === undefined) {
+        try {
+          const { rows } = await open(from.api, cache).kept('things', listing);
+          return { rows, tries };
+        } catch (error) {
+          if (!(error instanceof RateLimitError) || tries === 30) throw error;
+          // 止まっている間に、増えて、古いものが閉じる
           from.add();
-          const old = from.rows[Math.floor(next() * from.rows.length)];
-          if (old !== undefined) Object.assign(old, { state: 'closed', updated_at: iso(Date.now()) });
+          const old = must(from.rows[Math.floor(next() * from.rows.length)]);
+          Object.assign(old, { state: 'closed', updated_at: iso(Date.now()) });
+          return readAll(tries + 1);
         }
-      }
-      const rows = (got as { rows: { id: number; state: string }[] } | undefined)?.rows ?? [];
+      };
+      const { rows, tries } = await readAll();
       const states = new Map(rows.map(({ id, state }) => [id, state]));
       expect(tries).toBeGreaterThan(2);
       expect(rows.length).toBe(states.size);
@@ -136,8 +159,8 @@ describe('止まった後の続き', () => {
       expect(wrong).toEqual([]);
       // 止まるたびに無駄になるのは、同時に読んでいたページと、変わったものを読む分だけ
       expect(from.served()).toBeLessThan(41 + tries * 14);
-    }
-  });
+    },
+  );
 
   test('読み終えた一覧は、ほかが止まった次の回に、増えた分だけ読む。finish で消える', async () => {
     const cache = await temp();
@@ -146,7 +169,8 @@ describe('止まった後の続き', () => {
     from.add();
     from.calls.length = 0;
     const lists = open(from.api, cache);
-    expect(ids((await lists.kept('things', listing)).rows)).toEqual(upTo(3001));
+    const kept = await lists.kept('things', listing);
+    expect(ids(kept.rows)).toEqual(upTo(3001));
     expect(from.calls).toHaveLength(1);
     expect(await readdir(cache)).toHaveLength(1);
     await lists.finish();

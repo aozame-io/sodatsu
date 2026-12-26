@@ -6,30 +6,57 @@
   "license": "MIT",
   "homepage": "https://github.com/aozame-io/sodatsu#readme",
   "bugs": "https://github.com/aozame-io/sodatsu/issues",
-  "repository": { "type": "git", "url": "git+https://github.com/aozame-io/sodatsu.git" },
-  "bin": { "sodatsu": "dist/cli.js", "sodatsu-ai-work": "dist/record.js" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aozame-io/sodatsu.git"
+  },
+  "bin": {
+    "sodatsu": "dist/cli.js",
+    "sodatsu-ai-work": "dist/record.js"
+  },
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./ui": { "types": "./dist/ui.d.ts", "default": "./dist/ui.js" },
-    "./icons": { "types": "./dist/icons.d.ts", "default": "./dist/icons.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ui": {
+      "types": "./dist/ui.d.ts",
+      "default": "./dist/ui.js"
+    },
+    "./icons": {
+      "types": "./dist/icons.d.ts",
+      "default": "./dist/icons.js"
+    },
     "./package.json": "./package.json"
   },
-  "files": ["dist"],
-  "engines": { "node": ">=22.18" },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && bun build src/client/app.tsx --target browser --minify --outdir dist/client && cp src/client/app.css dist/client/app.css",
-    "check": "tsc && bun test",
+    "build": "rm -rf dist && bun build src/{index,ui,icons,cli,record}.ts --dts --splitting --packages external --target node --root src --outdir dist --chunk-naming 'lib/[name]-[hash].[ext]' && bun build src/client/main.tsx --target browser --minify --outdir dist/client && rm dist/client/main.css && cp src/client/app.css dist/client/app.css",
+    "fmt": "bun fmt --no-script . && bunx --bun stylelint --fix 'src/**/*.css'",
+    "lint": "bun lint --no-script --type-aware --max-warnings=0 && bunx --bun stylelint 'src/**/*.css' && bunx --bun markdownlint-cli2 && bunx --bun knip --treat-config-hints-as-errors && bunx syncpack lint",
+    "check": "bun fmt --no-script --check . && bun run lint && bun check --no-script && bun test",
     "test:package": "bun tests/package.ts",
     "prepack": "bun run build"
   },
   "dependencies": {
     "@soroe/icons": "0.1.0-alpha.8",
     "@soroe/ui": "0.1.0-alpha.8",
-    "preact": "11.3.0",
-    "preact-render-to-string": "6.8.4"
+    "preact": "^11.3.0",
+    "preact-render-to-string": "^6.8.4"
   },
   "devDependencies": {
+    "@aozame/dev-tools": "0.1.3",
     "@types/bun": "1.5.0",
-    "typescript": "7.1.2"
+    "knip": "6.58.0",
+    "markdownlint-cli2": "0.25.0",
+    "stylelint": "18.3.0",
+    "stylelint-config-recess-order": "7.10.2",
+    "stylelint-config-standard": "41.1.0",
+    "syncpack": "15.6.0"
   }
 }

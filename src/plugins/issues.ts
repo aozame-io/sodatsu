@@ -30,23 +30,30 @@ type Data = {
 
 /** 本文の「Closes #12, fixes #13」。repo（owner/name）の Issue の URL と「owner/name#12」も読む。コードの中に書いた例は読まない */
 export function closesOf(body: string, repo: string): number[] {
-  const text = body.replaceAll(/```[\s\S]*?```|`[^`\n]*`|<!--[\s\S]*?-->/g, '');
+  const text = body.replaceAll(/```[\s\S]*?```|`[^`\n]*`|<!--[\s\S]*?-->/gu, '');
   const found = text.matchAll(
-    /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)(\d+)/gi,
+    /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)(\d+)/giu,
   );
-  const own = [...found].filter(([, url, short]) => (url ?? short ?? repo).toLowerCase() === repo.toLowerCase());
+  const own = [...found].filter(
+    ([, url, short]) => (url ?? short ?? repo).toLowerCase() === repo.toLowerCase(),
+  );
   return [...new Set(own.map((match) => Number(match[3])))];
 }
 
 const WEEKS = 6;
 /** 直近の週ごとに閉じた数の、多い方と少ない方で割る。遅い方が 0 なら、遅い側は見通せない */
-export function forecast({ total, done, read, closedAt, since }: Milestone, now: number): { early: number; late: number | null } | null {
+export function forecast(
+  { total, done, read, closedAt, since }: Milestone,
+  now: number,
+): { early: number; late: number | null } | null {
   // 閉じた日を一部しか知らないと、実際より遅く見える
   if (read < total) return null;
   const weeks = Math.min(WEEKS, Math.floor((now - since) / (7 * DAY)));
   if (total === done || weeks < 3 || closedAt.length < 5) return null;
-  const counts = Array.from({ length: weeks }, (_, i) =>
-    closedAt.filter((at) => at > now - (i + 1) * 7 * DAY && at <= now - i * 7 * DAY).length,
+  const counts = Array.from(
+    { length: weeks },
+    (_, i) =>
+      closedAt.filter((at) => at > now - (i + 1) * 7 * DAY && at <= now - i * 7 * DAY).length,
   );
   const [slow, fast] = [quantile(counts, 0.25) ?? 0, quantile(counts, 0.75) ?? 0];
   if (fast === 0) return null;
@@ -61,10 +68,19 @@ export const issues = definePlugin<Data>({
   group: 'Issue と反応',
   lead: 'Issue と PR のつながりは、PR の本文の「Closes #12」などで見る。画面の横の欄や、コミットの文だけでつないだものは分からない。',
   async collect({ repo }) {
-    const own = new Map((await repo.data.issues()).map((issue) => [issue.number, issue]));
-    const milestones = (await repo.data.milestones()).filter(({ state }) => state === 'open');
+    const allIssues = await repo.data.issues();
+    const own = new Map(allIssues.map((issue) => [issue.number, issue]));
+    const allMilestones = await repo.data.milestones();
+    const milestones = allMilestones.filter(({ state }) => state === 'open');
     if (own.size === 0 && milestones.length === 0)
-      return { issues: 0, days: [], linked: { yes: [], no: [] }, solved: 0, reopened: 0, milestones: [] };
+      return {
+        issues: 0,
+        days: [],
+        linked: { yes: [], no: [] },
+        solved: 0,
+        reopened: 0,
+        milestones: [],
+      };
 
     const events = await repo.data.events();
     // マイルストーンには PR も入る
@@ -72,11 +88,13 @@ export const issues = definePlugin<Data>({
     const pass = await passes(repo);
     const linked: Data['linked'] = { yes: [], no: [] };
     const solvedAt = new Map<number, number>();
-    for (const pr of mergedOf(await repo.pulls())) {
+    mergedOf(await repo.pulls()).forEach((pr) => {
       const closes = closesOf(pr.body, repo.name).filter((number) => own.has(number));
       linked[closes.length > 0 ? 'yes' : 'no'].push(pass.get(pr.number) ?? null);
-      for (const number of closes) solvedAt.set(number, Math.max(solvedAt.get(number) ?? 0, pr.merged));
-    }
+      closes.forEach((number) => {
+        solvedAt.set(number, Math.max(solvedAt.get(number) ?? 0, pr.merged));
+      });
+    });
     const reopened = new Set(
       events.flatMap(({ event, at, number }) =>
         event === 'reopened' && at > (solvedAt.get(number) ?? Infinity) ? [number] : [],
@@ -98,7 +116,10 @@ export const issues = definePlugin<Data>({
         const inside = new Set(mine.map(({ number }) => number));
         const late = events.filter(
           ({ event, milestone, number, at }) =>
-            event === 'milestoned' && milestone === m.title && inside.has(number) && at > since + 7 * DAY,
+            event === 'milestoned' &&
+            milestone === m.title &&
+            inside.has(number) &&
+            at > since + 7 * DAY,
         );
         return {
           title: m.title,
@@ -146,7 +167,14 @@ export const issues = definePlugin<Data>({
         {
           type: 'table',
           title: '開いているマイルストーン',
-          head: ['マイルストーン', '終わった', '割合（%）', '期限まで（日）', '1 週間より後に足された', '終わる見込み（予測）'],
+          head: [
+            'マイルストーン',
+            '終わった',
+            '割合（%）',
+            '期限まで（日）',
+            '1 週間より後に足された',
+            '終わる見込み（予測）',
+          ],
           rows: used.map((m) => {
             const guess = forecast(m, period.now);
             const range =
@@ -159,7 +187,10 @@ export const issues = definePlugin<Data>({
               percent(m.done, m.total),
               m.due === null ? '期限なし' : Math.ceil((m.due - period.now) / DAY),
               m.late,
-              m.done === m.total ? '全部終わっている（閉じ忘れ？）' : (range ?? (m.read < m.total ? '読んでいない PR があるので言えない' : 'まだ言えない')),
+              m.done === m.total
+                ? '全部終わっている（閉じ忘れ？）'
+                : (range ??
+                  (m.read < m.total ? '読んでいない PR があるので言えない' : 'まだ言えない')),
             ];
           }),
         },
@@ -173,15 +204,26 @@ export const issues = definePlugin<Data>({
   overview: (all) => {
     if (all.every(({ data }) => data.issues === 0)) return [];
     return [
-      perRepo('全期間', ['Issue', '直す PR が入るまで（日）', '入れた後に開き直された（%）'], all, (data) => {
-        const days = data.flatMap((d) => d.days);
-        const solved = data.reduce((n, d) => n + d.solved, 0);
-        return [
-          data.reduce((n, d) => n + d.issues, 0),
-          [round1(median(days)), days.length],
-          [percent(data.reduce((n, d) => n + d.reopened, 0), solved), solved],
-        ];
-      }),
+      perRepo(
+        '全期間',
+        ['Issue', '直す PR が入るまで（日）', '入れた後に開き直された（%）'],
+        all,
+        (data) => {
+          const days = data.flatMap((d) => d.days);
+          const solved = data.reduce((n, d) => n + d.solved, 0);
+          return [
+            data.reduce((n, d) => n + d.issues, 0),
+            [round1(median(days)), days.length],
+            [
+              percent(
+                data.reduce((n, d) => n + d.reopened, 0),
+                solved,
+              ),
+              solved,
+            ],
+          ];
+        },
+      ),
     ];
   },
 });

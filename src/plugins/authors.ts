@@ -7,7 +7,14 @@ import { HOUR } from '../time.ts';
 import { originOf } from './aiWork.ts';
 import { mergedOf } from './shared.ts';
 
-type Author = { name: string; people: number; withAi: number; open: number; first: number[]; merge: number[] };
+type Author = {
+  name: string;
+  people: number;
+  withAi: number;
+  open: number;
+  first: number[];
+  merge: number[];
+};
 type Data = { authors: Author[]; bots: number };
 
 export const authors = definePlugin<Data>({
@@ -25,7 +32,9 @@ export const authors = definePlugin<Data>({
     const reviews = Map.groupBy(await repo.data.reviews(), ({ number }) => number);
     const firstReview = (pr: (typeof mine)[number]): number[] => {
       const at = (reviews.get(pr.number) ?? [])
-        .filter(({ author }) => author.login !== '' && !author.bot && author.login !== pr.author.login)
+        .filter(
+          ({ author }) => author.login !== '' && !author.bot && author.login !== pr.author.login,
+        )
         .map(({ submittedAt }) => submittedAt);
       return at.length === 0 ? [] : [(Math.min(...at) - pr.created) / HOUR];
     };
@@ -51,10 +60,27 @@ export const authors = definePlugin<Data>({
       {
         type: 'table',
         title: '出した人ごとの待ち（時間は中央値）',
-        head: ['出した人', '人だけの PR', 'AI と一緒の PR', '開いたまま', '最初のレビューまで（時間）', '入るまで（時間）'],
-        rows: list.map((a) => [a.name, a.people, a.withAi, a.open, round1(median(a.first)), round1(median(a.merge))]),
+        head: [
+          '出した人',
+          '人だけの PR',
+          'AI と一緒の PR',
+          '開いたまま',
+          '最初のレビューまで（時間）',
+          '入るまで（時間）',
+        ],
+        rows: list.map((a) => [
+          a.name,
+          a.people,
+          a.withAi,
+          a.open,
+          round1(median(a.first)),
+          round1(median(a.merge)),
+        ]),
       },
-      { type: 'text', text: `最初のレビューは、ほかの人が付けたもの。ボットが出した ${bots} 本は入っていない。` },
+      {
+        type: 'text',
+        text: `最初のレビューは、ほかの人が付けたもの。ボットが出した ${bots} 本は入っていない。`,
+      },
     ];
   },
 });

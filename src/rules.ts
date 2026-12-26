@@ -8,9 +8,9 @@ export type Category = { name: string; counted: boolean; patterns: readonly RegE
 
 export const PRODUCT = '製品コード';
 export const TESTS = 'テスト・計測';
-export const DOCS = 'ドキュメント';
+const DOCS = 'ドキュメント';
 export const GENERATED = '生成物・取り込み';
-export const OTHER = 'その他';
+const OTHER = 'その他';
 
 /** 上から順に当てて、最初に当たった種類にする。どれにも当たらなければ「その他」 */
 export const defaultCategories: readonly Category[] = [
@@ -18,24 +18,24 @@ export const defaultCategories: readonly Category[] = [
     name: GENERATED,
     counted: false,
     patterns: [
-      /(?:^|\/)[^/]+\.(?:lock|lockb|snap)$/,
-      /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|go\.sum)$/,
-      /\.min\.js$/,
-      /(?:^|\/)(?:vendor|__snapshots__|dist|node_modules)\//,
+      /(?:^|\/)[^/]+\.(?:lock|lockb|snap)$/u,
+      /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|go\.sum)$/u,
+      /\.min\.js$/u,
+      /(?:^|\/)(?:vendor|__snapshots__|dist|node_modules)\//u,
     ],
   },
-  { name: DOCS, counted: true, patterns: [/^(?:docs|site|website)\//, /^[^/]+\.mdx?$/] },
+  { name: DOCS, counted: true, patterns: [/^(?:docs|site|website)\//u, /^[^/]+\.mdx?$/u] },
   {
     name: TESTS,
     counted: true,
     patterns: [
-      /^(?:tests?|e2e|bench|benchmarks?|spec)\//,
-      /(?:^|\/)__tests__\//,
-      /\.(?:test|spec)\.[a-z]+$/,
-      /_test\.go$/,
+      /^(?:tests?|e2e|bench|benchmarks?|spec)\//u,
+      /(?:^|\/)__tests__\//u,
+      /\.(?:test|spec)\.[a-z]+$/u,
+      /_test\.go$/u,
     ],
   },
-  { name: PRODUCT, counted: true, patterns: [/^(?:src|lib|packages|app|bin|cmd|internal|pkg)\//] },
+  { name: PRODUCT, counted: true, patterns: [/^(?:src|lib|packages|app|bin|cmd|internal|pkg)\//u] },
 ];
 
 export function categoryOf(path: string, categories: readonly Category[]): string {
@@ -93,30 +93,27 @@ export function kindOf(title: string, labels: readonly string[]): Kind {
   if (viewpoint === '機能') return '機能';
   if (viewpoint === '不具合の直し') return '直し';
   if (viewpoint !== OTHER) return 'その他';
-  if (labels.some((label) => /bug|fix/i.test(label))) return '直し';
-  return labels.some((label) => /feature|enhancement/i.test(label)) ? '機能' : 'その他';
+  if (labels.some((label) => /bug|fix/iu.test(label))) return '直し';
+  return labels.some((label) => /feature|enhancement/iu.test(label)) ? '機能' : 'その他';
 }
 
 /** PR 本文の「変更内容 / Changes / What」の節にある、いちばん外側の箇条書きの数。無ければ 1 */
 export function itemsOf(body: string): number {
-  const lines = body.split(/\r?\n/);
-  const start = lines.findIndex((line) => /^#{1,6} .*(?:変更内容|Changes|What)/i.test(line));
+  const lines = body.split(/\r?\n/u);
+  const start = lines.findIndex((line) => /^#{1,6} .*(?:変更内容|Changes|What)/iu.test(line));
   if (start === -1) return 1;
-  const level = /^#+/.exec(lines[start] ?? '')?.[0].length ?? 1;
-  let count = 0;
-  for (const line of lines.slice(start + 1)) {
-    const heading = /^#+(?= )/.exec(line)?.[0];
-    // 同じ深さか、もっと上の見出しで節が終わる
-    if (heading !== undefined && heading.length <= level) break;
-    if (/^[-*] /.test(line)) count += 1;
-  }
-  return Math.max(1, count);
+  const level = /^#+/u.exec(lines[start] ?? '')?.[0].length ?? 1;
+  const after = lines.slice(start + 1);
+  // 同じ深さか、もっと上の見出しで節が終わる
+  const end = after.findIndex((line) => (/^#+(?= )/u.exec(line)?.[0].length ?? Infinity) <= level);
+  const section = end === -1 ? after : after.slice(0, end);
+  return Math.max(1, section.filter((line) => /^[-*] /u.test(line)).length);
 }
 
-const AI = /claude|copilot|cursor|codex|devin|gemini|aider|chatgpt|openhands|jules/i;
+const AI = /claude|copilot|cursor|codex|devin|gemini|aider|chatgpt|openhands|jules/iu;
 /** コミットの Co-authored-by にある AI の名前 */
 export function aiNames(message: string): string[] {
-  return [...message.matchAll(/^co-authored-by:\s*([^<\n]*)/gim)]
+  return [...message.matchAll(/^co-authored-by:\s*([^<\n]*)/gimu)]
     .map((match) => (match[1] ?? '').trim())
     .filter((name) => AI.test(name));
 }
@@ -125,7 +122,7 @@ export const NO_MODEL = '記載なし';
 /** 「Claude」だけの名前は、モデルが分からない */
 export function modelOf(message: string): string {
   const names = aiNames(message);
-  const named = [...new Set(names.filter((name) => /\s/.test(name)))].toSorted();
+  const named = [...new Set(names.filter((name) => /\s/u.test(name)))].toSorted();
   if (named.length > 0) return named.join(' + ');
   return names[0] === undefined ? NO_MODEL : `${names[0]}（モデル名なし）`;
 }

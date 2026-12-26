@@ -19,16 +19,25 @@ export const people = definePlugin<Data>({
   group: '人と AI',
   async collect({ repo }) {
     const merged = mergedOf(await repo.pulls());
+    const commits = await repo.commits();
     return {
       human: merged.filter((pr) => pr.byHuman).map(wait),
       other: merged.filter((pr) => !pr.byHuman).map(wait),
-      models: (await repo.commits()).map(modelOf),
+      models: commits.map(modelOf),
     };
   },
   panels({ human, other, models }, { repo }) {
-    const counts = [...Map.groupBy(models, (model) => model)].map(([m, all]) => [m, all.length] as const);
+    const counts = [...Map.groupBy(models, (model) => model)].map(
+      ([m, all]) => [m, all.length] as const,
+    );
     return [
-      { type: 'stat', label: '人がマージした PR', value: human.length, unit: '本', hint: middle(human) },
+      {
+        type: 'stat',
+        label: '人がマージした PR',
+        value: human.length,
+        unit: '本',
+        hint: middle(human),
+      },
       {
         type: 'stat',
         label: 'ボットや AI がマージした PR',
@@ -52,10 +61,15 @@ export const people = definePlugin<Data>({
     ];
   },
   overview: (all) => [
-    perRepo('全期間', ['人がマージ', 'ボットや AI がマージ', 'AI の名前があるコミット（%）'], all, (data) => [
-      data.flatMap((d) => d.human).length,
-      data.flatMap((d) => d.other).length,
-      [named(data.flatMap((d) => d.models)), data.flatMap((d) => d.models).length],
-    ]),
+    perRepo(
+      '全期間',
+      ['人がマージ', 'ボットや AI がマージ', 'AI の名前があるコミット（%）'],
+      all,
+      (data) => [
+        data.flatMap((d) => d.human).length,
+        data.flatMap((d) => d.other).length,
+        [named(data.flatMap((d) => d.models)), data.flatMap((d) => d.models).length],
+      ],
+    ),
   ],
 });

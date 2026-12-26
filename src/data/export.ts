@@ -6,12 +6,14 @@ import { appendFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { RateLimitError } from '../github/client.ts';
-import { linksOf, toRun } from '../github/repo.ts';
+import { linksOf } from '../github/links.ts';
+import { toRun } from '../github/runs.ts';
+import { keysOf } from '../keys.ts';
 import type { Data } from './read.ts';
 import { type Coverage, type Dataset, DATASETS, type RunData } from './types.ts';
 
 /** 形を、読む側が直さないと読めないように変えたら上げる */
-export const FORMAT = 1;
+const FORMAT = 1;
 
 /** 1 回の CI、1 つのコミットごとに API を呼ぶので、頼まれたときだけ読むもの */
 export const HEAVY: readonly Dataset[] = ['jobs', 'commitFiles'];
@@ -34,7 +36,7 @@ export type Manifest = {
 };
 
 /** At で終わる名前（と at）の数を、ISO 8601 にする。ジョブの時刻も同じ */
-const TIMES = /(?:^at|At)$|^(?:queued|start|end)$/;
+const TIMES = /(?:^at|At)$|^(?:queued|start|end)$/u;
 const line = (row: object): string =>
   JSON.stringify(row, (key, value: unknown) =>
     typeof value === 'number' && TIMES.test(key) ? new Date(value).toISOString() : value,
@@ -42,7 +44,10 @@ const line = (row: object): string =>
 
 /** 種類ごとの読み方。中に入れ子で持つもの（PR のコミットとファイル）も、そのまま 1 行に入れる */
 function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
-  const ran = async (): Promise<RunData[]> => (await data.runs()).filter((run) => run.conclusion !== null);
+  const ran = async (): Promise<RunData[]> => {
+    const allRuns = await data.runs();
+    return allRuns.filter((run) => run.conclusion !== null);
+  };
   return {
     pulls: () => data.pulls(),
     runs: async () => {
@@ -64,12 +69,14 @@ function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
         return { ...run, pull: link?.pull ?? null, pullBy: link?.by ?? null };
       });
     },
-    attempts: async () =>
-      data.attempts(
-        (await data.runs()).flatMap(({ id, attempt }) =>
+    attempts: async () => {
+      const allRuns = await data.runs();
+      return data.attempts(
+        allRuns.flatMap(({ id, attempt }) =>
           Array.from({ length: attempt - 1 }, (_, i) => ({ id, attempt: i + 1 })),
         ),
-      ),
+      );
+    },
     jobs: async () => {
       const runs = await ran();
       const jobs = await data.jobs(runs);
@@ -79,7 +86,8 @@ function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
     },
     commits: () => data.commits(),
     commitFiles: async () => {
-      const shas = (await data.commits()).map(({ sha }) => sha);
+      const commits = await data.commits();
+      const shas = commits.map(({ sha }) => sha);
       const files = await data.commitFiles(shas);
       return shas.map((sha, i) => ({ sha, files: files[i] ?? [] }));
     },
@@ -97,7 +105,7 @@ function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
   };
 }
 
-const ALL = Object.keys(DATASETS) as Dataset[];
+const ALL = keysOf(DATASETS);
 
 /** 1 つ落ちても、残りは書く。落ちたものは manifest に残る。回数の上限に当たったら、そこから先は読まない */
 export async function exportData(
@@ -112,17 +120,23 @@ export async function exportData(
   let limited: RateLimitError | null = null;
   // 途中で止まったときに、古い manifest が新しいファイルを指さないようにする
   await rm(join(dir, 'manifest.json'), { force: true });
+  // oxlint-disable-next-line no-restricted-syntax -- 1 種類ずつ書き、API の回数の上限に当たったら、そこから先は読まない
   for (const name of ALL) {
     const file = join(dir, `${name}.jsonl`);
     // 前に書いたものが、今回も取れたように残らないようにする
+    // oxlint-disable-next-line no-await-in-loop -- 上と同じ
     await rm(file, { force: true });
     if (skip.includes(name) || limited !== null) continue;
     try {
+      // oxlint-disable-next-line no-await-in-loop -- 上と同じ
       const got = await read[name]();
       // 1 つの文字列にすると、大きなリポジトリで長さの上限に当たる。writeFile に繰り返しを渡す書き方は、
       // Bun 1.4.5 で中身が壊れる（途中に NUL が入る）ので使わない
+      // oxlint-disable-next-line no-await-in-loop -- 上と同じ
       await writeFile(`${file}.part`, '');
+      // oxlint-disable-next-line no-restricted-syntax -- 同じファイルに、前から順に足す
       for (let i = 0; i < got.length; i += CHUNK)
+        // oxlint-disable-next-line no-await-in-loop -- 同じファイルに、前から順に足す
         await appendFile(
           `${file}.part`,
           got
@@ -130,6 +144,7 @@ export async function exportData(
             .map((row) => `${line(row)}\n`)
             .join(''),
         );
+      // oxlint-disable-next-line no-await-in-loop -- 書き終えてから名前を変える
       await rename(`${file}.part`, file);
       rows.set(name, got.length);
     } catch (error) {
@@ -149,17 +164,20 @@ export async function exportData(
     data: {},
     skipped: [...skip],
   };
-  for (const name of wanted) {
+  wanted.forEach((name) => {
     const gaps = [...(covered.get(name)?.gaps ?? [])];
     if (!rows.has(name) && gaps.every(({ kind }) => kind === 'setting'))
       gaps.push({
         kind: 'failed',
-        text: limited === null ? '元になるデータを読めなかった' : 'API の回数の上限に当たったので、読んでいない',
+        text:
+          limited === null
+            ? '元になるデータを読めなかった'
+            : 'API の回数の上限に当たったので、読んでいない',
       });
     manifest.data[name] = { rows: rows.get(name) ?? null, gaps };
-  }
-  manifest.complete = wanted.every((name) =>
-    manifest.data[name]?.gaps.every(({ kind }) => kind === 'setting'),
+  });
+  manifest.complete = wanted.every(
+    (name) => manifest.data[name]?.gaps.every(({ kind }) => kind === 'setting') === true,
   );
   await writeFile(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   return { manifest, limited };

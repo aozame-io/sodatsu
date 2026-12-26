@@ -1,15 +1,16 @@
 import { ClockIcon } from '@soroe/icons/preact';
 
 import { type Change, changes } from '../findings.ts';
-import type { Job, Repo, Run } from '../github/repo.ts';
+import type { Repo } from '../github/repo.ts';
+import type { Job, Run } from '../github/runs.ts';
 import { median, percent, quantile, round1, sum } from '../math.ts';
 import { inside, type Period, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
-import { BUCKET_MS, floor, minutes, short } from '../time.ts';
+import { BUCKET_MS, floor, minutes, short, steps } from '../time.ts';
 import { perRepo } from './shared.ts';
 
 /** ジョブを読む回の数。期間ごとに 1 回ずつ API を呼ぶので、多ければ間を空けて選ぶ */
-export const SAMPLE = 50;
+const SAMPLE = 50;
 /** CI の時間は PR の行数ほど散らばらないので、小さめの変化から取り上げる */
 const RATIO = 1.25;
 /** 表に並べるジョブの数 */
@@ -35,14 +36,15 @@ type Data = {
 export function spread<T>(items: readonly T[], limit: number): T[] {
   if (items.length <= limit) return [...items];
   return Array.from({ length: limit }, (_, i) =>
-    items[Math.round((i * (items.length - 1)) / (limit - 1))] as T,
-  );
+    Math.round((i * (items.length - 1)) / (limit - 1)),
+  ).flatMap((at) => items.slice(at, at + 1));
 }
 
 /** 始まりから終わりまでのうち、どのジョブも動いていなかった時間（ミリ秒） */
 export function idleOf(start: number, end: number, jobs: readonly Job[]): number {
   let idle = 0;
   let until = start;
+  // oxlint-disable-next-line no-restricted-syntax -- 重なりを除くため、ここまでの終わりを持って進む
   for (const job of jobs.toSorted((a, b) => a.start - b.start)) {
     idle += Math.max(0, Math.min(job.start, end) - until);
     until = Math.max(until, job.end);
@@ -99,7 +101,12 @@ function byJob(runs: readonly Detailed[]) {
       name,
       count: jobs.length,
       work: round1(median(jobs.map((job) => job.work))),
-      p75: round1(quantile(jobs.map((job) => job.work), 0.75)),
+      p75: round1(
+        quantile(
+          jobs.map((job) => job.work),
+          0.75,
+        ),
+      ),
       wait: round1(median(jobs.map((job) => job.wait))),
       last: percent(jobs.filter((job) => job.last).length, jobs.length),
     }))
@@ -118,13 +125,10 @@ function trend(runs: readonly Timed[], { bucket, tz }: Period) {
   const starts = [...groups.keys()].toSorted((a, b) => a - b);
   const [first, last] = [starts[0], starts.at(-1)];
   if (first === undefined || last === undefined) return [];
-  const points: { label: string; value: number }[] = [];
-  for (let at = first; at <= last; at += BUCKET_MS[bucket])
-    points.push({
-      label: short(at, bucket, tz),
-      value: round1(median((groups.get(at) ?? []).map((run) => run.minutes))) ?? 0,
-    });
-  return points;
+  return steps(first, last, BUCKET_MS[bucket]).map((at) => ({
+    label: short(at, bucket, tz),
+    value: round1(median((groups.get(at) ?? []).map((run) => run.minutes))) ?? 0,
+  }));
 }
 
 export const ciTime = definePlugin<Data>({
@@ -201,16 +205,25 @@ export const ciTime = definePlugin<Data>({
       },
     ];
     if (jobs.length > 0) {
-      panels.push({
-        type: 'table',
-        title: `長いジョブ（PR の CI、直近${period.label}）`,
-        head: ['ジョブ', '実行の中央値（分）', '実行の75%点（分）', '始まるまでの待ち（秒）', '最後に終わった割合（%）', '回'],
-        rows: jobs.slice(0, TOP).map((j) => [j.name, j.work, j.p75, j.wait, j.last, j.count]),
-      });
-      panels.push({
-        type: 'text',
-        text: `「最後に終わった割合」が高いジョブを短くすると、CI 全体が早く終わりやすい。${jobs.length > TOP ? `長い方から ${TOP} 個だけ並べた（全部で ${jobs.length} 個）。` : ''}`,
-      });
+      panels.push(
+        {
+          type: 'table',
+          title: `長いジョブ（PR の CI、直近${period.label}）`,
+          head: [
+            'ジョブ',
+            '実行の中央値（分）',
+            '実行の75%点（分）',
+            '始まるまでの待ち（秒）',
+            '最後に終わった割合（%）',
+            '回',
+          ],
+          rows: jobs.slice(0, TOP).map((j) => [j.name, j.work, j.p75, j.wait, j.last, j.count]),
+        },
+        {
+          type: 'text',
+          text: `「最後に終わった割合」が高いジョブを短くすると、CI 全体が早く終わりやすい。${jobs.length > TOP ? `長い方から ${TOP} 個だけ並べた（全部で ${jobs.length} 個）。` : ''}`,
+        },
+      );
     }
     return panels;
   },
@@ -220,7 +233,10 @@ export const ciTime = definePlugin<Data>({
       ['PR の CI（分）', '75%点（分）', '何も動いていない時間（秒）', '全部足した時間（分）', '回'],
       all,
       (data) => {
-        const m = measure(data.flatMap((d) => d.pulls), period.last);
+        const m = measure(
+          data.flatMap((d) => d.pulls),
+          period.last,
+        );
         const detail = data.flatMap((d) => d.detail.last);
         return [
           [m.median, m.count],

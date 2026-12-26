@@ -3,10 +3,16 @@ import { StarIcon } from '@soroe/icons/preact';
 import { list, num, rec } from '../json.ts';
 import { sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
-import { perRepo } from './shared.ts';
 import { DAY } from '../time.ts';
+import { perRepo } from './shared.ts';
 
-type Data = { stars: number; forks: number; issues: number; npm: string | null; downloads: number | null };
+type Data = {
+  stars: number;
+  forks: number;
+  issues: number;
+  npm: string | null;
+  downloads: number | null;
+};
 
 const day = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
@@ -30,10 +36,11 @@ export const outcome = definePlugin<Data>({
   group: 'Issue と反応',
   async collect({ repo, period }) {
     const { npm } = repo.options;
+    const issues = await repo.issues();
     return {
       stars: repo.stars,
       forks: repo.forks,
-      issues: (await repo.issues()).filter((issue) => issue.outside).length,
+      issues: issues.filter((issue) => issue.outside).length,
       npm: npm ?? null,
       downloads: npm === undefined ? null : await downloads(npm, repo.created, period.now),
     };

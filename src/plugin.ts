@@ -17,7 +17,13 @@ export type Panel =
       /** その前の期間の値。渡すと、直近の value との差を矢印で出す。better は、どちらに動くと良いか */
       compare?: { prev: number | null; better?: 'up' | 'down' };
     }
-  | { type: 'line' | 'bars'; title: string; unit?: string; points: readonly Point[]; horizontal?: boolean }
+  | {
+      type: 'line' | 'bars';
+      title: string;
+      unit?: string;
+      points: readonly Point[];
+      horizontal?: boolean;
+    }
   /** 積み上げの棒。values は series と同じ順。series は 8 つまで。「その他」という名前は灰色になる */
   | {
       type: 'stacked';
@@ -32,7 +38,15 @@ export type Panel =
   | { type: 'html'; title: string; node: ComponentChild };
 
 /** 付いてくる指標の分類。画面では、この順に並ぶ */
-export const GROUPS = ['速さ', 'CI と品質', 'レビューと PR', 'リリース', '量と大きさ', '人と AI', 'Issue と反応'] as const;
+export const GROUPS = [
+  '速さ',
+  'CI と品質',
+  'レビューと PR',
+  'リリース',
+  '量と大きさ',
+  '人と AI',
+  'Issue と反応',
+] as const;
 export const OTHER = 'そのほか';
 
 /** レポートの先頭に出す「変わった所」。thin は、比べるだけの本数が無いもの */
@@ -47,6 +61,7 @@ export type CollectContext = { repo: Repo; period: Period };
 export type ViewContext = { repo: { name: string; branch: string }; period: Period };
 export type OverviewContext = { period: Period };
 
+// oxlint-disable-next-line typescript/no-explicit-any -- 集めるデータの形はプラグインごとに違い、1 つの一覧に並べる
 export type Plugin<Data = any> = {
   /** 設定の publish に書く名前。1 つのレポートの中で重ならないもの */
   name: string;
@@ -59,12 +74,15 @@ export type Plugin<Data = any> = {
   /** 見出しの下の 1 文 */
   lead?: string;
   /** リポジトリごとに 1 回呼ばれる。返した値が、下の 3 つに渡る */
-  collect(context: CollectContext): Data | Promise<Data>;
+  collect: (context: CollectContext) => Data | Promise<Data>;
   /** リポジトリのページに出すパネル */
-  panels?(data: Data, context: ViewContext): readonly Panel[];
+  panels?: (data: Data, context: ViewContext) => readonly Panel[];
   /** まとめのページに出すパネル。リポジトリが 2 つ以上のときに呼ばれる */
-  overview?(all: readonly { repo: string; data: Data }[], context: OverviewContext): readonly Panel[];
-  findings?(data: Data, context: ViewContext): readonly Finding[];
+  overview?: (
+    all: readonly { repo: string; data: Data }[],
+    context: OverviewContext,
+  ) => readonly Panel[];
+  findings?: (data: Data, context: ViewContext) => readonly Finding[];
 };
 
 /** data の型を collect から決めるためのもの。渡したものをそのまま返す */
