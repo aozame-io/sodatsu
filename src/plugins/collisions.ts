@@ -23,6 +23,10 @@ const BANDS: readonly (readonly [label: string, from: number, to: number])[] = [
   ['6 本以上', 6, Infinity],
 ];
 
+function add(to: Map<string, number>, name: string): void {
+  to.set(name, (to.get(name) ?? 0) + 1);
+}
+
 export const collisions = definePlugin<Data>({
   name: 'collisions',
   title: '同時に進む PR',
@@ -36,22 +40,28 @@ export const collisions = definePlugin<Data>({
     const names = new Map(
       merged.map((pr) => [
         pr.number,
-        pr.files.map(({ name }) => name).filter((name) => isCounted(categoryOf(name, repo.categories), repo.categories)),
+        pr.files
+          .map(({ name }) => name)
+          .filter((name) => isCounted(categoryOf(name, repo.categories), repo.categories)),
       ]),
     );
     const [pairs, touched] = [new Map<string, number>(), new Map<string, number>()];
-    const add = (to: Map<string, number>, name: string): void => void to.set(name, (to.get(name) ?? 0) + 1);
+    // oxlint-disable-next-line no-restricted-syntax -- PR の組を総当たりするので、途中の配列を作らない
     for (const [i, pr] of merged.entries()) {
       const mine = new Set(names.get(pr.number));
-      for (const name of mine) add(touched, name);
+      mine.forEach((name) => add(touched, name));
+      // oxlint-disable-next-line no-restricted-syntax -- 上と同じ
       for (const other of merged.slice(i + 1))
         if (other.created < pr.merged && pr.created < other.merged)
+          // oxlint-disable-next-line no-restricted-syntax -- 上と同じ
           for (const name of names.get(other.number) ?? []) if (mine.has(name)) add(pairs, name);
     }
     return {
       rows: merged.map((pr) => ({
         weight: pr.weight,
-        others: pulls.filter((o) => o !== pr && o.created <= pr.created && (o.closed ?? Infinity) > pr.created).length,
+        others: pulls.filter(
+          (o) => o !== pr && o.created <= pr.created && (o.closed ?? Infinity) > pr.created,
+        ).length,
         passed: pass.get(pr.number) ?? null,
         lines: lines(pr),
         own: pr.commits.filter(({ merge }) => !merge).length,
@@ -91,7 +101,13 @@ export const collisions = definePlugin<Data>({
           b[0],
           band(b).length,
           mid(band(b).map((row) => row.lines)),
-          ...['小', '中', '大'].map((w) => ratio(band(b).filter((row) => row.weight === w).map((row) => row.passed))),
+          ...['小', '中', '大'].map((w) =>
+            ratio(
+              band(b)
+                .filter((row) => row.weight === w)
+                .map((row) => row.passed),
+            ),
+          ),
         ]),
       },
       {

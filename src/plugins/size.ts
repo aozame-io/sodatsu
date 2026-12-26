@@ -4,7 +4,7 @@ import type { Size } from '../github/repo.ts';
 import { median, percent, sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { PRODUCT, TESTS, type Weight } from '../rules.ts';
-import { BUCKET_MS, floor, short } from '../time.ts';
+import { BUCKET_MS, floor, short, steps } from '../time.ts';
 import { lines, mergedOf, perRepo } from './shared.ts';
 
 type Row = {
@@ -47,19 +47,12 @@ export const size = definePlugin<Data>({
       const mine = rows.filter((row) => row.viewpoint === name);
       return { label: `${name}（PR ${mine.length}）`, value: sum(mine.map((row) => row.items)) };
     });
-    const growth: { label: string; value: number }[] = [];
-    const ordered = rows.toSorted((a, b) => a.merged - b.merged);
-    let [total, next] = [0, 0];
-    if (ordered[0] !== undefined)
-      for (
-        let at = floor(ordered[0].merged, period.bucket, period.tz);
-        at <= period.now;
-        at += BUCKET_MS[period.bucket]
-      ) {
-        for (; (ordered[next]?.merged ?? Infinity) < at + BUCKET_MS[period.bucket]; next += 1)
-          total += ordered[next]?.growth ?? 0;
-        growth.push({ label: short(at, period.bucket, period.tz), value: total });
-      }
+    const width = BUCKET_MS[period.bucket];
+    const first = floor(Math.min(...rows.map(({ merged }) => merged)), period.bucket, period.tz);
+    const growth = steps(first, period.now, width).map((at) => ({
+      label: short(at, period.bucket, period.tz),
+      value: sum(rows.flatMap((row) => (row.merged < at + width ? row.growth : []))),
+    }));
     const byPulls: Panel[] = [
       {
         type: 'table',

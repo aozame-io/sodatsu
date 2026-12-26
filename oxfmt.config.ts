@@ -1,0 +1,3 @@
+import shared from '@aozame/dev-tools/oxfmt';
+
+export default { ...shared, ignorePatterns: ['dist'] };

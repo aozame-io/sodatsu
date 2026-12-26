@@ -1,5 +1,14 @@
 /** レポートの期間と、比べる幅。 */
-import { type Bucket, BUCKET_LABEL, BUCKET_MS, floor, short, WINDOW_LABEL, WINDOW_MS } from './time.ts';
+import {
+  type Bucket,
+  BUCKET_LABEL,
+  BUCKET_MS,
+  floor,
+  short,
+  steps,
+  WINDOW_LABEL,
+  WINDOW_MS,
+} from './time.ts';
 
 export type Span = readonly [from: number, to: number];
 export type Period = {
@@ -44,10 +53,10 @@ export function byBucket<T>(
   const starts = [...groups.keys()].toSorted((a, b) => a - b);
   const [first, last] = [starts[0], starts.at(-1)];
   if (first === undefined || last === undefined) return [];
-  const out: { label: string; items: T[] }[] = [];
-  for (let start = first; start <= last; start += BUCKET_MS[bucket])
-    out.push({ label: short(start, bucket, tz), items: groups.get(start) ?? [] });
-  return out;
+  return steps(first, last, BUCKET_MS[bucket]).map((start) => ({
+    label: short(start, bucket, tz),
+    items: groups.get(start) ?? [],
+  }));
 }
 
 /** 時刻を、グラフの区切りごとに数える。何も無かった区切りも 0 で並べる */

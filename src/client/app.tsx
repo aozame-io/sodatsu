@@ -1,5 +1,12 @@
 /** 見せ方を、同じデータで切り替える画面。 */
-import { CopyIcon, FileTextIcon, HistoryIcon, LayoutIcon, SearchIcon, UsersIcon } from '@soroe/icons/preact';
+import {
+  CopyIcon,
+  FileTextIcon,
+  HistoryIcon,
+  LayoutIcon,
+  SearchIcon,
+  UsersIcon,
+} from '@soroe/icons/preact';
 import {
   AppLayout,
   BottomNav,
@@ -14,23 +21,28 @@ import {
   Toasts,
   UiProvider,
 } from '@soroe/ui/preact';
-import { type ComponentChildren, render, type VNode } from 'preact';
+import type { ComponentChildren, VNode } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { clock, date, spanName } from '../view/metrics.ts';
+import { ROLES } from '../view/roles.ts';
 import type { PullRow } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
-import { ROLES } from '../view/roles.ts';
 import { type PageId, readView, type View } from '../view/view.ts';
 import { BoardView } from './board.tsx';
+import { AppContext, type Links, shortName } from './context.ts';
 import { Digest, RepoDigest } from './digest.tsx';
+import { ROLE_DRAWER, showPull } from './drawers.ts';
 import { Explore } from './explore.tsx';
-import { AppContext, type Links, PullDrawer, shortName, showPull } from './parts.tsx';
-import { ROLE_DRAWER, RoleDrawer } from './roles.tsx';
+import { PullDrawer } from './parts.tsx';
+import { RoleDrawer } from './roles.tsx';
 import { TimelineView } from './timeline.tsx';
 import { Tip, Whole } from './whole.tsx';
 
-const screen = JSON.parse(document.getElementById('screen')?.textContent ?? '{}') as Screen & { links: Links };
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 書き出すときに、同じ版の sodatsu が入れたもの
+const screen = JSON.parse(document.querySelector('#screen')?.textContent ?? '{}') as Screen & {
+  links: Links;
+};
 const { repo, links: pages } = screen;
 
 type About = {
@@ -103,28 +115,30 @@ const themeNow = (): 'light' | 'dark' | 'system' => {
 };
 
 /** 見せ方を変えずに、ほかのリポジトリへ移る */
-const RepoSwitch = ({ page }: { page: PageId }) => (
-  <Select
-    aria-label="リポジトリを切り替える"
-    value={repo ?? ''}
-    onChange={(e) => {
-      const to = pages.repos.find(({ name }) => name === e.currentTarget.value);
-      location.href = `${to?.href ?? pages.home}#${page}`;
-    }}
-  >
-    <option value="">まとめ（{pages.repos.length} つのリポジトリ）</option>
-    {pages.repos.map(({ name }) => (
-      <option key={name} value={name}>
-        {name}
-      </option>
-    ))}
-  </Select>
-);
+function RepoSwitch({ page }: { page: PageId }) {
+  return (
+    <Select
+      aria-label="リポジトリを切り替える"
+      value={repo ?? ''}
+      onChange={(e) => {
+        const to = pages.repos.find(({ name }) => name === e.currentTarget.value);
+        location.href = `${to?.href ?? pages.home}#${page}`;
+      }}
+    >
+      <option value="">まとめ（{pages.repos.length} つのリポジトリ）</option>
+      {pages.repos.map(({ name }) => (
+        <option key={name} value={name}>
+          {name}
+        </option>
+      ))}
+    </Select>
+  );
+}
 
-function App() {
+export function App() {
   const [hash, setHash] = useState(location.hash);
   const [theme, setTheme] = useState(themeNow);
-  const [view, change] = useState(kept);
+  const [view, setView] = useState(kept);
   const [pull, setPull] = useState<PullRow | null>(null);
   useEffect(() => {
     const go = (): void => {
@@ -144,8 +158,8 @@ function App() {
       screen,
       links: pages,
       view,
-      setView: (next: View) => {
-        change(next);
+      saveView: (next: View) => {
+        setView(next);
         try {
           localStorage.setItem(KEY, JSON.stringify(next));
         } catch {
@@ -160,7 +174,9 @@ function App() {
     [view],
   );
   const page =
-    (isSection(hash) && view.pages.includes('report') ? 'report' : view.pages.find((id) => `#${id}` === hash)) ??
+    (isSection(hash) && view.pages.includes('report')
+      ? 'report'
+      : view.pages.find((id) => `#${id}` === hash)) ??
     view.pages[0] ??
     'report';
   const { title, lead, many, body, tuned } = PAGES[page];
@@ -176,8 +192,12 @@ function App() {
         <AppContext.Provider value={app}>
           <AppLayout
             title={repo === null ? 'まとめ' : shortName(repo, pages.repos)}
-            {...(repo === null || pages.repos.length === 0 ? {} : { back: { href: pages.home, label: 'まとめ' } })}
-            actions={<Muted>{`${date(screen.now, screen.tz)} ${clock(screen.now, screen.tz)} 時点`}</Muted>}
+            {...(repo === null || pages.repos.length === 0
+              ? {}
+              : { back: { href: pages.home, label: 'まとめ' } })}
+            actions={
+              <Muted>{`${date(screen.now, screen.tz)} ${clock(screen.now, screen.tz)} 時点`}</Muted>
+            }
             {...(links.length < 2
               ? {}
               : {
@@ -198,9 +218,12 @@ function App() {
                 <Stack row gap="m" align="between">
                   <SegmentedControl
                     label="直近の長さ"
-                    items={screen.choices.windows.map((hours) => ({ id: String(hours), title: spanName(hours) }))}
+                    items={screen.choices.windows.map((hours) => ({
+                      id: String(hours),
+                      title: spanName(hours),
+                    }))}
                     selected={String(view.hours)}
-                    onSelect={(hours) => app.setView({ ...view, hours: Number(hours) })}
+                    onSelect={(hours) => app.saveView({ ...view, hours: Number(hours) })}
                   />
                   <Button opens={ROLE_DRAWER}>
                     <UsersIcon /> {view.role === null ? '見る人に合わせる' : ROLES[view.role].title}
@@ -218,5 +241,3 @@ function App() {
     </UiProvider>
   );
 }
-
-render(<App />, document.getElementById('app') as HTMLElement);

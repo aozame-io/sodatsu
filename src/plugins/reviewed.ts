@@ -36,7 +36,7 @@ function readyAt(pull: Pull, events: readonly EventData[]): number {
   return moves[0]?.event === 'ready_for_review' ? moves[0].at : pull.created;
 }
 
-export function factsOf(
+function factsOf(
   pull: Pull,
   events: readonly EventData[],
   reviews: readonly ReviewData[],

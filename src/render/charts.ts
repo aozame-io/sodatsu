@@ -7,7 +7,7 @@ const H = 180;
 const BOTTOM = 22;
 const TOP = 8;
 
-export const show = (value: number): string => (Math.round(value * 10) / 10).toLocaleString('ja-JP');
+const show = (value: number): string => (Math.round(value * 10) / 10).toLocaleString('ja-JP');
 export const escape = (text: string): string =>
   text
     .replaceAll('&', '&amp;')
@@ -60,7 +60,8 @@ export function bars(points: readonly Point[], unit: string): string {
 }
 
 /** 順番で決める。並びは、隣どうしが色覚の違いでも見分けられるように選んである */
-const colorOf = (name: string, index: number): string => (name === 'その他' ? 'var(--rest)' : `var(--s${String(index + 1)})`);
+const colorOf = (name: string, index: number): string =>
+  name === 'その他' ? 'var(--rest)' : `var(--s${String(index + 1)})`;
 
 export const legend = (series: readonly string[]): string =>
   `<div class="legend">${series.map((name, i) => `<span><i style="background:${colorOf(name, i)}"></i>${escape(name)}</span>`).join('')}</div>`;
@@ -89,7 +90,10 @@ export function stacked(
       const shown = Math.max(Math.min(height, 1), height - 2);
       return `<rect x="${String(x)}" y="${String(from + height - shown)}" width="${String(width)}" height="${String(shown)}" style="fill:${colorOf(name, i)}"/>`;
     });
-    const each = series.flatMap((name, i) => (values[i] ? [`${name} ${show(values[i])}`] : []));
+    const each = series.flatMap((name, i) => {
+      const value = values[i] ?? 0;
+      return value === 0 ? [] : [`${name} ${show(value)}`];
+    });
     const text = `${label}: ${show(totals[index] ?? 0)}${unit}${each.length > 0 ? `（${each.join('、')}）` : ''}`;
     const hit = `<rect x="${String(left + index * step)}" y="${String(TOP)}" width="${String(step)}" height="${String(H - TOP - BOTTOM)}" class="hit"/>`;
     return `<g data-tip="${escape(text)}">${hit}${parts.join('')}</g>${tick({ label, value: 0 }, index, points.length, x)}`;

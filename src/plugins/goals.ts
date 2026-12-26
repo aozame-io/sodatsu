@@ -30,9 +30,9 @@ type Goals = {
 type Rule = {
   text: string;
   /** 守れたか。目標に関わらない PR は null */
-  kept(row: Merged): boolean | null;
+  kept: (row: Merged) => boolean | null;
   /** 開いている PR が、もう越えているときの今の値 */
-  over(row: Open): string | null;
+  over: (row: Open) => string | null;
 };
 
 const asHours = (value: number): string => `${round1(value)?.toLocaleString('ja-JP')} 時間`;
@@ -41,7 +41,8 @@ async function read({ repo, period }: CollectContext): Promise<Goals | null> {
   const wanted = repo.options.goals;
   if (wanted === undefined) return null;
   const hours = hoursOf(repo, period);
-  const drafts = new Set((await repo.data.pulls()).filter(({ draft }) => draft).map(({ number }) => number));
+  const pulls = await repo.data.pulls();
+  const drafts = new Set(pulls.filter(({ draft }) => draft).map(({ number }) => number));
   const all = await facts(repo);
   return {
     wanted,
@@ -125,7 +126,10 @@ export const goals = definePlugin<Goals | null>({
         label: `開いている PR（目標は ${most} 本まで）`,
         value: open.length,
         unit: '本',
-        hint: open.length > most ? `目標より ${open.length - most} 本多い。下書きは除く` : '目標の中。下書きは除く',
+        hint:
+          open.length > most
+            ? `目標より ${open.length - most} 本多い。下書きは除く`
+            : '目標の中。下書きは除く',
         compare: { prev: before, better: 'down' },
       });
     if (rules.length === 0) return panels;
@@ -137,7 +141,13 @@ export const goals = definePlugin<Goals | null>({
       head: ['目標', `直近${period.label}（%）`, 'その前（%）', '全期間（%）', '直近で数えた PR'],
       rows: rules.map((rule) => {
         const last = met(rule, period.last);
-        return [rule.text, last.value, met(rule, period.prev).value, met(rule, null).value, last.count];
+        return [
+          rule.text,
+          last.value,
+          met(rule, period.prev).value,
+          met(rule, null).value,
+          last.count,
+        ];
       }),
     });
     const late = open.flatMap((row) =>
@@ -147,22 +157,40 @@ export const goals = definePlugin<Goals | null>({
       }),
     );
     if (late.length > 0)
-      panels.push({ type: 'table', title: 'いま、目標を越えている PR', head: ['PR', '目標', 'いま'], rows: late });
+      panels.push({
+        type: 'table',
+        title: 'いま、目標を越えている PR',
+        head: ['PR', '目標', 'いま'],
+        rows: late,
+      });
     return panels;
   },
   findings(data) {
     if (data === null) return [];
     const { wanted, open } = data;
     const late = open.filter((row) => rulesOf(wanted).some((rule) => rule.over(row) !== null));
-    const names = late.slice(0, 5).map(({ number }) => `#${number}`).join('、');
+    const names = late
+      .slice(0, 5)
+      .map(({ number }) => `#${number}`)
+      .join('、');
     const most = wanted.openPulls;
     return [
       ...(late.length === 0
         ? []
-        : [{ tone: 'neutral' as const, text: `目標を越えている、開いた PR が ${late.length} 本ある（${names}${late.length > 5 ? ' ほか' : ''}）。` }]),
+        : [
+            {
+              tone: 'neutral' as const,
+              text: `目標を越えている、開いた PR が ${late.length} 本ある（${names}${late.length > 5 ? ' ほか' : ''}）。`,
+            },
+          ]),
       ...(most === undefined || open.length <= most
         ? []
-        : [{ tone: 'neutral' as const, text: `開いている PR が ${open.length} 本で、目標の ${most} 本より多い。` }]),
+        : [
+            {
+              tone: 'neutral' as const,
+              text: `開いている PR が ${open.length} 本で、目標の ${most} 本より多い。`,
+            },
+          ]),
     ];
   },
 });

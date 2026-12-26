@@ -16,7 +16,7 @@ export function formatWork({ tool, model, seconds }: AiWork): string {
 }
 
 export function parseWork(text: string): AiWork[] {
-  return [...text.matchAll(/^AI-Work:(.*)$/gim)].flatMap(([, line = '']) => {
+  return [...text.matchAll(/^AI-Work:(.*)$/gimu)].flatMap(([, line = '']) => {
     const fields = new Map(
       line.split(';').map((part) => {
         const [key = '', ...value] = part.split('=');
@@ -25,9 +25,14 @@ export function parseWork(text: string): AiWork[] {
     );
     const tool = fields.get('tool') ?? '';
     if (tool === '') return [];
-    const active = /^(\d+)s$/.exec(fields.get('active') ?? '')?.[1];
+    const model = fields.get('model') ?? '';
+    const active = /^(\d+)s$/u.exec(fields.get('active') ?? '')?.[1];
     return [
-      { tool, model: fields.get('model') || null, seconds: active === undefined ? null : Number(active) },
+      {
+        tool,
+        model: model === '' ? null : model,
+        seconds: active === undefined ? null : Number(active),
+      },
     ];
   });
 }

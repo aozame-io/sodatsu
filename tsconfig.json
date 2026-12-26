@@ -1,20 +1,13 @@
 {
+  "extends": "@aozame/dev-tools/tsconfig.json",
   "compilerOptions": {
     "target": "ES2024",
-    "lib": ["ESNext", "DOM"],
+    // 配る JS は Node が直に読み、src/record.ts はビルドせずに Node で動かすので、import に拡張子が要る。
+    // 共有の設定（bundler）のままだと、拡張子の抜けを型の検査で見つけられない
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "rewriteRelativeImportExtensions": true,
-    "noEmit": true,
-    "jsx": "react-jsx",
-    "jsxImportSource": "preact",
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
-    "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true,
-    "skipLibCheck": true,
-    "types": ["bun"]
+    "jsxImportSource": "preact"
   },
-  "include": ["src", "tests", "examples"]
+  "include": ["src", "tests", "examples", "*.ts"]
 }

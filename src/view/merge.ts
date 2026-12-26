@@ -37,15 +37,21 @@ export function mergeRows(all: readonly Rows[]): Rows {
 
 /** まとめの行から、1 つのリポジトリの分だけを取り出す。CI の回は、PR に結べたものだけになる */
 export function rowsIn(rows: Rows, repo: string): Rows {
-  const mine = <T extends { repo: string }>(list: readonly T[]): T[] => list.filter((one) => one.repo === repo);
+  const mine = <T extends { repo: string }>(list: readonly T[]): T[] =>
+    list.filter((one) => one.repo === repo);
   const pulls = mine(rows.pulls);
   const ids = new Set(pulls.map(({ id }) => id));
-  const runs = (list: readonly RunRow[]): RunRow[] => list.filter(({ pull }) => pull !== null && ids.has(pull));
+  const runs = (list: readonly RunRow[]): RunRow[] =>
+    list.filter(({ pull }) => pull !== null && ids.has(pull));
   const direct = mine(rows.direct);
   return {
     ...rows,
     repo,
-    first: Math.min(rows.now, ...pulls.map(({ created }) => created), ...direct.map(({ at }) => at)),
+    first: Math.min(
+      rows.now,
+      ...pulls.map(({ created }) => created),
+      ...direct.map(({ at }) => at),
+    ),
     pulls,
     pullRuns: runs(rows.pullRuns),
     mainRuns: runs(rows.mainRuns),

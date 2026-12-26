@@ -2,7 +2,7 @@ import { LightbulbIcon } from '@soroe/icons/preact';
 
 import { median, numbers, percent, round1, sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
-import { BUCKET_MS, floor, minutes, short } from '../time.ts';
+import { BUCKET_MS, floor, minutes, short, steps } from '../time.ts';
 import { closesOf } from './issues.ts';
 import { mergedOf, perRepo } from './shared.ts';
 
@@ -30,27 +30,31 @@ export const requests = definePlugin<Data>({
   lead: '頼みごとは、PR の本文から辿れる Issue など。その始まりから数える。',
   async collect({ repo }) {
     const own = repo.options.requests;
+    const issues = own === undefined ? await repo.issues() : [];
     const starts = new Map<string, number>(
       own === undefined
-        ? (await repo.issues()).map((issue) => [String(issue.number), issue.created])
+        ? issues.map((issue) => [String(issue.number), issue.created])
         : Object.entries(own.startedAt).map(([id, at]) => [id, Date.parse(at)]),
     );
     // 2 つ以上閉じていれば、始めに書いてあるもの
     const idOf = (body: string): string | undefined =>
-      own?.pattern === undefined ? closesOf(body, repo.name)[0]?.toString() : own.pattern.exec(body)?.[1];
+      own?.pattern === undefined
+        ? closesOf(body, repo.name)[0]?.toString()
+        : own.pattern.exec(body)?.[1];
     const groups = Map.groupBy(await repo.pulls(), (pr) => idOf(pr.body));
-    const rows: Row[] = [];
-    for (const [id, pulls] of groups) {
+    const rows = [...groups].flatMap(([id, pulls]): Row[] => {
       // Issue の一覧に無い番号は、消えた Issue か、PR を指している
-      if (id === undefined || (own === undefined && !starts.has(id))) continue;
+      if (id === undefined || (own === undefined && !starts.has(id))) return [];
       const done = mergedOf(pulls);
-      rows.push({
-        start: starts.get(id) ?? null,
-        pulls: pulls.length,
-        merges: done.map((pr) => pr.merged).toSorted((a, b) => a - b),
-        items: sum(done.map((pr) => pr.items)),
-      });
-    }
+      return [
+        {
+          start: starts.get(id) ?? null,
+          pulls: pulls.length,
+          merges: done.map((pr) => pr.merged).toSorted((a, b) => a - b),
+          items: sum(done.map((pr) => pr.items)),
+        },
+      ];
+    });
     return { rows, outside: own !== undefined };
   },
   panels({ rows, outside }, { period }) {
@@ -87,13 +91,11 @@ export const requests = definePlugin<Data>({
     });
     if (!outside && spans.length > 0) {
       const { bucket, tz, now } = period;
-      const points: { label: string; value: number }[] = [];
       const from = floor(Math.min(...spans.map(([start]) => start)), bucket, tz);
-      for (let at = from; at <= now; at += BUCKET_MS[bucket])
-        points.push({
-          label: short(at, bucket, tz),
-          value: spans.filter(([s, e]) => s < at + BUCKET_MS[bucket] && e >= at).length,
-        });
+      const points = steps(from, now, BUCKET_MS[bucket]).map((at) => ({
+        label: short(at, bucket, tz),
+        value: spans.filter(([s, e]) => s < at + BUCKET_MS[bucket] && e >= at).length,
+      }));
       const title = `${period.bucketLabel}ごとの、同時に進んでいた頼みごと`;
       panels.push({ type: 'line', title, unit: '件', points });
     }

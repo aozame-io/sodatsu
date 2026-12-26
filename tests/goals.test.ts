@@ -1,28 +1,35 @@
-import { afterAll, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { expect, test } from 'bun:test';
 
 import { build, goals, type RepoOptions } from '../src/index.ts';
 import { ago, fakeGitHub, type FakePull, type FakeRepo, NOW } from './fakeGitHub.ts';
+import { temp } from './temp.ts';
 
-const made: string[] = [];
-afterAll(() => Promise.all(made.map((dir) => rm(dir, { recursive: true }))));
 async function pageOf(repo: FakeRepo, wanted?: RepoOptions['goals']) {
-  const cache = await mkdtemp(join(tmpdir(), 'sodatsu-goals-'));
-  made.push(cache);
+  const cache = await temp();
   const { api } = fakeGitHub({ 'acme/web': repo });
   const report = await build(
-    { repos: [{ repo: 'acme/web', ...(wanted === undefined ? {} : { goals: wanted }) }], plugins: [goals], bucket: 'hour' },
+    {
+      repos: [{ repo: 'acme/web', ...(wanted === undefined ? {} : { goals: wanted }) }],
+      plugins: [goals],
+      bucket: 'hour',
+    },
     { api, now: NOW, cache },
   );
   expect(report.failures).toEqual([]);
   return report.pages[0];
 }
-const read = async (repo: FakeRepo, wanted?: RepoOptions['goals']) =>
-  (await pageOf(repo, wanted))?.sections[0]?.panels ?? [];
+const read = async (repo: FakeRepo, wanted?: RepoOptions['goals']) => {
+  const got = await pageOf(repo, wanted);
+  return got?.sections[0]?.panels ?? [];
+};
 const review = (hours: number) => [
-  { id: hours, user: { login: 'reviewer', type: 'User' }, state: 'APPROVED', commit_id: 'a', submitted_at: ago(hours) },
+  {
+    id: hours,
+    user: { login: 'reviewer', type: 'User' },
+    state: 'APPROVED',
+    commit_id: 'a',
+    submitted_at: ago(hours),
+  },
 ];
 const big = [{ filename: 'src/a.ts', additions: 500, deletions: 0 }];
 const pulls: FakePull[] = [
@@ -34,7 +41,10 @@ const pulls: FakePull[] = [
   { title: '✨ 6', opened: 1 },
   { title: '✨ 7', opened: 12, files: big, draft: true },
 ];
-const repo: FakeRepo = { pulls, more: { 'pulls/1/reviews': review(9), 'pulls/2/reviews': review(4) } };
+const repo: FakeRepo = {
+  pulls,
+  more: { 'pulls/1/reviews': review(9), 'pulls/2/reviews': review(4) },
+};
 
 test('目標を書いていなければ、何も出さない', async () => {
   expect(await read(repo)).toEqual([]);
@@ -54,7 +64,11 @@ test('書いた目標だけを、PR ごとに数える。レビューの無い P
 
 test('いま越えている PR は、番号で出す。下書きは除く', async () => {
   const [open, , late] = await read(repo, { reviewHours: 2, lines: 400, openPulls: 1 });
-  expect(open).toMatchObject({ value: 2, compare: { prev: 0 }, hint: expect.stringContaining('1 本多い') as string });
+  expect(open).toMatchObject({
+    value: 2,
+    compare: { prev: 0 },
+    hint: expect.stringContaining('1 本多い') as string,
+  });
   expect(late).toMatchObject({
     rows: [
       ['#5', '最初のレビューを 2 時間以内に', '12 時間'],
@@ -64,7 +78,10 @@ test('いま越えている PR は、番号で出す。下書きは除く', asyn
 });
 
 test('いま越えているものを、変わった所にも出す。越えていなければ出さない', async () => {
-  const texts = async (wanted: RepoOptions['goals']) => (await pageOf(repo, wanted))?.findings.map(({ text }) => text);
+  const texts = async (wanted: RepoOptions['goals']) => {
+    const got = await pageOf(repo, wanted);
+    return got?.findings.map(({ text }) => text);
+  };
   expect(await texts({ lines: 400, openPulls: 1 })).toEqual([
     '目標を越えている、開いた PR が 1 本ある（#5）。',
     '開いている PR が 2 本で、目標の 1 本より多い。',

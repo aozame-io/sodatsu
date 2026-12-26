@@ -43,21 +43,54 @@ export type Listed<T> = { rows: T[]; cut: boolean; total: number };
 
 /** どこまで読んだか。next が null なら、最後まで読んだ */
 type State<T> = { rows: Map<unknown, T>; cut: boolean; total: number; next: string | null };
-type Saved<T> = { startedAt: number; rows: [unknown, T][]; cut: boolean; total: number | null; next: string | null };
+type Saved<T> = {
+  startedAt: number;
+  rows: [unknown, T][];
+  cut: boolean;
+  total: number | null;
+  next: string | null;
+};
 
-const pageIn = (query: string): number => Number(/(?:^|&)page=(\d+)/.exec(query)?.[1] ?? 0);
-const at = (query: string, page: number): string => query.replace(/(^|&)page=\d+/, `$1page=${page}`);
+const pageIn = (query: string): number => Number(/(?:^|&)page=(\d+)/u.exec(query)?.[1] ?? 0);
+const at = (query: string, page: number): string =>
+  query.replace(/(^|&)page=\d+/u, `$1page=${page}`);
+
+const rowsIn = (got: unknown, key: string | undefined): Json[] =>
+  list(key === undefined ? got : rec(got)[key]);
+const result = <T>({ rows, cut, total }: State<T>): Listed<T> => ({
+  rows: [...rows.values()],
+  cut,
+  total,
+});
+
+/** 前から 1 つずつ読めば、増えても同じ行がもう一度出るだけで、抜けない */
+async function again(
+  queries: readonly string[],
+  read: (query: string) => Promise<unknown>,
+): Promise<unknown[]> {
+  const got: unknown[] = [];
+  // oxlint-disable-next-line no-restricted-syntax, no-await-in-loop -- 前から 1 つずつ読む
+  for (const query of queries) got.push(await read(query));
+  return got;
+}
 
 export function openLists(
   api: Api,
-  { base, since, maxRows, cache }: { base: string; since: number | null; maxRows: number; cache: string },
+  {
+    base,
+    since,
+    maxRows,
+    cache,
+  }: { base: string; since: number | null; maxRows: number; cache: string },
 ) {
   const files = new Set<string>();
   const split = (path: string): { bare: string; asked: string } => {
     const [bare = '', query = ''] = path.split('?');
-    return { bare: `${base}/${bare}?`, asked: `${query === '' ? '' : `${query}&`}per_page=${PAGE}` };
+    return {
+      bare: `${base}/${bare}?`,
+      asked: `${query === '' ? '' : `${query}&`}per_page=${PAGE}`,
+    };
   };
-  const rowsIn = (got: unknown, key: string | undefined): Json[] => list(key === undefined ? got : rec(got)[key]);
 
   /** state の続きを読む。state を書き換えていくので、途中で落ちても、読めた所までが残る */
   async function follow<T>(state: State<T>, path: string, listing: Listing<T>): Promise<void> {
@@ -69,21 +102,21 @@ export function openLists(
     const take = (got: unknown, query: string): boolean => {
       const page = pageIn(query);
       const found = rowsIn(got, key);
-      const kept = found.filter(
+      const wanted = found.filter(
         (row) => field === undefined || since === null || (time(row, field) ?? Infinity) >= since,
       );
-      for (const row of kept) {
+      wanted.forEach((row) => {
         const name = row[id] ?? row;
         if (rows.size < max || rows.has(name)) rows.set(name, shape(row));
         else state.cut = true;
-      }
+      });
       const link = nextOf(got);
       const more = link === undefined ? found.length === PAGE : link !== null;
-      if (kept.length < found.length) state.total = Infinity;
+      if (wanted.length < found.length) state.total = Infinity;
       // 最後のページまで詰まっていたら、その先を隠されている
       else if (!more && page === DEEPEST && found.length === PAGE) state.cut = true;
       else if (more && rows.size >= max) state.cut = true;
-      const ended = state.cut || !more || kept.length < found.length;
+      const ended = state.cut || !more || wanted.length < found.length;
       state.next = ended ? null : (link ?? `${asked}&page=${page + 1}`);
       return ended;
     };
@@ -104,15 +137,18 @@ export function openLists(
     let top: unknown;
     let width = FEW;
     let together = true;
+    // oxlint-disable-next-line no-restricted-syntax -- 次のページは、前のページの答えで決まる
     while (state.next !== null) {
       const query = state.next;
       const page = pageIn(query);
       // 上限までに要るページだけを読む
       const need = page + Math.ceil((max - rows.size) / PAGE);
-      const size = !together || page < 2 || last < LONG ? 1 : Math.min(width, last - page + 1, need - page);
+      const size =
+        !together || page < 2 || last < LONG ? 1 : Math.min(width, last - page + 1, need - page);
       if (size < 2) {
         let got: unknown;
         try {
+          // oxlint-disable-next-line no-await-in-loop -- 上と同じ
           got = await read(query);
         } catch (error) {
           if (refused(error)) return;
@@ -127,6 +163,7 @@ export function openLists(
       const queries = Array.from({ length: size }, (_, i) => at(query, page + i));
       let got: unknown[];
       try {
+        // oxlint-disable-next-line no-await-in-loop -- 上と同じ
         got = await pool(queries, size, read);
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 422) throw error;
@@ -135,20 +172,16 @@ export function openLists(
         continue;
       }
       // 同時に読んでいる間に新しい行が増えると、ページの境目の行が、どちらのページにも出ないことがある
+      // oxlint-disable-next-line no-await-in-loop -- 上と同じ
       const now = await newest();
       const moved = top !== now;
       top = now;
+      // oxlint-disable-next-line no-await-in-loop -- 上と同じ
       if (moved) got = await again(queries, read);
-      for (const [i, one] of got.entries()) if (take(one, queries[i] ?? '')) break;
+      // 最後まで読んだページで止まる
+      got.some((one, i) => take(one, queries[i] ?? ''));
       width = Math.min(width * 2, MANY);
     }
-  }
-
-  /** 前から 1 つずつ読めば、増えても同じ行がもう一度出るだけで、抜けない */
-  async function again(queries: readonly string[], read: (query: string) => Promise<unknown>): Promise<unknown[]> {
-    const got: unknown[] = [];
-    for (const query of queries) got.push(await read(query));
-    return got;
   }
 
   const start = <T>(path: string): State<T> => ({
@@ -157,7 +190,6 @@ export function openLists(
     total: Infinity,
     next: `${split(path).asked}&page=1`,
   });
-  const result = <T>({ rows, cut, total }: State<T>): Listed<T> => ({ rows: [...rows.values()], cut, total });
 
   async function pages<T>(path: string, listing: Listing<T>): Promise<Listed<T>> {
     const state = start<T>(path);
@@ -173,16 +205,19 @@ export function openLists(
     const until = Math.min(from, savedAt - SKEW);
     const { bare, asked } = split(path);
     const fresh = new Map<unknown, T>();
-    for (let next: string | null = `${asked}&page=1`; next !== null; ) {
+    // oxlint-disable-next-line no-restricted-syntax -- 次のページは、前のページの答えで決まる
+    for (let next: string | null = `${asked}&page=1`; next !== null;) {
+      // oxlint-disable-next-line no-await-in-loop -- 上と同じ
       const got = await api(`${bare}${next}`);
       const found = rowsIn(got, key);
-      if (key !== undefined && pageIn(next) === 1 && state.total !== Infinity) state.total = num(rec(got), 'total_count');
-      for (const row of found) {
+      if (key !== undefined && pageIn(next) === 1 && state.total !== Infinity)
+        state.total = num(rec(got), 'total_count');
+      found.forEach((row) => {
         const name = row[id] ?? row;
         // 前に読んでいない古い行は、続きか、上限の外にある
         if (state.rows.has(name)) state.rows.set(name, shape(row));
         else if ((time(row, 'created_at') ?? 0) >= savedAt - SKEW) fresh.set(name, shape(row));
-      }
+      });
       const link = nextOf(got);
       const more = link === undefined ? found.length === PAGE : link !== null;
       const ended = !more || found.some((row) => (time(row, field) ?? 0) < until);
@@ -197,7 +232,7 @@ export function openLists(
   }
 
   async function kept<T>(path: string, listing: Listing<T>): Promise<Listed<T>> {
-    const file = join(cache, `list-${path.replaceAll(/\W+/g, '-')}.json.gz`);
+    const file = join(cache, `list-${path.replaceAll(/\W+/gu, '-')}.json.gz`);
     const key = JSON.stringify(['1', path, since, listing.max ?? maxRows]);
     files.add(file);
     const startedAt = Date.now();
@@ -212,8 +247,14 @@ export function openLists(
       await follow(state, path, listing);
     } finally {
       const { rows, cut, total, next } = state;
-      if (rows.size > 0)
-        await save<Saved<T>>(file, key, { startedAt, rows: [...rows], cut, total: total === Infinity ? null : total, next });
+      const left: Saved<T> = {
+        startedAt,
+        rows: [...rows],
+        cut,
+        total: total === Infinity ? null : total,
+        next,
+      };
+      if (rows.size > 0) await save(file, key, left);
     }
     return result(state);
   }

@@ -22,7 +22,12 @@ export default defineConfig({
   audience: 'internal',
   tz: 9,
   repos: [
-    { repo: 'aozame-io/soroe', ci: 'ci.yml', humanMergeLabel: 'release', ...(clone === undefined ? {} : { clone }) },
+    {
+      repo: 'aozame-io/soroe',
+      ci: 'ci.yml',
+      humanMergeLabel: 'release',
+      ...(clone === undefined ? {} : { clone }),
+    },
     'aozame-io/sodatsu',
   ],
   plugins: standard({ with: 'all', ai: labels, labels: groups }),

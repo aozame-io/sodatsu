@@ -1,8 +1,9 @@
 /** GitHub や npm の答え（形を決められない JSON）から、値を型つきで取り出す。 */
 export type Json = Record<string, unknown>;
 
-export const rec = (value: unknown): Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Json) : {};
+const isJson = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+export const rec = (value: unknown): Json => (isJson(value) ? value : {});
 export const list = (value: unknown): Json[] => (Array.isArray(value) ? value.map(rec) : []);
 export const str = (from: Json, key: string): string => {
   const value = from[key];

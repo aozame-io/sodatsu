@@ -14,7 +14,6 @@ import { direct } from './direct.ts';
 import { goals } from './goals.ts';
 import { issues } from './issues.ts';
 import { type LabelGroups, labels } from './labels.ts';
-import { narrowed } from './narrowed.ts';
 import { openPulls } from './openPulls.ts';
 import { outcome } from './outcome.ts';
 import { output } from './output.ts';
@@ -74,26 +73,40 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
 ];
 
 /** そのまま公開のレポートに出してよいもの。authors は人の名前が出るので入れない */
-for (const { plugin } of list({})) if (plugin !== authors) ship(plugin);
+list({}).forEach(({ plugin }) => {
+  if (plugin !== authors) ship(plugin);
+});
 
 /** 最初は出さないものの名前 */
-export const EXTRA: readonly string[] = list({}).flatMap(({ plugin, extra }) => (extra ? [plugin.name] : []));
+export const EXTRA: readonly string[] = list({}).flatMap(({ plugin, extra }) =>
+  extra ? [plugin.name] : [],
+);
 
 /** sodatsu に付いてくるプラグイン。with に名前を書くと足せて、without に書くと外せる */
 export function standard(options: StandardOptions = {}): Plugin[] {
   const { with: wanted = [], without = [] } = options;
   const all = list(options);
   const names = all.map(({ plugin }) => plugin.name);
-  const wrong = [...(wanted === 'all' ? [] : wanted), ...without].find((name) => !names.includes(name));
+  const wrong = [...(wanted === 'all' ? [] : wanted), ...without].find(
+    (name) => !names.includes(name),
+  );
   if (wrong !== undefined)
-    throw new UsageError(`standard() に「${wrong}」という名前のプラグインは無い。あるもの: ${names.join('、')}`);
+    throw new UsageError(
+      `standard() に「${wrong}」という名前のプラグインは無い。あるもの: ${names.join('、')}`,
+    );
   const chosen = (name: string): boolean =>
-    wanted === 'all' || wanted.includes(name) || (name === 'labels' && options.labels !== undefined);
+    wanted === 'all' ||
+    wanted.includes(name) ||
+    (name === 'labels' && options.labels !== undefined);
   return all
-    .filter(({ plugin, extra }) => (extra !== true || chosen(plugin.name)) && !without.includes(plugin.name))
+    .filter(
+      ({ plugin, extra }) =>
+        (extra !== true || chosen(plugin.name)) && !without.includes(plugin.name),
+    )
     .map(({ plugin }) => plugin);
 }
 
+export { narrowed } from './narrowed.ts';
 export { isStandard } from './shipped.ts';
 export type { AiLabels, LabelGroups };
 export {
@@ -112,7 +125,6 @@ export {
   goals,
   issues,
   labels,
-  narrowed,
   openPulls,
   outcome,
   output,

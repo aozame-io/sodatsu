@@ -14,7 +14,7 @@ import {
   weightOf,
 } from '../rules.ts';
 
-export type ChangedFile = Pick<FileData, 'name' | 'additions' | 'deletions'>;
+type ChangedFile = Pick<FileData, 'name' | 'additions' | 'deletions'>;
 export type PullCommit = Pick<CommitData, 'sha' | 'merge' | 'message'> & { at: number | null };
 
 export type Pull = {

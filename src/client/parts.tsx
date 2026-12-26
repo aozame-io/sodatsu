@@ -1,9 +1,10 @@
 /** 見せ方が一緒に使う部品。 */
 import { Badge, Button, Drawer, Link, List, Meter, Muted, Select, Stack } from '@soroe/ui/preact';
-import { type ComponentChildren, createContext } from 'preact';
-import { useContext, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 
 import type { Finding } from '../plugin.ts';
+import { rowsIn } from '../view/merge.ts';
 import {
   clock,
   date,
@@ -15,39 +16,9 @@ import {
   spanName,
   titleOf,
 } from '../view/metrics.ts';
-import { rowsIn } from '../view/merge.ts';
-import type { PullRow, Rows } from '../view/rows.ts';
-import type { Screen } from '../view/screen.ts';
-import type { View } from '../view/view.ts';
-
-export type Links = { home: string; repos: readonly { name: string; href: string }[] };
-export type App = {
-  screen: Screen;
-  /** ほかのリポジトリのページ。リポジトリが 1 つなら空 */
-  links: Links;
-  view: View;
-  setView: (view: View) => void;
-  openPull: (pull: PullRow) => void;
-};
-export const AppContext = createContext<App>(null as unknown as App);
-export const useApp = (): App => useContext(AppContext);
-/** PR を 1 本ずつ見せる画面で使う。公開向けのレポートでは、その画面を選べない */
-export function useRows(): Rows {
-  const { rows } = useApp().screen;
-  if (rows === null) throw new Error('公開向けのレポートには、PR が 1 本ずつは入っていない');
-  return rows;
-}
-
-/** リポジトリの短い名前。持ち主だけが違うものがあれば、全部を出す */
-export function shortName(repo: string, all: readonly { name: string }[]): string {
-  const last = (name: string): string => name.split('/')[1] ?? name;
-  return all.filter(({ name }) => last(name) === last(repo)).length > 1 ? repo : last(repo);
-}
-/** まとめのページでだけ、どのリポジトリのものかを言う */
-export function useRepoName(): (repo: string) => string {
-  const { screen, links } = useApp();
-  return (repo) => (screen.repo === null ? shortName(repo, links.repos) : '');
-}
+import type { PullRow } from '../view/rows.ts';
+import { useApp, AppContext, useRepoName, useRows } from './context.ts';
+import { DRAWER } from './drawers.ts';
 
 /** まとめのページで、1 つのリポジトリの行だけに絞れるようにする */
 export function RepoFilter({ children }: { children: ComponentChildren }) {
@@ -59,7 +30,11 @@ export function RepoFilter({ children }: { children: ComponentChildren }) {
   const branch = screen.members.find((one) => one.repo === repo)?.branch ?? rows.branch;
   return (
     <Stack gap="l">
-      <Select aria-label="リポジトリで絞る" value={repo} onChange={(e) => setRepo(e.currentTarget.value)}>
+      <Select
+        aria-label="リポジトリで絞る"
+        value={repo}
+        onChange={(e) => setRepo(e.currentTarget.value)}
+      >
         <option value="">どのリポジトリも</option>
         {links.repos.map(({ name }) => (
           <option key={name} value={name}>
@@ -67,7 +42,10 @@ export function RepoFilter({ children }: { children: ComponentChildren }) {
           </option>
         ))}
       </Select>
-      <AppContext.Provider value={{ ...app, screen: { ...screen, branch, rows: { ...rows, branch } } }}>
+      <AppContext.Provider
+        // oxlint-disable-next-line react/jsx-no-constructed-context-values -- 絞ったときだけ描き直す所なので、作り直しても困らない
+        value={{ ...app, screen: { ...screen, branch, rows: { ...rows, branch } } }}
+      >
         <div key={repo}>{children}</div>
       </AppContext.Provider>
     </Stack>
@@ -80,9 +58,9 @@ const TONES = {
   neutral: { tone: 'neutral', text: '変わった' },
   thin: { tone: 'neutral', text: '数が足りない' },
 } as const;
-export const ToneBadge = ({ tone }: { tone: Finding['tone'] }) => (
-  <Badge tone={TONES[tone].tone}>{TONES[tone].text}</Badge>
-);
+export function ToneBadge({ tone }: { tone: Finding['tone'] }) {
+  return <Badge tone={TONES[tone].tone}>{TONES[tone].text}</Badge>;
+}
 
 /** 直近と、その前。押すと、その棒の数字が下に出る */
 export function HalfBars({ metric }: { metric: Metric }) {
@@ -116,7 +94,9 @@ export function HalfBars({ metric }: { metric: Metric }) {
             aria-pressed={picked === i}
             aria-label={words(i)}
             onClick={() => setPicked(picked === i ? null : i)}
-            onPointerEnter={(e) => e.pointerType === 'mouse' && setPicked(i)}
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') setPicked(i);
+            }}
           >
             {bar.value === null || bar.value === 0 ? null : (
               <i style={{ height: `${(bar.value / max) * 100}%` }} />
@@ -158,12 +138,21 @@ export function PullLink({ pull }: { pull: PullRow }) {
   );
 }
 
-export function PullList({ items, max = 3 }: { items: readonly { pull: PullRow; note: string }[]; max?: number }) {
+export function PullList({
+  items,
+  max = 3,
+}: {
+  items: readonly { pull: PullRow; note: string }[];
+  max?: number;
+}) {
   const [shown, setShown] = useState(max);
   const nameOf = useRepoName();
   return (
     <div>
-      <List label="PR" items={items.slice(0, shown).map((item) => ({ id: String(item.pull.id), ...item }))}>
+      <List
+        label="PR"
+        items={items.slice(0, shown).map((item) => ({ id: String(item.pull.id), ...item }))}
+      >
         {({ pull, note }) => (
           <div class="item">
             <PullLink pull={pull} />
@@ -179,10 +168,6 @@ export function PullList({ items, max = 3 }: { items: readonly { pull: PullRow; 
     </div>
   );
 }
-
-const DRAWER = 'pull-drawer';
-export const showPull = (): void =>
-  (document.getElementById(DRAWER) as HTMLDialogElement | null)?.showModal();
 
 /** PR 1 本の一生 */
 export function PullDrawer({ pull }: { pull: PullRow | null }) {
@@ -233,7 +218,11 @@ export function PullDrawer({ pull }: { pull: PullRow | null }) {
               {runs.map((run) => `${run.ok ? '通った' : '落ちた'} ${long(run.minutes)}`).join('、')}
             </p>
           )}
-          <Link href={`https://github.com/${pull.repo}/pull/${pull.number}`} target="_blank" rel="noopener">
+          <Link
+            href={`https://github.com/${pull.repo}/pull/${pull.number}`}
+            target="_blank"
+            rel="noopener"
+          >
             GitHub で #{pull.number} を開く
           </Link>
         </Stack>

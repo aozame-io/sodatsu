@@ -1,6 +1,6 @@
 import { RepeatIcon } from '@soroe/icons/preact';
 
-import type { Red, Run } from '../github/repo.ts';
+import type { Red, Run } from '../github/runs.ts';
 import { median, numbers, percent, round1 } from '../math.ts';
 import { perBucket } from '../period.ts';
 import { definePlugin } from '../plugin.ts';
@@ -74,10 +74,15 @@ export const rework = definePlugin<Data>({
     ];
   },
   overview: (all) => [
-    perRepo('全期間', ['既定ブランチの CI 落ち（%）', 'PR の CI 落ち（%）', '赤かった区間'], all, (data) => [
-      failRate(data.flatMap((d) => d.mainRuns)),
-      failRate(data.flatMap((d) => d.pullRuns)),
-      data.reduce((s, d) => s + d.red.length, 0),
-    ]),
+    perRepo(
+      '全期間',
+      ['既定ブランチの CI 落ち（%）', 'PR の CI 落ち（%）', '赤かった区間'],
+      all,
+      (data) => [
+        failRate(data.flatMap((d) => d.mainRuns)),
+        failRate(data.flatMap((d) => d.pullRuns)),
+        data.reduce((s, d) => s + d.red.length, 0),
+      ],
+    ),
   ],
 });
