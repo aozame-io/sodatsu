@@ -40,7 +40,7 @@ export type RunRow = {
   pull: number | null;
 };
 /** PR を使わずに、既定ブランチへ入れた変更 */
-export type DirectRow = {
+type DirectRow = {
   repo: string;
   sha: string;
   title: string;

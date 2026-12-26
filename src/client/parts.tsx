@@ -76,10 +76,15 @@ export function HalfBars({ metric }: { metric: Metric }) {
       // 1 本の棒は「その前」か「直近」のどちらかなので、重ねても足されない。並べると棒が半分の太さになる
       stacked
       label={`${titleOf(metric, screen.branch)}の動き`}
-      data={bars.map((bar, i) => ({
-        from: time(bar.from),
-        [i < bars.length / 2 ? 'prev' : 'last']: bar.value,
-      }))}
+      data={bars.map((bar, i) => {
+        const key = i < bars.length / 2 ? 'prev' : 'last';
+        return {
+          from: time(bar.from),
+          [key]: bar.value,
+          // 本数のグラフでは、同じ数を 2 回言うことになる
+          ...(metric.id === 'merged' ? {} : { [`${key}Of`]: `${bar.count}${metric.counter}から` }),
+        };
+      })}
       x="from"
       xLabel="ここから"
       series={[
@@ -87,8 +92,9 @@ export function HalfBars({ metric }: { metric: Metric }) {
           key: 'prev',
           label: `その前の${spanName(view.hours)}`,
           color: 'var(--najimu-base-gray-400)',
+          note: 'prevOf',
         },
-        { key: 'last', label: `直近${spanName(view.hours)}`, color: 1 },
+        { key: 'last', label: `直近${spanName(view.hours)}`, color: 1, note: 'lastOf' },
       ]}
       format={put}
       marks={goal === undefined ? [] : [{ value: goal, label: `目標 ${put(goal)}` }]}

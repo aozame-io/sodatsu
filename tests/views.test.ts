@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { rowsBy } from '../src/client/hours.ts';
+import { redIn, redMinutes } from '../src/client/hours.ts';
 import { LIMITS } from '../src/findings.ts';
 import { GROUPS, standard } from '../src/index.ts';
 import { keysOf } from '../src/keys.ts';
@@ -44,19 +44,12 @@ describe('画面の数字', () => {
   });
 });
 
-test('時間の行: 赤い区間は時間の境目で切り、今より先には延ばさない', () => {
-  const from = Date.UTC(2026, 0, 10, 10, 40);
-  const hours = rowsBy(
-    rowsOf({ first: from, red: [{ repo: 'acme/web', from, to: null }], pulls: [pull(1, 1)] }),
-    'hour',
-  );
-  expect(hours.map((h) => h.red.map((r) => (r.to - r.from) / 60_000))).toEqual([[30], [60], [20]]);
-  expect(hours.map((h) => h.pulls.length)).toEqual([0, 1, 0]);
-});
-
-test('長いリポジトリでは、1 日を 1 行にする', () => {
-  const days = rowsBy(rowsOf({ first: NOW - 48 * HOUR, pulls: [pull(1, 1), pull(2, 30)] }), 'day');
-  expect(days.map((d) => d.pulls.map(({ number }) => number))).toEqual([[1], [2], []]);
+test('赤い区間は行の境目で切り、いまも赤いものは、今より先には延ばさない', () => {
+  const from = NOW - 110 * 60_000;
+  const rows = rowsOf({ red: [{ repo: 'acme/web', from, to: null }] });
+  const slots = [0, 1, 2, 3].map((i) => NOW - 140 * 60_000 + i * HOUR);
+  const red = slots.map((at) => redMinutes(redIn(rows, at, at + HOUR)));
+  expect(red).toEqual([30, 60, 20, 0]);
 });
 
 describe('設定の view', () => {

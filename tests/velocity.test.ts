@@ -196,7 +196,7 @@ describe('積み上げの棒', () => {
         h(Fragment, null, stacked({ type: 'stacked', title: '型', unit: '本', series, points })),
       );
     const html = draw(
-      ['<b>', 'その他'],
+      ['<u>', 'その他'],
       [
         { label: '06/01', values: [2, 1] },
         { label: '06/02', values: [0, 0] },
@@ -206,7 +206,7 @@ describe('積み上げの棒', () => {
     const cells = [...html.matchAll(/<t[hd][^>]*>([^<]*)<\/t[hd]>/gu)].map((found) => found[1]);
     expect(cells).toEqual([
       '時期',
-      '&lt;b>',
+      '&lt;u>',
       'その他',
       '06/01',
       '2本',
@@ -216,7 +216,7 @@ describe('積み上げの棒', () => {
       '0本',
     ]);
     expect(html).toContain('#8a8a8a');
-    expect(html).not.toContain('<b>');
+    expect(html).not.toContain('<u>');
     expect(draw(['a'], [])).toContain('まだ数字が無い');
   });
 
