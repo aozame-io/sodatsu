@@ -142,7 +142,10 @@ describe('git のフック', () => {
       { cwd: dir, env, stdio: 'ignore' },
     );
     const hook = (input: object, tool = 'claude-code') =>
-      execFileSync('node', [script, 'hook', '--tool', tool], { env, input: JSON.stringify(input) });
+      execFileSync(process.execPath, [script, 'hook', '--tool', tool], {
+        env,
+        input: JSON.stringify(input),
+      });
     return { git, hook, state: env.AI_WORK_DIR };
   }
 

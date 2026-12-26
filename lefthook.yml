@@ -1,4 +1,4 @@
-# git のフック。`bun install` が .git/hooks に入れる（入れ直すときは `bunx lefthook install`）。
+# git のフック。`bun install` が .git/hooks に入れる（入れ直すときは `bunx --bun lefthook install`）。
 # 承知で飛ばすときだけ LEFTHOOK=0 を付ける。AI の作業時間も書かれなくなる。
 # @aozame/dev-tools の lefthook.yml は mise のタスクを呼ぶ。ここは mise を使わないので、読み込まない
 
@@ -33,9 +33,9 @@ pre-push:
 prepare-commit-msg:
   jobs:
     - name: ai-work
-      run: node src/record.ts prepare {1} || true
+      run: bun src/record.ts prepare {1} || true
 
 post-commit:
   jobs:
     - name: ai-work
-      run: node src/record.ts committed || true
+      run: bun src/record.ts committed || true
