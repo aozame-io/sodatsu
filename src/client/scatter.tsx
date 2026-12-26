@@ -46,8 +46,7 @@ export function Scatter({
       group="kind"
       groupLabel="結果"
       series={chosen.size === pulls.length ? CHOSEN : [REST, ...CHOSEN]}
-      selected={null}
-      onSelect={(id) => {
+      onOpen={(id) => {
         const pr = pulls.find((one) => String(one.id) === id);
         if (pr !== undefined) openPull(pr);
       }}
