@@ -113,7 +113,7 @@ describe('git のフック', () => {
       CODEX_THREAD_ID: ____,
       ...rest
     } = process.env;
-    const env = { ...rest, AI_WORK_DIR: join(dir, 'state'), LEFTHOOK_QUIET: 'summary' };
+    const env = { ...rest, AI_WORK_DIR: join(dir, 'state'), LEFTHOOK_OUTPUT: 'failure' };
     const git = (args: string[], more: Record<string, string> = {}) =>
       execFileSync(
         'git',
