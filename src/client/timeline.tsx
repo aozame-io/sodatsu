@@ -98,6 +98,7 @@ function Hours() {
       <EventTimeline
         label="入ったものと、壊れていた時間"
         newestFirst
+        open={1}
         unit={screen.bucket}
         weekStart={1}
         from={wall(rows.first)}
