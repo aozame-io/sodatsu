@@ -71,7 +71,7 @@ function Repos({ id }: { id: MetricId }) {
   const max =
     metric.kind === 'percent' ? 100 : Math.max(1, ...shown.map(({ last }) => last.value ?? 0));
   const put = (value: number | null): string =>
-    value === null || Number.isNaN(value) ? '—' : `${show(value)}${metric.unit}`;
+    value === null ? '—' : `${show(value)}${metric.unit}`;
   const all = rows.at(-1);
   return (
     <Stack gap="l">
@@ -80,21 +80,18 @@ function Repos({ id }: { id: MetricId }) {
         max={max}
         format={put}
         items={shown.map(({ name, href, last, prev, finding }) => ({
-          // 数字が無いのと 0 は違うので、0 にはしない
-          value: last.value ?? Number.NaN,
-          label: (
-            <Stack row gap="s">
-              {href === undefined ? <strong>{name}</strong> : <Link href={href}>{name}</Link>}
+          value: last.value,
+          label: href === undefined ? <strong>{name}</strong> : <Link href={href}>{name}</Link>,
+          note: (
+            <>
               {finding === null || finding.tone === 'thin' ? null : (
                 <ToneBadge tone={finding.tone} />
-              )}
-              <Muted>
-                その前は {put(prev.value)}
-                {total || last.count === 0 || last.count >= ENOUGH
-                  ? ''
-                  : `。数えたのは ${last.count}${metric.counter}だけ`}
-              </Muted>
-            </Stack>
+              )}{' '}
+              その前は {put(prev.value)}
+              {total || last.count === 0 || last.count >= ENOUGH
+                ? ''
+                : `。数えたのは ${last.count}${metric.counter}だけ`}
+            </>
           ),
         }))}
       />
@@ -154,7 +151,7 @@ function Viewpoints() {
     <Stack gap="s">
       <BarList
         label="種類ごとの、一発で通った割合"
-        items={groups.map(({ name, value }) => ({ label: name, value: value ?? 0 }))}
+        items={groups.map(({ name, value }) => ({ label: name, value }))}
         max={100}
         format={(value) => `${show(value)}%`}
       />

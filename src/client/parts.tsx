@@ -71,35 +71,29 @@ export function HalfBars({ metric }: { metric: Metric }) {
     if (daily) return date(at, tz);
     return dayOf(at, tz) === dayOf(now, tz) ? clock(at, tz) : `${date(at, tz)} ${clock(at, tz)}`;
   };
+  const title = titleOf(metric, screen.branch);
   return (
-    <BarChart
-      // 1 本の棒は「その前」か「直近」のどちらかなので、重ねても足されない。並べると棒が半分の太さになる
-      stacked
-      label={`${titleOf(metric, screen.branch)}の動き`}
-      data={bars.map((bar, i) => {
-        const key = i < bars.length / 2 ? 'prev' : 'last';
-        return {
+    <Stack gap="s">
+      <Muted>
+        灰色はその前の{spanName(view.hours)}、色の付いた棒は直近{spanName(view.hours)}
+      </Muted>
+      <BarChart
+        label={`${title}の動き`}
+        data={bars.map((bar, i) => ({
           from: time(bar.from),
-          [key]: bar.value,
+          value: bar.value,
           // 本数のグラフでは、同じ数を 2 回言うことになる
-          ...(metric.id === 'merged' ? {} : { [`${key}Of`]: `${bar.count}${metric.counter}から` }),
-        };
-      })}
-      x="from"
-      xLabel="ここから"
-      series={[
-        {
-          key: 'prev',
-          label: `その前の${spanName(view.hours)}`,
-          color: 'var(--najimu-base-gray-400)',
-          note: 'prevOf',
-        },
-        { key: 'last', label: `直近${spanName(view.hours)}`, color: 1, note: 'lastOf' },
-      ]}
-      format={put}
-      marks={goal === undefined ? [] : [{ value: goal, label: `目標 ${put(goal)}` }]}
-      height={120}
-    />
+          ...(metric.id === 'merged' ? {} : { of: `${bar.count}${metric.counter}から` }),
+          ...(i < bars.length / 2 ? { color: 'var(--najimu-base-gray-400)' } : {}),
+        }))}
+        x="from"
+        xLabel="ここから"
+        series={[{ key: 'value', label: title, note: 'of', rowColor: 'color' }]}
+        format={put}
+        marks={goal === undefined ? [] : [{ value: goal, label: `目標 ${put(goal)}` }]}
+        height={120}
+      />
+    </Stack>
   );
 }
 
