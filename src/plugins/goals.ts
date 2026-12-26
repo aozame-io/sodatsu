@@ -1,4 +1,4 @@
-import { FlagIcon } from '@soroe/icons/preact';
+import { FlagIcon } from '@najimu/icons/preact';
 
 import type { RepoOptions } from '../github/repo.ts';
 import { round1 } from '../math.ts';

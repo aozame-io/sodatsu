@@ -1,5 +1,5 @@
 /** AI の作業の時間・モデル・ツール。記録（AI-Work の行）の読み書きは src/data/aiWork.ts、測るのは src/record.ts。 */
-import { ComponentIcon, SparklesIcon } from '@soroe/icons/preact';
+import { ComponentIcon, SparklesIcon } from '@najimu/icons/preact';
 
 import { type AiWork, parseWork } from '../data/aiWork.ts';
 import type { Pull } from '../github/pulls.ts';

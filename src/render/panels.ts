@@ -1,10 +1,10 @@
-/** パネルを、Soroe UI の部品にする。 */
-import { Card, Grid, Muted, Stat, Table } from '@soroe/ui/preact';
+/** パネルを、Najimu の部品にする。 */
+import { Card, Grid, Muted, Stat, Table } from '@najimu/ui/preact';
 import { type ComponentChild, h } from 'preact';
 
 import type { Period } from '../period.ts';
 import type { Cell, Panel } from '../plugin.ts';
-import { bars, legend, line, rows, stacked } from './charts.ts';
+import { chart, stacked } from './charts.ts';
 
 const cell = (value: Cell, unit = ''): string => {
   if (value === null) return '—';
@@ -28,33 +28,6 @@ function versus({ value, unit, compare }: StatPanel, label: string): object {
 
 const card = (title: string, body: ComponentChild): ComponentChild =>
   h(Card, { title, level: 3 }, body);
-
-function chart(panel: Extract<Panel, { type: 'line' | 'bars' }>): ComponentChild {
-  const draw = panel.type === 'line' ? line : panel.horizontal === true ? rows : bars;
-  const svg = draw(panel.points, panel.unit ?? '');
-  return card(
-    panel.title,
-    svg === ''
-      ? h(Muted, null, 'まだ数字が無い')
-      : h('div', { class: 'chart', dangerouslySetInnerHTML: { __html: svg } }),
-  );
-}
-
-function stack({
-  title,
-  unit,
-  series,
-  points,
-}: Extract<Panel, { type: 'stacked' }>): ComponentChild {
-  const svg = stacked(series, points, unit ?? '');
-  const inner = `${legend(series)}${svg}`;
-  return card(
-    title,
-    svg === ''
-      ? h(Muted, null, 'まだ数字が無い')
-      : h('div', { class: 'chart', dangerouslySetInnerHTML: { __html: inner } }),
-  );
-}
 
 function table({ title, head, rows: body }: Extract<Panel, { type: 'table' }>): ComponentChild {
   const headRow = head.map((text, i) => h('th', { scope: 'col', class: i > 0 ? 'num' : '' }, text));
@@ -85,10 +58,10 @@ function one(panel: Panel, period: Period): ComponentChild {
     }
     case 'line':
     case 'bars': {
-      return chart(panel);
+      return card(panel.title, chart(panel));
     }
     case 'stacked': {
-      return stack(panel);
+      return card(panel.title, stacked(panel));
     }
     case 'table': {
       return table(panel);

@@ -1,86 +1,52 @@
 /** 点の散布図と、次に見る PR の一覧。 */
+import { ScatterChart } from '@najimu/charts/preact';
 import { type ComponentChild, h } from 'preact';
 
 import { type Scored, type RiskOptions, type Open, type Band, inOrder, holdOf } from './risk.ts';
 
-const W = 720;
-const H = 240;
-const LEFT = 56;
-const FLOOR = H - 26;
-
-const y = (score: number): number => 10 + (1 - score) * (FLOOR - 10);
-
-/** 横がマージした時刻、縦が点。既定ブランチが落ちた PR は、色と形（×）で分ける */
+/** 横が今から何日前か、縦が点。既定ブランチが落ちた PR は、色と形（輪）で分ける */
 export function dots(
   prs: readonly Scored[],
   { high, middle }: RiskOptions,
   branch: string,
-  tz: number,
+  now: number,
 ): ComponentChild {
   const known = prs.flatMap((pr) => (pr.merged === null ? [] : [{ ...pr, merged: pr.merged }]));
   if (known.length === 0) return h('p', null, '点の付いた、マージ済みの PR がまだ無い');
-  const from = Math.min(...known.map((pr) => pr.merged));
-  const span = Math.max(1, Math.max(...known.map((pr) => pr.merged)) - from);
-  const x = (at: number): number => LEFT + 10 + ((at - from) / span) * (W - LEFT - 20);
-  const when = (at: number): string => {
-    const iso = new Date(at + tz * 3_600_000).toISOString();
-    return `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
-  };
-  const guide = (score: number, label: string): ComponentChild => [
-    h('line', { x1: LEFT, x2: W, y1: y(score), y2: y(score), class: 'grid' }),
-    h('text', { x: LEFT - 6, y: y(score) + 4, 'text-anchor': 'end' }, label),
-  ];
-  // 落ちた PR を後から描いて、重なっても見えるようにする
-  const marks = known
-    .toSorted((a, b) => Number(a.brokeMain === true) - Number(b.brokeMain === true))
-    .map((pr) => {
-      const [cx, cy] = [x(pr.merged), y(pr.score)];
-      const broke = pr.brokeMain === true;
-      const result = broke
-        ? `${branch} の CI が落ちた`
-        : pr.brokeMain === null
-          ? '結果なし'
-          : '通った';
-      return h(
-        'g',
-        { 'data-tip': `#${pr.number} ${pr.title}: ${pr.score.toFixed(2)}、${result}` },
-        broke
-          ? h('path', {
-              d: `M${cx - 5},${cy - 5}l10,10m0,-10l-10,10`,
-              style: 'stroke:var(--soroe-danger);stroke-width:3;stroke-linecap:round',
-            })
-          : h('circle', {
-              cx,
-              cy,
-              r: 4,
-              style: 'fill:var(--soroe-accent);fill-opacity:.45;stroke:var(--soroe-surface)',
-            }),
-        h('circle', { cx, cy, r: 11, style: 'fill:transparent' }),
-      );
-    });
-  return h(
-    'div',
-    { class: 'chart' },
-    h(
-      'p',
-      null,
-      h('span', { style: 'color:var(--soroe-accent)' }, '●'),
-      ` ${branch} の CI が通った・結果なし　`,
-      h('strong', { style: 'color:var(--soroe-danger)' }, '✕'),
-      ` ${branch} の CI が落ちた`,
-    ),
-    h(
-      'svg',
-      { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'PR ごとの点と、マージした時刻' },
-      guide(0, '0'),
-      guide(middle, `中 ${middle}`),
-      guide(high, `高 ${high}`),
-      guide(1, '1'),
-      marks,
-      h('text', { x: LEFT, y: H - 6 }, when(from)),
-      h('text', { x: W, y: H - 6, 'text-anchor': 'end' }, when(from + span)),
-    ),
-  );
+  return h(ScatterChart, {
+    label: 'PR ごとの点と、マージした時期',
+    data: known.map((pr) => ({
+      id: String(pr.number),
+      name: `#${pr.number} ${pr.title}`,
+      days: (pr.merged - now) / 86_400_000,
+      score: pr.score,
+      result: pr.brokeMain === true ? 'broke' : 'passed',
+    })),
+    name: 'name',
+    nameLabel: 'PR',
+    x: {
+      key: 'days',
+      label: 'マージした時期',
+      max: 0,
+      format: (days) => (days === 0 ? '今' : `${Math.round(-days * 10) / 10}日前`),
+    },
+    y: { key: 'score', label: '点', min: 0, max: 1, format: { maximumFractionDigits: 2 } },
+    group: 'result',
+    groupLabel: '結果',
+    series: [
+      { key: 'passed', label: `${branch} の CI が通った・結果なし`, shape: 'dot' },
+      {
+        key: 'broke',
+        label: `${branch} の CI が落ちた`,
+        color: 'var(--najimu-danger)',
+        shape: 'ring',
+      },
+    ],
+    marks: [
+      { value: middle, label: `中 ${middle}` },
+      { value: high, label: `高 ${high}` },
+    ],
+  });
 }
 
 const waited = (from: number, now: number): string => {
@@ -122,7 +88,7 @@ export function next(
           ready.map((pr) =>
             h(
               'li',
-              { style: 'margin-block-end:var(--soroe-space-s)' },
+              { style: 'margin-block-end:var(--najimu-space-s)' },
               h('strong', null, mark(pr)),
               link(pr),
               `（${facts(pr)}）`,

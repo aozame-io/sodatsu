@@ -1,5 +1,5 @@
 /** リリースごとの中身と間隔、直後に入った直し。GitHub の Releases を正とし、無ければタグで代わりにする。 */
-import { TagIcon } from '@soroe/icons/preact';
+import { TagIcon } from '@najimu/icons/preact';
 
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';

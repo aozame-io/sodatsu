@@ -9,7 +9,7 @@ import {
   Select,
   Stack,
   Table,
-} from '@soroe/ui/preact';
+} from '@najimu/ui/preact';
 import { useState } from 'preact/hooks';
 
 import { keysOf } from '../keys.ts';

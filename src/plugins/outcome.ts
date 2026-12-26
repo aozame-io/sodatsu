@@ -1,4 +1,4 @@
-import { StarIcon } from '@soroe/icons/preact';
+import { StarIcon } from '@najimu/icons/preact';
 
 import { list, num, rec } from '../json.ts';
 import { sum } from '../math.ts';

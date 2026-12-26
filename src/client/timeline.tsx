@@ -1,4 +1,5 @@
 /** たどる: 1 時間（長いリポジトリでは 1 日か 1 週間）を 1 行にして、入った PR と、既定ブランチが赤かった時間と、リリースを重ねる。 */
+import { Timeline, TimelineItem } from '@najimu/dashboard/preact';
 import {
   CheckCheckIcon,
   CheckIcon,
@@ -6,8 +7,8 @@ import {
   LogInIcon,
   TagIcon,
   WarningIcon,
-} from '@soroe/icons/preact';
-import { Badge, Card, Heading, Link, List, Muted, Stack } from '@soroe/ui/preact';
+} from '@najimu/icons/preact';
+import { Card, Heading, Link, Muted, Stack } from '@najimu/ui/preact';
 import { type ComponentChildren, Fragment, type VNode } from 'preact';
 import { useState } from 'preact/hooks';
 
@@ -99,23 +100,24 @@ function Events({ hour }: { hour: Row }) {
   return (
     <div class="events">
       <Card>
-        {/* Soroe の Timeline は、題名が折り返すと印と線がずれるので、直るまで List で並べる */}
-        <List
-          label="この間にあったこと"
-          items={events.map((event, i) => ({ id: String(i), event }))}
-          empty={<Muted>この間に始まったことは無い</Muted>}
-        >
-          {({ event: { at, title, more, tone, icon } }) => (
-            <>
-              <Badge icon={icon} tone={tone ?? 'neutral'}>
-                {time(at)}
-              </Badge>
-              <span>
-                {title} {more === undefined || more === '' ? null : <Muted>{more}</Muted>}
-              </span>
-            </>
-          )}
-        </List>
+        {events.length === 0 ? (
+          <Muted>この間に始まったことは無い</Muted>
+        ) : (
+          <Timeline label="この間にあったこと">
+            {events.map(({ at, title, more, tone, icon }, i) => (
+              <TimelineItem
+                // oxlint-disable-next-line react/no-array-index-key -- 開いている間は、並びも数も変わらない
+                key={i}
+                title={title}
+                time={time(at)}
+                icon={icon}
+                {...(tone === undefined ? {} : { tone })}
+              >
+                {more === undefined || more === '' ? null : <Muted>{more}</Muted>}
+              </TimelineItem>
+            ))}
+          </Timeline>
+        )}
       </Card>
     </div>
   );
@@ -180,12 +182,12 @@ function Line({ hour, open, toggle }: { hour: Row; open: boolean; toggle: () => 
 export function TimelineView() {
   return (
     <RepoFilter>
-      <Timeline />
+      <Hours />
     </RepoFilter>
   );
 }
 
-function Timeline() {
+function Hours() {
   const { bucket } = useApp().screen;
   const rows = useRows();
   const hours = rowsBy(rows, bucket);

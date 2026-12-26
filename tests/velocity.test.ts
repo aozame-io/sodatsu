@@ -2,6 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { Fragment, h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
+
 import { build, type Page, type RepoOptions, velocity, write } from '../src/index.ts';
 import { pointsOf } from '../src/plugins/points.ts';
 import { stacked } from '../src/render/charts.ts';
@@ -188,26 +191,40 @@ describe('ポイント', () => {
 
 describe('積み上げの棒', () => {
   test('名前と数はエスケープし、「その他」は決まった色にする', () => {
-    const svg = stacked(
+    const draw = (series: string[], points: { label: string; values: number[] }[]) =>
+      renderToString(
+        h(Fragment, null, stacked({ type: 'stacked', title: '型', unit: '本', series, points })),
+      );
+    const html = draw(
       ['<b>', 'その他'],
       [
         { label: '06/01', values: [2, 1] },
         { label: '06/02', values: [0, 0] },
       ],
-      '本',
     );
-    expect(svg).toContain('data-tip="06/01: 3本（&lt;b&gt; 2、その他 1）"');
-    expect(svg).toContain('data-tip="06/02: 0本"');
-    expect(svg).toContain('fill:var(--rest)');
-    expect(svg).not.toContain('<b>');
-    expect(stacked(['a'], [], '')).toBe('');
+    // データの表に、どの数字もある
+    const cells = [...html.matchAll(/<t[hd][^>]*>([^<]*)<\/t[hd]>/gu)].map((found) => found[1]);
+    expect(cells).toEqual([
+      '時期',
+      '&lt;b>',
+      'その他',
+      '06/01',
+      '2本',
+      '1本',
+      '06/02',
+      '0本',
+      '0本',
+    ]);
+    expect(html).toContain('#8a8a8a');
+    expect(html).not.toContain('<b>');
+    expect(draw(['a'], [])).toContain('まだ数字が無い');
   });
 
   test('ページと JSON に出る', async () => {
     const { report } = await run({ pulls: [pull(1), pull(30)] });
     const out = await temp();
     await write(report, out);
-    expect(await readFile(join(out, 'index.html'), 'utf8')).toContain('積み上げの棒グラフ');
+    expect(await readFile(join(out, 'index.html'), 'utf8')).toContain('najimu-chart-bar');
     expect(await readFile(join(out, 'summary.json'), 'utf8')).toContain('"stacked"');
   });
 });

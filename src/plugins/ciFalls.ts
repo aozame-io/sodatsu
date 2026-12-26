@@ -1,4 +1,4 @@
-import { CircleXIcon } from '@soroe/icons/preact';
+import { CircleXIcon } from '@najimu/icons/preact';
 
 import { changes } from '../findings.ts';
 import type { Pull } from '../github/pulls.ts';

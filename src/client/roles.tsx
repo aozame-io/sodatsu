@@ -6,8 +6,8 @@ import {
   HeartIcon,
   UserIcon,
   UsersIcon,
-} from '@soroe/icons/preact';
-import { ChoiceCard, Choices, Drawer, Muted, Stack, useToast } from '@soroe/ui/preact';
+} from '@najimu/icons/preact';
+import { ChoiceCard, Choices, Drawer, Muted, Stack, useToast } from '@najimu/ui/preact';
 
 import { keysOf } from '../keys.ts';
 import { type RoleId, ROLES } from '../view/roles.ts';

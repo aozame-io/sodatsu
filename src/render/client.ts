@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const read = (path: string): Promise<string> => readFile(new URL(path, import.meta.url), 'utf8');
 
 async function make(): Promise<string> {
-  // Soroe UI のスタイルも一緒に出てくるが、html.ts が全部を入れているので使わない
+  // Najimu のスタイルも一緒に出てくるが、html.ts が全部を入れているので使わない
   const made = await Bun.build({
     entrypoints: [fileURLToPath(new URL('../client/main.tsx', import.meta.url))],
     target: 'browser',

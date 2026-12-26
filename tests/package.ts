@@ -58,11 +58,11 @@ export default defineConfig({
   const html = await readFile(join(project, 'report/index.html'), 'utf8');
   if (
     !html.includes('自作の本数') ||
-    !html.includes('soroe-stat') ||
-    !/soroe-badge[^>]*>自作の札/u.test(html)
+    !html.includes('najimu-stat') ||
+    !/najimu-badge[^>]*>自作の札/u.test(html)
   )
-    throw new Error('自作のパネルか、Soroe UI の部品が出ていない');
-  if (!/<script type="module">.{10000}/su.test(html) || !/\.scatter\s*\{/u.test(html))
+    throw new Error('自作のパネルか、Najimu の部品が出ていない');
+  if (!/<script type="module">.{10000}/su.test(html) || !/\.hour\s*\{/u.test(html))
     throw new Error('触れる見せ方の、プログラムかスタイルが入っていない');
   await $`bunx --bun --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
   // 記録のコマンドは、入れたものからも動く

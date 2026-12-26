@@ -1,4 +1,4 @@
-import { LightbulbIcon } from '@soroe/icons/preact';
+import { LightbulbIcon } from '@najimu/icons/preact';
 
 import { median, numbers, percent, round1, sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';

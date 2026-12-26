@@ -1,4 +1,4 @@
-import { RulerIcon } from '@soroe/icons/preact';
+import { RulerIcon } from '@najimu/icons/preact';
 
 import type { Size } from '../github/repo.ts';
 import { median, percent, sum } from '../math.ts';

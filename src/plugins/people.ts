@@ -1,4 +1,4 @@
-import { UsersIcon } from '@soroe/icons/preact';
+import { UsersIcon } from '@najimu/icons/preact';
 
 import { median, percent, round1 } from '../math.ts';
 import { definePlugin } from '../plugin.ts';

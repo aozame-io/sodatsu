@@ -1,4 +1,4 @@
-import { HistoryIcon } from '@soroe/icons/preact';
+import { HistoryIcon } from '@najimu/icons/preact';
 
 import { changes } from '../findings.ts';
 import { median, numbers, percent, quantile, round1, sum } from '../math.ts';

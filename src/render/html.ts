@@ -1,7 +1,6 @@
-/** ページを 1 枚の HTML にする。Soroe UI の部品を作るときに HTML にして、スタイルごと入れる。 */
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+/** ページを 1 枚の HTML にする。Najimu の部品を作るときに HTML にして、スタイルごと入れる。 */
 
+import { chartsJa } from '@najimu/charts/preact';
 import {
   AppLayout,
   Badge,
@@ -15,7 +14,7 @@ import {
   Notice,
   Stack,
   UiProvider,
-} from '@soroe/ui/preact';
+} from '@najimu/ui/preact';
 import { type ComponentChild, h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 
@@ -24,33 +23,19 @@ import type { Period } from '../period.ts';
 import { type Finding, GROUPS, OTHER } from '../plugin.ts';
 import type { Page, Report, Section } from '../report.ts';
 import { stamp } from '../time.ts';
-import { escape } from './charts.ts';
 import { client } from './client.ts';
 import { panelsOf } from './panels.ts';
+import { stylesFor } from './styles.ts';
 
-// Soroe と同じ Geist と Noto Sans JP。ネットが無いときは端末の書体になる
+// Najimu と同じ Geist と Noto Sans JP。ネットが無いときは端末の書体になる
 const FONTS =
   'https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;family=Noto+Sans+JP:wght@400..700&amp;display=swap';
-const PAGE_CSS = `
-:root{--soroe-font:"Geist","Noto Sans JP",system-ui,sans-serif}
-body{margin:0}
-[data-section]{scroll-margin-top:calc(var(--soroe-control-xl) + var(--soroe-space-l))}
-.js #report{display:none}
-.chart svg{width:100%;height:auto;display:block}.chart text{font-family:var(--soroe-font);font-size:11px;fill:var(--soroe-text-muted)}
-/* 狭い画面で縮めると、目盛りの字が読めない。縮めずに横へ送り、新しい右端から見せる */
-@media(max-width:640px){.chart{overflow-x:auto;direction:rtl}.chart>*{direction:ltr}.chart svg{min-width:620px}.chart text{font-size:14px}}
-.grid{stroke:var(--soroe-border)}.bar,.dot{fill:var(--soroe-accent)}.dot{stroke:var(--soroe-surface);stroke-width:2;opacity:0}g:hover>.dot{opacity:1}
-.hit{fill:transparent}g:hover>.hit{fill:var(--soroe-surface-hover)}.line{fill:none;stroke:var(--soroe-accent);stroke-width:2;stroke-linejoin:round}
-:root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--rest:#9a9a9a}
-@media(prefers-color-scheme:dark){:root{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--rest:#7d7d7d}}
-.legend{display:flex;flex-wrap:wrap;gap:var(--soroe-space-xs) var(--soroe-space-m);font-size:var(--soroe-text-s);margin-block-end:var(--soroe-space-s)}
-.legend i{display:inline-block;inline-size:10px;block-size:10px;border-radius:2px;margin-inline-end:var(--soroe-space-xs)}
-.hbars{display:grid;grid-template-columns:max-content 1fr max-content;gap:var(--soroe-space-xs) var(--soroe-space-m);align-items:center;font-size:var(--soroe-text-s)}
-.hbars i{display:block;block-size:var(--soroe-space-m);border-radius:0 var(--soroe-radius-s) var(--soroe-radius-s) 0;background:var(--soroe-accent);min-inline-size:2px}
-.hbars div:nth-child(3n),.num{font-variant-numeric:tabular-nums;text-align:end}
-#tip{position:fixed;pointer-events:none;background:var(--soroe-text);color:var(--soroe-bg);font-size:var(--soroe-text-s);padding:var(--soroe-space-2xs) var(--soroe-space-s);border-radius:var(--soroe-radius-s);display:none;z-index:9}
-@media print{.soroe-card,.soroe-stat{break-inside:avoid}}`;
-const TIP_JS = `const tip=document.getElementById('tip');document.addEventListener('pointermove',(e)=>{const g=e.target.closest&&e.target.closest('[data-tip]');if(!g){tip.style.display='none';return}tip.textContent=g.dataset.tip;tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY-32)+'px'});`;
+const escape = (text: string): string =>
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
 
 /** 触れる見せ方が動くまで、全部の指標を隠す。JavaScript が動かないか、途中で落ちたときは、隠さずに見せる */
 const BOOT_JS = `document.documentElement.classList.add('js');addEventListener('error',()=>{if(!document.getElementById('app')?.hasChildNodes())document.documentElement.classList.remove('js')})`;
@@ -230,8 +215,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
   const lead = `${stamp(period.now, period.tz)} 時点。「直近」は ${period.label}。グラフの 1 本は${period.bucketLabel}。${readingOf(page)}`;
   const body = h(
     UiProvider,
-    { locale: 'ja-JP', theme: 'system', words: { ja } },
-    h('div', { id: 'tip' }),
+    { locale: 'ja-JP', theme: 'system', words: { ja: [ja, chartsJa] } },
     h(AppLayout, {
       title: page.repo?.split('/')[1] ?? 'まとめ',
       width: 'l',
@@ -283,13 +267,13 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
   );
   const { screen } = page;
   const { script, style } = screen === null ? { script: '', style: '' } : await client();
-  const css = await readFile(fileURLToPath(import.meta.resolve('@soroe/ui/styles.css')), 'utf8');
+  const css = await stylesFor(screen !== null);
   return `<!DOCTYPE html>
-<html lang="ja" data-soroe-theme="system"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="ja" data-najimu-theme="system"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${escape(title)}</title>
 <link rel="stylesheet" href="${FONTS}">
-<style>${css}</style><style>${PAGE_CSS}${style}</style>${screen === null ? '' : `<script>${BOOT_JS}</script>`}</head>
-<body>${screen === null ? '' : '<div id="app"></div>'}<div id="report">${renderToString(body)}</div><script>${TIP_JS}</script>${
+<style>${css}${style}</style>${screen === null ? '' : `<script>${BOOT_JS}</script>`}</head>
+<body>${screen === null ? '' : '<div id="app"></div>'}<div id="report">${renderToString(body)}</div>${
     screen === null
       ? ''
       : `<script type="application/json" id="screen">${json({ ...screen, links })}</script><script type="module">${script}</script>`

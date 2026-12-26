@@ -1,4 +1,4 @@
-import { TruckIcon } from '@soroe/icons/preact';
+import { TruckIcon } from '@najimu/icons/preact';
 
 import { changes } from '../findings.ts';
 import { median, numbers, percent, quantile, round1 } from '../math.ts';

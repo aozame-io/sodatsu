@@ -1,5 +1,5 @@
 /** ラベルで分けて見る。 */
-import { BookmarkIcon } from '@soroe/icons/preact';
+import { BookmarkIcon } from '@najimu/icons/preact';
 
 import type { Pull } from '../github/pulls.ts';
 import type { Plugin } from '../plugin.ts';

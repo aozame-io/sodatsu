@@ -1,5 +1,5 @@
 /** GitHub の外にある課題（Jira、Linear など）。設定の files.tickets に書いたときだけ出す。 */
-import { ListChecksIcon } from '@soroe/icons/preact';
+import { ListChecksIcon } from '@najimu/icons/preact';
 
 import type { TicketData } from '../data/types.ts';
 import { changes } from '../findings.ts';

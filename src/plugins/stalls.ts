@@ -5,7 +5,7 @@
  *   夜や休みのように、何も起きていない区切りは停滞に数えない
  * - 停滞は、開いている PR があるのに、動いていた区切りが 2 つ以上続けてマージ無しだった所
  */
-import { PauseIcon } from '@soroe/icons/preact';
+import { PauseIcon } from '@najimu/icons/preact';
 
 import type { Pull } from '../github/pulls.ts';
 import type { Red, Run } from '../github/runs.ts';

@@ -1,5 +1,6 @@
 /** ボードに置くパネルの中身。 */
-import { Link, List, Meter, Muted, Stack, Stat } from '@soroe/ui/preact';
+import { BarList } from '@najimu/charts/preact';
+import { Link, List, Muted, Stack, Stat } from '@najimu/ui/preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
 import { ENOUGH } from '../findings.ts';
@@ -70,40 +71,46 @@ function Repos({ id }: { id: MetricId }) {
   const max =
     metric.kind === 'percent' ? 100 : Math.max(1, ...shown.map(({ last }) => last.value ?? 0));
   const put = (value: number | null): string =>
-    value === null ? '—' : `${show(value)}${metric.unit}`;
-  // 字の幅が違うと棒の長さもずれて比べられないので、いちばん長い字にそろえる
-  const wide = Math.max(
-    ...shown.map(({ last }) =>
-      // oxlint-disable-next-line typescript/no-misused-spread -- 数字と単位だけの短い字なので、組み合わせる絵文字などは無い
-      [...put(last.value)].reduce((sum, c) => sum + (c > 'ÿ' ? 1 : 0.65), 0),
-    ),
-  );
+    value === null || Number.isNaN(value) ? '—' : `${show(value)}${metric.unit}`;
+  const all = rows.at(-1);
   return (
-    <div class="versus" style={{ '--versus-text': `${wide}em` }}>
-      {rows.map(({ name, href, last, prev, finding }) => (
-        <div key={name}>
-          <div class="item">
-            {href === undefined ? <strong>{name}</strong> : <Link href={href}>{name}</Link>}
+    <Stack gap="l">
+      <BarList
+        label={`${nameOf(metric, screen.branch)}を、リポジトリごとに`}
+        max={max}
+        format={put}
+        items={shown.map(({ name, href, last, prev, finding }) => ({
+          // 数字が無いのと 0 は違うので、0 にはしない
+          value: last.value ?? Number.NaN,
+          label: (
             <Stack row gap="s">
+              {href === undefined ? <strong>{name}</strong> : <Link href={href}>{name}</Link>}
               {finding === null || finding.tone === 'thin' ? null : (
                 <ToneBadge tone={finding.tone} />
               )}
-              {total && href === undefined ? <span class="digits">{put(last.value)}</span> : null}
-              <Muted>その前は {put(prev.value)}</Muted>
+              <Muted>
+                その前は {put(prev.value)}
+                {total || last.count === 0 || last.count >= ENOUGH
+                  ? ''
+                  : `。数えたのは ${last.count}${metric.counter}だけ`}
+              </Muted>
             </Stack>
-          </div>
-          {total && href === undefined ? null : (
-            <Meter label={name} value={last.value ?? 0} max={max} text={put(last.value)} />
-          )}
-          {id === 'merged' || last.count === 0 || last.count >= ENOUGH ? null : (
-            <Muted>
-              数えたのは {last.count}
-              {metric.counter}だけ
-            </Muted>
-          )}
+          ),
+        }))}
+      />
+      {total && all !== undefined ? (
+        <div class="item">
+          <strong>{all.name}</strong>
+          <Stack row gap="s">
+            {all.finding === null || all.finding.tone === 'thin' ? null : (
+              <ToneBadge tone={all.finding.tone} />
+            )}
+            <span class="digits">{put(all.last.value)}</span>
+            <Muted>その前は {put(all.prev.value)}</Muted>
+          </Stack>
         </div>
-      ))}
-    </div>
+      ) : null}
+    </Stack>
   );
 }
 
@@ -145,12 +152,12 @@ function Viewpoints() {
   const groups = useApp().screen.viewpoints.filter(({ count }) => count >= ENOUGH);
   return (
     <Stack gap="s">
-      {groups.map(({ name, value }) => (
-        <div key={name}>
-          <span>{name}</span>
-          <Meter label={name} value={value ?? 0} max={100} text={`${show(value ?? 0)}%`} />
-        </div>
-      ))}
+      <BarList
+        label="種類ごとの、一発で通った割合"
+        items={groups.map(({ name, value }) => ({ label: name, value: value ?? 0 }))}
+        max={100}
+        format={(value) => `${show(value)}%`}
+      />
       <Muted>全期間。{ENOUGH}本以上ある種類だけ</Muted>
     </Stack>
   );

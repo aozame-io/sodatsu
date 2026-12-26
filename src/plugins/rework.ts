@@ -1,4 +1,4 @@
-import { RepeatIcon } from '@soroe/icons/preact';
+import { RepeatIcon } from '@najimu/icons/preact';
 
 import type { Red, Run } from '../github/runs.ts';
 import { median, numbers, percent, round1 } from '../math.ts';

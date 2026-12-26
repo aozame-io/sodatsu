@@ -1,5 +1,5 @@
 /** 開いたままの PR の数と、ほかの PR の上に積んだ PR。 */
-import { InboxIcon } from '@soroe/icons/preact';
+import { InboxIcon } from '@najimu/icons/preact';
 
 import type { Pull } from '../github/pulls.ts';
 import type { Point } from '../period.ts';
