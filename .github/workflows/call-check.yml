@@ -1,0 +1,63 @@
+name: npm 無しで CI から呼ぶ
+on:
+  push:
+    branches: [claude/ci-call-check]
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aozame-io/soroe
+          persist-credentials: false
+          fetch-depth: 0
+          path: soroe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aozame-io/sodatsu
+          ref: d4cf9e4c7acd7cdaccd931aeb486902af90a2c89
+          persist-credentials: false
+          path: soroe/.sodatsu
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: 確かめる
+        working-directory: soroe
+        run: |
+          cat > sodatsu.config.ts <<'E'
+          export default {
+            tz: 9,
+            repos: [
+              {
+                repo: 'aozame-io/soroe',
+                ci: 'ci.yml',
+                humanMergeLabel: 'release',
+                npm: '@soroe/soroe',
+                categories: [
+                  { name: '生成物・取り込み', counted: false, patterns: [/(?:^|\/)[^/]+\.(?:lock|lockb|snap)$/u, /(?:^|\/)package-lock\.json$/u, /\.min\.js$/u, /__snapshots__\//u, /(?:^|\/)vendor\//u, /^\.claude\/skills\//u] },
+                  { name: '訳', counted: false, patterns: [/^docs\/(?:ja|zh)\//u] },
+                  { name: 'ドキュメント', counted: true, patterns: [/^(?:docs|site)\//u, /^[^/]+\.mdx?$/u] },
+                  { name: 'テスト・計測', counted: true, patterns: [/^(?:tests|e2e|bench)\//u, /(?:^|\/)__tests__\//u, /\.(?:test|spec)\.[a-z]+$/u] },
+                  { name: '製品コード', counted: true, patterns: [/^(?:src|packages|bin)\//u] },
+                ],
+              },
+            ],
+          };
+          E
+          bun install --cwd .sodatsu --frozen-lockfile --production
+          left() { gh api rate_limit --jq '.resources | "残り REST \(.core.remaining) / \(.core.limit)、GraphQL \(.graphql.remaining) / \(.graphql.limit)"'; }
+          left
+          time bun .sodatsu/src/cli.ts build --clone . --out ../one --cache ../cache
+          left
+          time bun .sodatsu/src/cli.ts build --clone . --out ../two --cache ../cache
+          left
+          ls -l ../one; du -sh ../cache
+          grep -c . ../one/report.md
+          sed -n '/^## 読むときの注意/,$p' ../one/report.md
+          grep -E '^- (マージした PR|リリース:|PR の CI が落ちた割合|一発で通った PR|PR 1 本あたりの CI)' ../one/report.md
+          grep -E '書き直された' ../one/report.md | head -3
