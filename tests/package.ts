@@ -1,5 +1,5 @@
 /**
- * 公開するのと同じ tarball を空のプロジェクトに入れ、Node で動くか確かめる（bun run test:package）。
+ * 公開するのと同じ tarball を空のプロジェクトに入れ、Bun で動くか確かめる（bun run test:package）。
  * GitHub の代わりに、にせの gh を PATH に置く。
  */
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -11,7 +11,7 @@ import { $ } from 'bun';
 const root = resolve(import.meta.dir, '..');
 const dir = await mkdtemp(join(tmpdir(), 'sodatsu-package-'));
 try {
-  await $`npm pack --pack-destination ${dir}`.cwd(root).quiet();
+  await $`bun pm pack --destination ${dir}`.cwd(root).quiet();
   const [tarball] = await Array.fromAsync(new Bun.Glob('*.tgz').scan(dir));
   if (tarball === undefined) throw new Error('tarball が無い');
   const project = join(dir, 'project');
@@ -19,7 +19,7 @@ try {
   await mkdir(project);
   await mkdir(bin);
   await Bun.write(join(project, 'package.json'), '{ "private": true, "type": "module" }');
-  await $`npm install --no-audit --no-fund ${join(dir, tarball)}`.cwd(project).quiet();
+  await $`bun add ${join(dir, tarball)}`.cwd(project).quiet();
   await Bun.write(
     join(bin, 'gh.mjs'),
     `import { fakeGitHub } from ${JSON.stringify(join(root, 'tests/fakeGitHub.ts'))};
@@ -29,7 +29,7 @@ const answer = async () => 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Remaining: 9\\r\\n\
 console.log(command === 'api' ? await answer() : 'gh 0.0.0');
 `,
   );
-  await Bun.write(join(bin, 'gh'), `#!/bin/sh\nexec node ${join(bin, 'gh.mjs')} "$@"\n`);
+  await Bun.write(join(bin, 'gh'), `#!/bin/sh\nexec bun ${join(bin, 'gh.mjs')} "$@"\n`);
   await $`chmod +x ${join(bin, 'gh')}`;
   await Bun.write(
     join(project, 'sodatsu.config.ts'),
@@ -54,7 +54,7 @@ export default defineConfig({
 `,
   );
   const env = { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}` };
-  await $`npx --no-install sodatsu build --out report`.cwd(project).env(env);
+  await $`bunx --bun --no-install sodatsu build --out report`.cwd(project).env(env);
   const html = await readFile(join(project, 'report/index.html'), 'utf8');
   if (
     !html.includes('自作の本数') ||
@@ -64,10 +64,10 @@ export default defineConfig({
     throw new Error('自作のパネルか、Soroe UI の部品が出ていない');
   if (!/<script type="module">.{10000}/su.test(html) || !/\.scatter\s*\{/u.test(html))
     throw new Error('触れる見せ方の、プログラムかスタイルが入っていない');
-  await $`npx --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
+  await $`bunx --bun --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
   // 記録のコマンドは、入れたものからも動く
   const seen =
-    await $`echo '{"session_id":"s","hook_event_name":"PreToolUse"}' | npx --no-install sodatsu-ai-work hook --tool x && cat state/x-s.json`
+    await $`echo '{"session_id":"s","hook_event_name":"PreToolUse"}' | bunx --bun --no-install sodatsu-ai-work hook --tool x && cat state/x-s.json`
       .cwd(project)
       .env({ ...env, AI_WORK_DIR: join(project, 'state') })
       .text();
@@ -84,7 +84,7 @@ export default defineConfig({
   const files = [...guide.matchAll(/^```ts\n\/\/ (\S+)\n(.*?)^```$/gmsu)];
   if (files.length !== 2) throw new Error(`ガイドのファイルが 2 つでない: ${files.length}`);
   await Promise.all(files.map(([, name = '', code = '']) => Bun.write(join(project, name), code)));
-  await $`npx --no-install sodatsu build --out guide`.cwd(project).env(env);
+  await $`bunx --bun --no-install sodatsu build --out guide`.cwd(project).env(env);
   const text = await readFile(join(project, 'guide/report.md'), 'utf8');
   if (!text.includes('## 大きすぎる PR')) throw new Error('ガイドの自作の指標が出ていない');
   process.stdout.write('公開する形で動いた\n');

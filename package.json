@@ -38,7 +38,7 @@
   "scripts": {
     "build": "rm -rf dist && bun build src/{index,ui,icons,cli,record}.ts --dts --splitting --packages external --target node --root src --outdir dist --chunk-naming 'lib/[name]-[hash].[ext]' && bun build src/client/main.tsx --target browser --minify --outdir dist/client && rm dist/client/main.css && cp src/client/app.css dist/client/app.css",
     "fmt": "bun fmt --no-script . && bunx --bun stylelint --fix 'src/**/*.css'",
-    "lint": "bun lint --no-script --type-aware --max-warnings=0 && bunx --bun stylelint 'src/**/*.css' && bunx --bun markdownlint-cli2 && bunx --bun knip --treat-config-hints-as-errors && bunx syncpack lint",
+    "lint": "bun lint --no-script --type-aware --max-warnings=0 && bunx --bun stylelint 'src/**/*.css' && bunx --bun markdownlint-cli2 && bunx --bun knip --treat-config-hints-as-errors && bunx --bun syncpack lint && bunx --bun dev-tools conventions",
     "check": "bun fmt --no-script --check . && bun run lint && bun check --no-script && bun test",
     "test:package": "bun tests/package.ts",
     "prepack": "bun run build"
@@ -50,7 +50,7 @@
     "preact-render-to-string": "^6.8.4"
   },
   "devDependencies": {
-    "@aozame/dev-tools": "0.1.3",
+    "@aozame/dev-tools": "0.1.5",
     "@types/bun": "1.5.0",
     "knip": "6.58.0",
     "lefthook": "2.3.3",

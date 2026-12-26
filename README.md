@@ -525,7 +525,7 @@ AI-Work: tool=claude-code; model=claude-opus-5-6; active=754s
 - `active` は、ツールが動いていた長さ（秒）。AI の自己申告ではなく、フックで測る。考える、道具を動かす、CI を待つ間も番が続いていれば入る。番と番の間、人の許可を待っていた間、最後のコミットの後は入らない。
 - 始まりと終わりの時刻は書かない。動き始めは、人が頼んだ時刻とほぼ同じになるため。
 
-書くのは、一緒に入る `sodatsu-ai-work` コマンド。このリポジトリの [`.claude/settings.json`](.claude/settings.json)、[`.codex/hooks.json`](.codex/hooks.json) の `node` で始まる行が、そのまま例になる（`node …/src/record.ts` を `npx --no-install sodatsu-ai-work` に読みかえる）。git のフックは、次の 2 つを `.git/hooks/` か `core.hooksPath` のフォルダに置き、`chmod +x` を付ける。
+書くのは、一緒に入る `sodatsu-ai-work` コマンド。このリポジトリの [`.claude/settings.json`](.claude/settings.json)、[`.codex/hooks.json`](.codex/hooks.json) の `src/record.ts` を呼ぶ行が、そのまま例になる（`bun …/src/record.ts` を `npx --no-install sodatsu-ai-work` に読みかえる）。git のフックは、次の 2 つを `.git/hooks/` か `core.hooksPath` のフォルダに置き、`chmod +x` を付ける。
 
 ```sh
 #!/bin/sh
@@ -582,11 +582,11 @@ Codex は 0.180.0 の CLI で、`codex exec` と対話の画面の両方を動�
 bun install
 bun run fmt            # 整形
 bun run check          # 整形、lint、型、試験
-bun run test:package   # 公開する形で空のプロジェクトに入れ、Node で動かす
+bun run test:package   # 公開する形で空のプロジェクトに入れ、Bun で動かす
 bun src/cli.ts build --repo acme/web
 ```
 
-Bun は 1.5.0 以上を使う。`bun install` が git のフックも入れる（[`lefthook.yml`](lefthook.yml)）。コミットの前に整形と lint、push の前に型を確かめ、AI の作業時間をコミットに書く。前から持っているクローンで `core.hooksPath` のエラーが出たら、`git config --unset core.hooksPath` の後に `bunx lefthook install` を動かす。
+Bun は 1.5.0 以上を使う。`bun install` が git のフックも入れる（[`lefthook.yml`](lefthook.yml)）。コミットの前に整形と lint、push の前に型を確かめ、AI の作業時間をコミットに書く。前から持っているクローンで `core.hooksPath` のエラーが出たら、`git config --unset core.hooksPath` の後に `bunx --bun lefthook install` を動かす。
 
 整形や lint の決まりは [@aozame/dev-tools](https://www.npmjs.com/package/@aozame/dev-tools) から読む。ここだけで変えるときは、設定のファイルに理由も書く。`for` や `while` は使わず、`map` や `filter` で書く。順番に読むときなど、要るときは理由を書く。
 
