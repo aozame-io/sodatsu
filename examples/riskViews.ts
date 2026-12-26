@@ -4,31 +4,31 @@ import { type ComponentChild, h } from 'preact';
 
 import { type Scored, type RiskOptions, type Open, type Band, inOrder, holdOf } from './risk.ts';
 
-/** 横が今から何日前か、縦が点。既定ブランチが落ちた PR は、色と形（輪）で分ける */
+/** 横がマージした時刻、縦が点。既定ブランチが落ちた PR は、色と形（輪）で分ける */
 export function dots(
   prs: readonly Scored[],
   { high, middle }: RiskOptions,
   branch: string,
-  now: number,
+  tz: number,
 ): ComponentChild {
   const known = prs.flatMap((pr) => (pr.merged === null ? [] : [{ ...pr, merged: pr.merged }]));
   if (known.length === 0) return h('p', null, '点の付いた、マージ済みの PR がまだ無い');
   return h(ScatterChart, {
-    label: 'PR ごとの点と、マージした時期',
+    label: 'PR ごとの点と、マージした時刻',
     data: known.map((pr) => ({
       id: String(pr.number),
       name: `#${pr.number} ${pr.title}`,
-      days: (pr.merged - now) / 86_400_000,
+      // その土地の時計の時刻
+      merged: new Date(pr.merged + tz * 3_600_000).toISOString().slice(0, 16),
       score: pr.score,
       result: pr.brokeMain === true ? 'broke' : 'passed',
     })),
     name: 'name',
     nameLabel: 'PR',
     x: {
-      key: 'days',
-      label: 'マージした時期',
-      max: 0,
-      format: (days) => (days === 0 ? '今' : `${Math.round(-days * 10) / 10}日前`),
+      key: 'merged',
+      label: 'マージした時刻',
+      time: true,
     },
     y: { key: 'score', label: '点', min: 0, max: 1, format: { maximumFractionDigits: 2 } },
     group: 'result',

@@ -61,13 +61,11 @@ describe('まとめのページ', () => {
   test('同時に赤くても、赤い時間を二重に数えない', () => {
     const at = (minute: number): number => NOW + minute * 60_000;
     expect(
-      redMinutes({
-        red: [
-          { from: at(20), to: at(50) },
-          { from: at(0), to: at(30) },
-          { from: at(5), to: at(10) },
-        ],
-      }),
+      redMinutes([
+        { from: at(20), to: at(50) },
+        { from: at(0), to: at(30) },
+        { from: at(5), to: at(10) },
+      ]),
     ).toBe(50);
   });
 

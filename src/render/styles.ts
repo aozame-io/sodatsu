@@ -13,7 +13,7 @@ body{margin:0}
 const STYLES = ['@najimu/ui/styles.css', '@najimu/charts/styles.css'];
 const SCREEN_STYLES = [
   '@najimu/dashboard/styles/dashboard.css',
-  '@najimu/dashboard/styles/timeline.css',
+  '@najimu/dashboard/styles/eventTimeline.css',
   '@najimu/media/styles/carousel.css',
 ];
 
