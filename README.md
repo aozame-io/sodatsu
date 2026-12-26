@@ -385,7 +385,7 @@ export const urgentFixes = definePlugin({
 
 - **読めるもの**: `repo.pulls()`・`mainRuns()`・`pullRuns()`・`runsByPull()`・`jobs(runs)`・`firstTries(runs)`・`commitFiles(shas)`・`checks()`・`releases()`・`issues()`・`commits()` など。何度呼んでも、同じものは 1 回しか GitHub から読まない。人の名前やレビュー、コメント、デプロイなど、「データだけを取る」の表にあるものは、`repo.data.reviews()` のように同じ名前で読める。取れなかったものは `repo.data.coverage()` で分かる。ほかの REST は `repo.api('contributors')` のように読む。`collect` は普通の関数なので、ほかのサービスや手元のファイルを読んでもよい。
 - **パネル**: `stat`（数字）、`line`（折れ線）、`bars`（棒）、`stacked`（積み上げの棒）、`table`（表）、`text`（文）、`html`（Preact の部品）。`html` は作るときに HTML になり、ブラウザーでは動かない。`summary.json` には題名だけ、`report.md` には何も出ない。
-- **見た目をそろえる**: アイコンは `sodatsu/icons`、`html` のパネルを組む部品と `h` は `sodatsu/ui` から読む。中身は [Soroe](https://github.com/aozame-io/soroe) の `@soroe/icons` と `@soroe/ui` で、レポートと同じ版になる。
+- **見た目をそろえる**: アイコンは `sodatsu/icons`、`html` のパネルを組む部品、グラフ、`h` は `sodatsu/ui` から読む。中身は [Najimu](https://github.com/aozame-io/najimu) の `@najimu/icons`・`@najimu/ui`・`@najimu/charts` で、レポートと同じ版になる。
 - **変わった所**: `findings` で文を足せる。`changes()` を使うと、標準と同じ規則で比べる。
 - **落ちたとき**: その節に「取れなかった」と出し、残りは作る。訳はログに書き、終了コードを 1 にする。
 

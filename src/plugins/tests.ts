@@ -1,4 +1,4 @@
-import { FlaskIcon } from '@soroe/icons/preact';
+import { FlaskIcon } from '@najimu/icons/preact';
 
 import type { Ratio } from '../data/types.ts';
 import { change, LIMITS } from '../findings.ts';

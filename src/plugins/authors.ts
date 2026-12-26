@@ -1,5 +1,5 @@
 /** PR を出した人ごとの待ち。人の名前が出るので、公開のレポートには publish に書いたときだけ出す。 */
-import { UserIcon } from '@soroe/icons/preact';
+import { UserIcon } from '@najimu/icons/preact';
 
 import { median, round1 } from '../math.ts';
 import { definePlugin } from '../plugin.ts';

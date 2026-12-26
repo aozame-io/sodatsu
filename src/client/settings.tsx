@@ -8,7 +8,7 @@ import {
   Stack,
   TextArea,
   useToast,
-} from '@soroe/ui/preact';
+} from '@najimu/ui/preact';
 import { useState } from 'preact/hooks';
 
 import { messageOf } from '../errors.ts';

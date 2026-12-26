@@ -1,4 +1,4 @@
-import { ClockIcon } from '@soroe/icons/preact';
+import { ClockIcon } from '@najimu/icons/preact';
 
 import { type Change, changes } from '../findings.ts';
 import type { Repo } from '../github/repo.ts';

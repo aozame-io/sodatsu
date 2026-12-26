@@ -1,5 +1,5 @@
 /** プラグインの形。標準の指標も、使う人が書くものも、これで作る。 */
-import type { Icon } from '@soroe/icons/preact';
+import type { Icon } from '@najimu/icons/preact';
 import type { ComponentChild } from 'preact';
 
 import type { Repo } from './github/repo.ts';

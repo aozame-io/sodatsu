@@ -145,7 +145,7 @@ export function prRisk(options: RiskOptions): Plugin<RiskData> {
         {
           type: 'html',
           title: `点と、入れた後の ${repo.branch} の CI`,
-          node: dots(merged, options, repo.branch, period.tz),
+          node: dots(merged, options, repo.branch, period.now),
         },
         {
           type: 'table',

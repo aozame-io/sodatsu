@@ -1,9 +1,9 @@
 /** 組む: 見る人がパネルを選んで並べる。画面で変えた形は、そのまま設定ファイルになる。 */
-import { EllipsisIcon, PlusIcon, ResetIcon, SettingsIcon, SlidersIcon } from '@soroe/icons/preact';
+import { Dashboard } from '@najimu/dashboard/preact';
+import { EllipsisIcon, PlusIcon, ResetIcon, SettingsIcon, SlidersIcon } from '@najimu/icons/preact';
 import {
   Button,
   CommandPalette,
-  Dashboard,
   Drawer,
   Empty,
   Menu,
@@ -13,7 +13,7 @@ import {
   Notice,
   Stack,
   useToast,
-} from '@soroe/ui/preact';
+} from '@najimu/ui/preact';
 import { useState } from 'preact/hooks';
 
 import { type PanelPlace, panelsOf, type View, viewText } from '../view/view.ts';

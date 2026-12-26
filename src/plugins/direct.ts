@@ -1,4 +1,4 @@
-import { LogInIcon } from '@soroe/icons/preact';
+import { LogInIcon } from '@najimu/icons/preact';
 
 import { changes } from '../findings.ts';
 import type { Landing } from '../github/landed.ts';

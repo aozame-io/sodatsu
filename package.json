@@ -44,8 +44,11 @@
     "prepack": "bun run build"
   },
   "dependencies": {
-    "@soroe/icons": "0.1.0-alpha.8",
-    "@soroe/ui": "0.1.0-alpha.8",
+    "@najimu/charts": "^0.1.0",
+    "@najimu/dashboard": "^0.1.0",
+    "@najimu/icons": "^0.1.0",
+    "@najimu/media": "^0.1.0",
+    "@najimu/ui": "^0.1.0",
     "preact": "^11.3.0",
     "preact-render-to-string": "^6.8.4"
   },

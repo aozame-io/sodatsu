@@ -1,5 +1,5 @@
 /** ボードのパネルの id から、何のパネルかと、題名や分類を出す。 */
-import { ChartBarIcon, CompareIcon, HashIcon, ListIcon } from '@soroe/icons/preact';
+import { ChartBarIcon, CompareIcon, HashIcon, ListIcon } from '@najimu/icons/preact';
 import type { VNode } from 'preact';
 
 import { GROUPS } from '../plugin.ts';

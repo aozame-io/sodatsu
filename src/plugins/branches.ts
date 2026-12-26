@@ -1,4 +1,4 @@
-import { GitBranchIcon } from '@soroe/icons/preact';
+import { GitBranchIcon } from '@najimu/icons/preact';
 
 import { pool } from '../github/client.ts';
 import { list, rec, str } from '../json.ts';

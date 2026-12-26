@@ -1,4 +1,6 @@
 /** 見せ方を、同じデータで切り替える画面。 */
+import { chartsJa } from '@najimu/charts/preact';
+import { dashboardJa } from '@najimu/dashboard/preact';
 import {
   CopyIcon,
   FileTextIcon,
@@ -6,7 +8,8 @@ import {
   LayoutIcon,
   SearchIcon,
   UsersIcon,
-} from '@soroe/icons/preact';
+} from '@najimu/icons/preact';
+import { mediaJa } from '@najimu/media/preact';
 import {
   AppLayout,
   BottomNav,
@@ -20,7 +23,7 @@ import {
   Stack,
   Toasts,
   UiProvider,
-} from '@soroe/ui/preact';
+} from '@najimu/ui/preact';
 import type { ComponentChildren, VNode } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
@@ -37,7 +40,7 @@ import { Explore } from './explore.tsx';
 import { PullDrawer } from './parts.tsx';
 import { RoleDrawer } from './roles.tsx';
 import { TimelineView } from './timeline.tsx';
-import { Tip, Whole } from './whole.tsx';
+import { Whole } from './whole.tsx';
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 書き出すときに、同じ版の sodatsu が入れたもの
 const screen = JSON.parse(document.querySelector('#screen')?.textContent ?? '{}') as Screen & {
@@ -98,6 +101,7 @@ const PAGES: Record<PageId, About> = {
 /** 「全部」の中の節を指すリンク */
 const isSection = (hash: string): boolean => hash.startsWith('#section-');
 
+const WORDS = [ja, chartsJa, dashboardJa, mediaJa];
 const KEY = `sodatsu:view:${repo ?? pages.repos.map(({ name }) => name).join(' ')}`;
 function kept(): View {
   try {
@@ -187,7 +191,7 @@ export function App() {
     current: id === page,
   }));
   return (
-    <UiProvider locale="ja-JP" words={{ ja }} theme={theme}>
+    <UiProvider locale="ja-JP" words={{ ja: WORDS }} theme={theme}>
       <Toasts>
         <AppContext.Provider value={app}>
           <AppLayout
@@ -233,7 +237,6 @@ export function App() {
               <div key={page}>{body(hash)}</div>
             </Stack>
           </AppLayout>
-          <Tip />
           <RoleDrawer />
           {screen.rows === null ? null : <PullDrawer pull={pull} />}
         </AppContext.Provider>

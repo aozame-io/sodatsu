@@ -1,5 +1,5 @@
 /** 同時に開いている PR どうしのぶつかり。取りこみの手間と、一緒に触られやすいファイル。 */
-import { LayersIcon } from '@soroe/icons/preact';
+import { LayersIcon } from '@najimu/icons/preact';
 
 import { median, percent, sum } from '../math.ts';
 import { definePlugin } from '../plugin.ts';

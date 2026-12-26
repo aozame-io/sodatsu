@@ -1,5 +1,6 @@
 /** 見せ方が一緒に使う部品。 */
-import { Badge, Button, Drawer, Link, List, Meter, Muted, Select, Stack } from '@soroe/ui/preact';
+import { BarChart, BarList } from '@najimu/charts/preact';
+import { Badge, Button, Drawer, Link, List, Muted, Select, Stack } from '@najimu/ui/preact';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 
@@ -19,6 +20,7 @@ import {
 import type { PullRow } from '../view/rows.ts';
 import { useApp, AppContext, useRepoName, useRows } from './context.ts';
 import { DRAWER } from './drawers.ts';
+import { TONES } from './tones.ts';
 
 /** まとめのページで、1 つのリポジトリの行だけに絞れるようにする */
 export function RepoFilter({ children }: { children: ComponentChildren }) {
@@ -52,72 +54,46 @@ export function RepoFilter({ children }: { children: ComponentChildren }) {
   );
 }
 
-const TONES = {
-  bad: { tone: 'danger', text: '悪くなった' },
-  good: { tone: 'success', text: '良くなった' },
-  neutral: { tone: 'neutral', text: '変わった' },
-  thin: { tone: 'neutral', text: '数が足りない' },
-} as const;
 export function ToneBadge({ tone }: { tone: Finding['tone'] }) {
   return <Badge tone={TONES[tone].tone}>{TONES[tone].text}</Badge>;
 }
 
-/** 直近と、その前。押すと、その棒の数字が下に出る */
+/** 直近と、その前の動き */
 export function HalfBars({ metric }: { metric: Metric }) {
   const { screen, view } = useApp();
   const { tz, now } = screen;
-  const [picked, setPicked] = useState<number | null>(null);
   const bars = screen.numbers[view.hours]?.[metric.id].bars ?? [];
   const goal = view.goals[metric.id];
-  const max = Math.max(1, goal ?? 0, ...bars.map(({ value }) => value ?? 0)) * 1.08;
-  const time = (at: number, from: number): string =>
-    `${dayOf(at, tz) === dayOf(from, tz) ? '' : `${date(at, tz)} `}${clock(at, tz)}`;
-  const words = (i: number): string => {
-    const bar = bars[i];
-    if (bar === undefined) return '';
-    const value = bar.value === null ? '数字が無い' : `${show(bar.value)}${metric.unit}`;
-    return `${time(bar.from, now)}〜${time(bar.to, bar.from)}: ${value}（${bar.count}${metric.counter}）`;
+  const put = (value: number): string => `${show(value)}${metric.unit}`;
+  // 1 日ずつの棒なら、時刻はどれも同じ
+  const daily = new Set(bars.map((bar) => clock(bar.from, tz))).size === 1;
+  const time = (at: number): string => {
+    if (daily) return date(at, tz);
+    return dayOf(at, tz) === dayOf(now, tz) ? clock(at, tz) : `${date(at, tz)} ${clock(at, tz)}`;
   };
   return (
-    <div class="bars">
-      <div
-        class="plot"
-        role="group"
-        aria-label={`${titleOf(metric, screen.branch)}の動き`}
-        style={{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))` }}
-      >
-        {bars.map((bar, i) => (
-          <button
-            key={bar.from}
-            type="button"
-            class={i >= bars.length / 2 ? 'recent' : ''}
-            aria-pressed={picked === i}
-            aria-label={words(i)}
-            onClick={() => setPicked(picked === i ? null : i)}
-            onPointerEnter={(e) => {
-              if (e.pointerType === 'mouse') setPicked(i);
-            }}
-          >
-            {bar.value === null || bar.value === 0 ? null : (
-              <i style={{ height: `${(bar.value / max) * 100}%` }} />
-            )}
-          </button>
-        ))}
-        {goal === undefined ? null : (
-          <div class="goal" style={{ bottom: `${(goal / max) * 100}%` }}>
-            <span>
-              目標 {show(goal)}
-              {metric.unit}
-            </span>
-          </div>
-        )}
-      </div>
-      <div class="halves">
-        <span>その前の{spanName(view.hours)}</span>
-        <span>直近{spanName(view.hours)}</span>
-      </div>
-      <Muted>{picked === null ? '棒を押すと数字が出る' : words(picked)}</Muted>
-    </div>
+    <BarChart
+      // 1 本の棒は「その前」か「直近」のどちらかなので、重ねても足されない。並べると棒が半分の太さになる
+      stacked
+      label={`${titleOf(metric, screen.branch)}の動き`}
+      data={bars.map((bar, i) => ({
+        from: time(bar.from),
+        [i < bars.length / 2 ? 'prev' : 'last']: bar.value,
+      }))}
+      x="from"
+      xLabel="ここから"
+      series={[
+        {
+          key: 'prev',
+          label: `その前の${spanName(view.hours)}`,
+          color: 'var(--najimu-base-gray-400)',
+        },
+        { key: 'last', label: `直近${spanName(view.hours)}`, color: 1 },
+      ]}
+      format={put}
+      marks={goal === undefined ? [] : [{ value: goal, label: `目標 ${put(goal)}` }]}
+      height={120}
+    />
   );
 }
 
@@ -185,7 +161,6 @@ export function PullDrawer({ pull }: { pull: PullRow | null }) {
             ? []
             : [{ name: 'リリース待ち', minutes: (pull.released - pull.merged) / 60_000 }]),
         ];
-  const max = Math.max(1, ...steps.map((s) => s.minutes));
   const runs = rows.pullRuns.filter((run) => run.pull === pull?.id);
   return (
     <Drawer id={DRAWER} side="bottom" title={pull?.title ?? ''} closeLabel="閉じる">
@@ -204,12 +179,11 @@ export function PullDrawer({ pull }: { pull: PullRow | null }) {
             )}
           </Stack>
           <Stack gap="m">
-            {steps.map(({ name, minutes }) => (
-              <div key={name}>
-                <span>{name}</span>
-                <Meter label={name} value={minutes} max={max} text={long(minutes)} />
-              </div>
-            ))}
+            <BarList
+              label="かかった時間"
+              items={steps.map(({ name, minutes }) => ({ label: name, value: minutes }))}
+              format={long}
+            />
             {pull.released === null ? <Muted>まだリリースに入っていない</Muted> : null}
           </Stack>
           {runs.length === 0 ? null : (

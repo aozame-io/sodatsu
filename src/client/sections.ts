@@ -16,7 +16,7 @@ export const hrefOf = (plugin: string): string => `#section-${plugin}`;
 export const groupOfSection = (plugin: string): string =>
   sections.get(plugin)?.dataset['group'] ?? OTHER;
 export const leadOfSection = (plugin: string): string | undefined =>
-  sections.get(plugin)?.querySelector('h2 + .soroe-feedback-muted')?.textContent ?? undefined;
+  sections.get(plugin)?.querySelector('h2 + .najimu-feedback-muted')?.textContent ?? undefined;
 export const titleOfSection = (plugin: string): string =>
   sections.get(plugin)?.dataset['title'] ?? plugin;
 

@@ -1,4 +1,4 @@
-import { CodeIcon } from '@soroe/icons/preact';
+import { CodeIcon } from '@najimu/icons/preact';
 
 import { percent, sum } from '../math.ts';
 import { inside, type Period, type Point } from '../period.ts';

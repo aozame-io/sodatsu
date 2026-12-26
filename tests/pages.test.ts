@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { FlagIcon } from '@soroe/icons/preact';
+import { FlagIcon } from '@najimu/icons/preact';
 
 import { LIMITS } from '../src/findings.ts';
 import { build, type Config, definePlugin, write } from '../src/index.ts';
@@ -123,8 +123,8 @@ test('画面の見た目と、レポートの見た目で、同じクラスの�
     new Set([...css.matchAll(/\.([a-z][\w-]*)(?=[^{}]*\{)/gu)].map((found) => found[1] ?? ''));
   const read = (path: string) => readFile(join(import.meta.dirname, '..', path), 'utf8');
   const report =
-    /const PAGE_CSS = `([\s\S]*?)`;/u.exec(await read('src/render/html.ts'))?.[1] ?? '';
+    /const PAGE_CSS = `([\s\S]*?)`;/u.exec(await read('src/render/styles.ts'))?.[1] ?? '';
   const app = names(await read('src/client/app.css'));
-  expect(names(report).has('legend')).toBe(true);
+  expect(names(report).has('num')).toBe(true);
   expect([...names(report)].filter((name) => app.has(name))).toEqual([]);
 });

@@ -1,5 +1,5 @@
 /** 作ったレポートの形。 */
-import type { Icon } from '@soroe/icons/preact';
+import type { Icon } from '@najimu/icons/preact';
 
 import type { Period } from './period.ts';
 import type { Finding, Panel } from './plugin.ts';

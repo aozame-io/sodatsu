@@ -1,5 +1,5 @@
 /** Issue とマイルストーン。使っていないリポジトリでは何も出さない。 */
-import { BugIcon } from '@soroe/icons/preact';
+import { BugIcon } from '@najimu/icons/preact';
 
 import { median, percent, quantile, round1 } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';

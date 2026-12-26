@@ -1,5 +1,6 @@
 /** めくる: 変わったことを、分類ごとに 1 枚ずつ。上から読まなくても、大きい順に分かる。 */
-import { Badge, Card, Carousel, List, Link, Muted, Stack, Stat } from '@soroe/ui/preact';
+import { Carousel } from '@najimu/media/preact';
+import { Badge, Card, List, Link, Muted, Stack, Stat } from '@najimu/ui/preact';
 import type { ComponentChildren } from 'preact';
 
 import type { Compared } from '../view/compare.ts';
@@ -10,6 +11,7 @@ import { type Theme, themesOf } from '../view/themes.ts';
 import { AppContext, useApp, useRepoName } from './context.ts';
 import { HalfBars, PullList, ToneBadge } from './parts.tsx';
 import { hasSection, hrefOf, titleOfSection } from './sections.ts';
+import { TONES } from './tones.ts';
 
 function headline({ metric, last, prev }: Compared, branch: string): string {
   const title = titleOf(metric, branch);
@@ -90,7 +92,9 @@ function Slide({ theme }: { theme: Theme }) {
             <Stat
               label={titleOf(main.metric, screen.branch)}
               value={`${show(main.last.value ?? 0)}${main.metric.unit}`}
-              change={`その前は ${show(main.prev.value ?? 0)}${main.metric.unit}`}
+              size="l"
+              before={`${show(main.prev.value ?? 0)}${main.metric.unit}`}
+              change={tone === undefined ? '変わった' : TONES[tone].text}
               trend={(main.last.value ?? 0) > (main.prev.value ?? 0) ? 'up' : 'down'}
               tone={tone === 'bad' ? 'danger' : tone === 'good' ? 'success' : 'neutral'}
               hint={`${main.metric.how}。直近 ${show(main.last.count)}${main.metric.counter}、その前 ${show(main.prev.count)}${main.metric.counter}`}

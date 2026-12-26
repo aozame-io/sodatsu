@@ -1,4 +1,4 @@
-import { CheckCheckIcon } from '@soroe/icons/preact';
+import { CheckCheckIcon } from '@najimu/icons/preact';
 
 import { changes, ENOUGH } from '../findings.ts';
 import { numbers, percent, sum } from '../math.ts';

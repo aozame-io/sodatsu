@@ -1,4 +1,4 @@
-import { ChartLineIcon } from '@soroe/icons/preact';
+import { ChartLineIcon } from '@najimu/icons/preact';
 
 import { changes } from '../findings.ts';
 import { percent, quantile, sum } from '../math.ts';

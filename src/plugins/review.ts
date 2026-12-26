@@ -1,4 +1,4 @@
-import { MessageIcon } from '@soroe/icons/preact';
+import { MessageIcon } from '@najimu/icons/preact';
 
 import { changes } from '../findings.ts';
 import { median, numbers, percent, round1, sum } from '../math.ts';
