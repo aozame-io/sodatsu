@@ -1,2 +1,0 @@
-#!/bin/sh
-node src/record.ts prepare "$1" || true
