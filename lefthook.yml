@@ -1,0 +1,41 @@
+# git のフック。`bun install` が .git/hooks に入れる（入れ直すときは `bunx lefthook install`）。
+# 承知で飛ばすときだけ LEFTHOOK=0 を付ける。AI の作業時間も書かれなくなる。
+# @aozame/dev-tools の lefthook.yml は mise のタスクを呼ぶ。ここは mise を使わないので、読み込まない
+
+# 出力は、結果と失敗したものだけ。作業時間を書けなかったときの警告も出ない（時間の無い AI-Work の行になる）
+output:
+  - summary
+  - failure
+
+pre-commit:
+  # 前のものが落ちたら、後は動かさない
+  piped: true
+  jobs:
+    # 1.5 より古い Bun は、`bun fmt` や `bun lint` で package.json の同じ名前の scripts を動かしてしまう
+    - &bun
+      name: bun
+      run: |
+        bun -e 'if (!Bun.semver.satisfies(Bun.version, ">=1.5.0")) { console.error(`Bun 1.5.0 以上が要る（今は ${Bun.version}）`); process.exit(1); }'
+    - name: fmt
+      run: bun fmt --no-script --check .
+    - name: lint
+      run: bun run lint
+
+pre-push:
+  piped: true
+  jobs:
+    - *bun
+    # 試験は CI に任せる
+    - name: check
+      run: bun check --no-script
+
+# AI の作業時間を、コミットの末尾に書く。書けなくても、コミットは止めない
+prepare-commit-msg:
+  jobs:
+    - name: ai-work
+      run: node src/record.ts prepare {1} || true
+
+post-commit:
+  jobs:
+    - name: ai-work
+      run: node src/record.ts committed || true

@@ -113,7 +113,7 @@ describe('git のフック', () => {
       CODEX_THREAD_ID: ____,
       ...rest
     } = process.env;
-    const env = { ...rest, AI_WORK_DIR: join(dir, 'state') };
+    const env = { ...rest, AI_WORK_DIR: join(dir, 'state'), LEFTHOOK_QUIET: 'summary' };
     const git = (args: string[], more: Record<string, string> = {}) =>
       execFileSync(
         'git',
@@ -133,13 +133,14 @@ describe('git のフック', () => {
         },
       );
     git(['init', '-q']);
-    ['prepare-commit-msg', 'post-commit'].forEach((name) => {
-      const body = readFileSync(join(root, '.githooks', name), 'utf8').replace(
-        'src/record.ts',
-        script,
-      );
-      writeFileSync(join(dir, '.git/hooks', name), body, { mode: 0o755 });
-    });
+    // このリポジトリの設定のまま、記録のフックだけを入れる
+    const config = readFileSync(join(root, 'lefthook.yml'), 'utf8');
+    writeFileSync(join(dir, 'lefthook.yml'), config.replaceAll('src/record.ts', script));
+    execFileSync(
+      join(root, 'node_modules/.bin/lefthook'),
+      ['install', 'prepare-commit-msg', 'post-commit'],
+      { cwd: dir, env, stdio: 'ignore' },
+    );
     const hook = (input: object, tool = 'claude-code') =>
       execFileSync('node', [script, 'hook', '--tool', tool], { env, input: JSON.stringify(input) });
     return { git, hook, state: env.AI_WORK_DIR };
