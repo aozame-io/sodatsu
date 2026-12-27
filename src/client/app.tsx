@@ -226,8 +226,8 @@ export function App() {
                       id: String(hours),
                       title: spanName(hours),
                     }))}
-                    selected={String(view.hours)}
-                    onSelect={(hours) => app.saveView({ ...view, hours: Number(hours) })}
+                    value={String(view.hours)}
+                    onChange={(hours) => app.saveView({ ...view, hours: Number(hours) })}
                   />
                   <Button opens={ROLE_DRAWER}>
                     <UsersIcon /> {view.role === null ? '見る人に合わせる' : ROLES[view.role].title}
