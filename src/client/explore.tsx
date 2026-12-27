@@ -113,8 +113,8 @@ function Search() {
             { id: '中', title: '中' },
             { id: '大', title: '大' },
           ]}
-          selected={filter.weight}
-          onSelect={(weight) => set({ weight })}
+          value={filter.weight}
+          onChange={(weight) => set({ weight })}
         />
         <Grid column="s">
           <Select
