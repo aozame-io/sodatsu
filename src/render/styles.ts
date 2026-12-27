@@ -1,5 +1,6 @@
 /** ページに入れるスタイル。1 枚で開けるように、中身を全部書く。 */
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PAGE_CSS = `
@@ -9,19 +10,66 @@ body{margin:0}
 .js #report{display:none}
 .num{font-variant-numeric:tabular-nums;text-align:end}
 @media print{.najimu-card,.najimu-stat{break-inside:avoid}}`;
-/** ui とグラフは、自作のパネルでも使えるので全部入れる。ほかは、画面が使う部品の分だけ */
-const STYLES = ['@najimu/ui/styles.css', '@najimu/charts/styles.css'];
+const UI = '@najimu/ui/styles.css';
+const ALL_CHARTS = '@najimu/charts/styles.css';
 const SCREEN_STYLES = [
   '@najimu/dashboard/styles/dashboard.css',
   '@najimu/dashboard/styles/eventTimeline.css',
   '@najimu/media/styles/carousel.css',
 ];
 
-const read = (name: string): Promise<string> =>
-  readFile(fileURLToPath(import.meta.resolve(name)), 'utf8');
+const pathOf = (name: string): string => fileURLToPath(import.meta.resolve(name));
+const read = (name: string): Promise<string> => readFile(pathOf(name), 'utf8');
 
-/** screen は、触れる画面があるとき */
-export async function stylesFor(screen: boolean): Promise<string> {
-  const parts = await Promise.all((screen ? [...STYLES, ...SCREEN_STYLES] : STYLES).map(read));
-  return `${parts.join('')}${PAGE_CSS}`;
+/** 軸や凡例など、どのグラフのファイルにも同じものが入っている部分 */
+const SHARED = 'najimu-chart';
+const partsIn = (text: string): Set<string> =>
+  new Set([...text.matchAll(/najimu-[a-zA-Z]+/gu)].map(([name]) => name));
+/** CSS では、クラスだけを見る。色の変数（--najimu-chart-1 など）は、部品の名前ではない */
+const partsOf = (css: string): Set<string> =>
+  new Set([...css.matchAll(/\.(najimu-[a-zA-Z]+)/gu)].map((found) => found[1] ?? ''));
+
+/** グラフごとのスタイル。own は、そのファイルにだけある部品の名前 */
+async function readCharts() {
+  const found = await readdir(dirname(pathOf('@najimu/charts/styles/barChart.css')));
+  const names = found.filter((name) => name.endsWith('.css')).toSorted();
+  const files = await Promise.all(
+    names.map(async (name) => {
+      const css = await read(`@najimu/charts/styles/${name}`);
+      return { css, parts: partsOf(css) };
+    }),
+  );
+  return files.map(({ css, parts }) => ({
+    css,
+    shared: parts.has(SHARED),
+    own: [...parts].filter((part) => files.filter((file) => file.parts.has(part)).length === 1),
+  }));
+}
+let charts: ReturnType<typeof readCharts> | undefined;
+
+/**
+ * グラフのスタイルを、used に出てくる部品の分だけにする。自作のパネルはどのグラフも使えるので、決め打ちにしない。
+ * 共通の部分が 2 回入ると、後のものが前のグラフの上書きを消すので、そのときは全部入りを使う。
+ */
+export async function chartStyles(used: string): Promise<string> {
+  const parts = partsIn(used);
+  const files = await (charts ??= readCharts());
+  const picked = files.filter(({ own }) => own.some((part) => parts.has(part)));
+  const shared = picked.filter((file) => file.shared).length;
+  if (shared > 1) return read(ALL_CHARTS);
+  const css = picked.map((file) => file.css).join('');
+  // 棒と折れ線は共通の部分だけで描くので、own が無い
+  return shared === 0 && parts.has(SHARED)
+    ? `${css}${await read('@najimu/charts/styles/barChart.css')}`
+    : css;
+}
+
+/** used は、ページの中身と画面のプログラム。screen は、触れる画面があるとき */
+export async function stylesFor(used: string, screen: boolean): Promise<string> {
+  const [ui, chart, ...rest] = await Promise.all([
+    read(UI),
+    chartStyles(used),
+    ...(screen ? SCREEN_STYLES : []).map(read),
+  ]);
+  return `${ui}${chart}${rest.join('')}${PAGE_CSS}`;
 }
