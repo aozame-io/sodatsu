@@ -7,7 +7,7 @@ import { list, rec, str } from '../json.ts';
 import { median, numbers, percent, round1, sum } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { DAY, HOUR } from '../time.ts';
-import { dayOf, lines, type Merged, mergedOf, mid } from './shared.ts';
+import { dayOf, lines, type Merged, mergedOf, mid, tellsKind, UNTOLD } from './shared.ts';
 
 type Release = { tag: string; at: number; pre: boolean; notes: number; downloads: number | null };
 /** 中身は、その間の PR を全部は読んでいなければ null。0 本と見分けるため */
@@ -17,6 +17,8 @@ type Data = {
   unread: number;
   rows: Row[];
   window: number;
+  /** 機能か直しかを見分けられるか */
+  told: boolean;
   near: Pull['kind'][];
   far: Pull['kind'][];
 };
@@ -103,6 +105,7 @@ export const releaseContents = definePlugin<Data>({
       .coverage()
       .some(({ data, gaps }) => data === 'pulls' && gaps.some(({ kind }) => kind !== 'failed'));
     const readFrom = cut ? Math.min(...pulls.map(({ created }) => created)) : 0;
+    const told = tellsKind(merged) || merged.length === 0;
     const window = period.bucket === 'hour' ? 3 * HOUR : 3 * DAY;
     const after = (pr: Merged): boolean =>
       ordered.some(({ at }) => pr.merged > at && pr.merged <= at + window);
@@ -112,6 +115,7 @@ export const releaseContents = definePlugin<Data>({
       source,
       unread,
       window,
+      told,
       near: later.filter(after).map(({ kind }) => kind),
       far: later.filter((pr) => !after(pr)).map(({ kind }) => kind),
       rows: ordered.map((release, i) => {
@@ -122,12 +126,12 @@ export const releaseContents = definePlugin<Data>({
         return {
           ...release,
           pulls: known ? mine.length : null,
-          features: known ? mine.filter(({ kind }) => kind === '機能').length : null,
-          fixes: known ? mine.filter(({ kind }) => kind === '直し').length : null,
+          features: known && told ? mine.filter(({ kind }) => kind === '機能').length : null,
+          fixes: known && told ? mine.filter(({ kind }) => kind === '直し').length : null,
           lines: known ? sum(mine.map(lines)) : null,
           // 窓がまだ終わっていなければ、数えきれていない
           early:
-            next > period.now || release.at < readFrom
+            !told || next > period.now || release.at < readFrom
               ? null
               : merged.filter(
                   (pr) => pr.kind === '直し' && pr.merged > release.at && pr.merged <= next,
@@ -136,7 +140,7 @@ export const releaseContents = definePlugin<Data>({
       }),
     };
   },
-  panels({ source, unread, rows, window, near, far }, { period }) {
+  panels({ source, unread, rows, window, told, near, far }, { period }) {
     if (source === null) return [];
     const inHours = period.bucket === 'hour';
     const steps = rows
@@ -171,9 +175,11 @@ export const releaseContents = definePlugin<Data>({
       {
         type: 'stat',
         label: `出してから ${span}の、直しの割合`,
-        value: fixes(near),
+        value: told ? fixes(near) : null,
         unit: '%',
-        hint: `その間に入った PR ${near.length} 本のうち。それ以外の時間は ${fixes(far) ?? '—'}%（${far.length} 本）`,
+        hint: told
+          ? `その間に入った PR ${near.length} 本のうち。それ以外の時間は ${fixes(far) ?? '—'}%（${far.length} 本）`
+          : UNTOLD,
       },
       {
         type: 'table',

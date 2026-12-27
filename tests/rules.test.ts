@@ -10,6 +10,7 @@ import {
   itemsOf,
   kindOf,
   modelOf,
+  sortOf,
   viewpointOf,
   weightOf,
 } from '../src/rules.ts';
@@ -32,6 +33,21 @@ describe('数え方', () => {
     expect(viewpointOf('⬆️ Bump x')).toBe('依存関係');
     expect(kindOf('Something', ['bug'])).toBe('直し');
     expect(kindOf('📝 docs', ['bug'])).toBe('その他');
+    expect(kindOf('ただの題名', ['docs'])).toBeNull();
+  });
+
+  test('種類: 設定の kind が先。書いていなければ、題名の印とラベルで決める', () => {
+    const own = [
+      { name: 'リリース', title: /^v\d/u },
+      { name: '直した', title: /直す/u, kind: '直し' as const },
+      { name: '足した', labels: ['add'], kind: '機能' as const },
+    ];
+    const of = (title: string, labels: string[] = []) => sortOf({ title, labels }, own);
+    expect(of('字を直す')).toEqual({ kind: '直し', viewpoint: '不具合の直し' });
+    expect(of('表', ['add'])).toEqual({ kind: '機能', viewpoint: '機能' });
+    expect(of('💄 色を直す')).toEqual({ kind: '直し', viewpoint: '見た目・UI' });
+    expect(of('v1 で直す')).toEqual({ kind: null, viewpoint: 'その他' });
+    expect(of('🐛 閉じる')).toEqual({ kind: '直し', viewpoint: '不具合の直し' });
   });
 
   test('改善項目: 変更内容の節の、外側の箇条書きだけ。下の見出しは節の中', () => {

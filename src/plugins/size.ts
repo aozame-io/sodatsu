@@ -1,15 +1,16 @@
 import { RulerIcon } from '@najimu/icons/preact';
 
+import type { Pull } from '../github/pulls.ts';
 import type { Size } from '../github/repo.ts';
 import { median, percent, sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { PRODUCT, TESTS, type Weight } from '../rules.ts';
 import { BUCKET_MS, floor, short, steps } from '../time.ts';
-import { lines, mergedOf, perRepo } from './shared.ts';
+import { lines, mergedOf, perRepo, tellsKind } from './shared.ts';
 
 type Row = {
   merged: number;
-  kind: string;
+  kind: Pull['kind'];
   viewpoint: string;
   weight: Weight;
   items: number;
@@ -53,6 +54,7 @@ export const size = definePlugin<Data>({
       label: short(at, period.bucket, period.tz),
       value: sum(rows.flatMap((row) => (row.merged < at + width ? row.growth : []))),
     }));
+    const told = tellsKind(rows);
     const byPulls: Panel[] = [
       {
         type: 'table',
@@ -65,7 +67,9 @@ export const size = definePlugin<Data>({
           return [
             weight,
             mine.length,
-            ...['機能', '直し', 'その他'].map((k) => mine.filter((row) => row.kind === k).length),
+            ...['機能', '直し', 'その他'].map((k) =>
+              told ? mine.filter((row) => (row.kind ?? 'その他') === k).length : null,
+            ),
             middle === null ? null : Math.round(middle),
             percent(judged.filter((row) => row.brokeMain === true).length, judged.length),
           ];

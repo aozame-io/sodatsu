@@ -2,7 +2,7 @@
 import { expect } from 'bun:test';
 
 import type { Api } from '../src/github/client.ts';
-import { build, type Page, type Panel, type Plugin } from '../src/index.ts';
+import { build, type Config, type Page, type Panel, type Plugin } from '../src/index.ts';
 import { fakeGitHub, type FakeRepo, NOW } from './fakeGitHub.ts';
 import { temp } from './temp.ts';
 
@@ -11,7 +11,7 @@ export async function page(
   repo: FakeRepo,
   plugin: Plugin,
   extra: Record<string, unknown> = {},
-  config: { maxPulls?: number } = {},
+  config: Partial<Config> = {},
 ): Promise<Page> {
   const cache = await temp();
   const { api } = fakeGitHub({ 'acme/web': repo });

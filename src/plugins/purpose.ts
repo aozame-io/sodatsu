@@ -1,6 +1,5 @@
 /** 何のための PR かを、決まった規則で見分ける。手がかりと一緒に返し、決められないものは「その他」のまま残す。 */
 import type { Pull } from '../github/pulls.ts';
-import type { RepoOptions } from '../github/repo.ts';
 import { type Category, categoryOf, defaultCategories, GENERATED, TESTS } from '../rules.ts';
 
 export const REST = 'その他';
@@ -253,14 +252,3 @@ export const CLUES = [
   '手がかりが食い違う',
   '手がかりが無い',
 ] as const;
-
-/** 色で見分けられるのは、REST を入れて 8 つまで */
-export const MOST = 7;
-/** 設定の分け方。上から順に当てる */
-export const byOwn = (pr: Clued, own: NonNullable<RepoOptions['investments']>): string =>
-  own
-    .slice(0, MOST)
-    .find(
-      ({ labels = [], title }) =>
-        labels.some((label) => pr.labels.includes(label)) || title?.test(pr.title) === true,
-    )?.name ?? REST;

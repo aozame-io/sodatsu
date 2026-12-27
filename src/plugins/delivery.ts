@@ -1,12 +1,12 @@
 import { TruckIcon } from '@najimu/icons/preact';
 
 import { changes } from '../findings.ts';
-import { median, numbers, percent, quantile, round1 } from '../math.ts';
+import { median, numbers, quantile, round1 } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { HOUR, minutes } from '../time.ts';
 import { deploysOf, type Troubles, outsideTrouble, troubleOf, judge } from './deploys.ts';
 import { type Data, measure, levels } from './dora.ts';
-import { mergedOf, perRepo, wait } from './shared.ts';
+import { mergedOf, perRepo, share, UNTOLD, wait } from './shared.ts';
 
 const stage = (name: string, values: number[]): (string | number | null)[] => [
   name,
@@ -101,7 +101,9 @@ export const delivery = definePlugin<Data>({
         label: 'やり直しのデプロイ',
         value: last.reworkPct,
         unit: '%',
-        hint: `${fixesKnown ? '障害の直しが入ったデプロイ' : '直しの PR だけのデプロイで代わりにしている'}。全期間は ${percent(data.deploys.filter(({ rework }) => rework).length, data.deploys.length) ?? '—'}%`,
+        hint: data.deploys.some(({ rework }) => rework === null)
+          ? UNTOLD
+          : `${fixesKnown ? '障害の直しが入ったデプロイ' : '直しの PR だけのデプロイで代わりにしている'}。全期間は ${share(data.deploys.map(({ rework }) => rework)).value ?? '—'}%`,
         compare: { prev: prev.reworkPct, better: 'down' },
       },
       ...(data.tries === null

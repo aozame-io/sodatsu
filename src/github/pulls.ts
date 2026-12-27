@@ -4,12 +4,12 @@ import {
   aiNames,
   type Category,
   categoryOf,
+  type Investment,
   isCounted,
   itemsOf,
   type Kind,
-  kindOf,
+  sortOf,
   TESTS,
-  viewpointOf,
   type Weight,
   weightOf,
 } from '../rules.ts';
@@ -24,7 +24,8 @@ export type Pull = {
   /** PR を出したアカウント。AI が人のアカウントで出したものは、人になる */
   author: { login: string; bot: boolean };
   labels: string[];
-  kind: Kind;
+  /** 機能か直しか。設定にも、題名とラベルにも手がかりが無ければ null */
+  kind: Kind | null;
   /** 機能、不具合の直し、ドキュメントなど */
   viewpoint: string;
   /** 本文の「変更内容」の箇条書きの数 */
@@ -62,9 +63,13 @@ export type Pull = {
 export type PullRules = {
   humanMergeLabel: string | undefined;
   categories: readonly Category[];
+  investments: readonly Investment[];
 };
 
-export function toPull(pull: PullData, { categories, humanMergeLabel }: PullRules): Pull {
+export function toPull(
+  pull: PullData,
+  { categories, humanMergeLabel, investments }: PullRules,
+): Pull {
   const { number, title, body, labels, files, author } = pull;
   const net = files.filter(
     (f) => isCounted(categoryOf(f.name, categories), categories) && f.additions + f.deletions > 0,
@@ -78,8 +83,7 @@ export function toPull(pull: PullData, { categories, humanMergeLabel }: PullRule
     body,
     author,
     labels,
-    kind: kindOf(title, labels),
-    viewpoint: viewpointOf(title),
+    ...sortOf(pull, investments),
     items: itemsOf(body),
     state: pull.state,
     byHuman:

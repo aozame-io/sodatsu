@@ -4,9 +4,16 @@ import type { Red, Run } from '../github/runs.ts';
 import { median, numbers, percent, round1 } from '../math.ts';
 import { perBucket } from '../period.ts';
 import { definePlugin } from '../plugin.ts';
-import { type Counted, mergedOf, perRepo } from './shared.ts';
+import { type Counted, countKind, mergedOf, perRepo, UNTOLD } from './shared.ts';
 
-type Data = { merged: number; fixes: number; mainRuns: Run[]; pullRuns: Run[]; red: Red[] };
+type Data = {
+  merged: number;
+  fixes: number | null;
+  missed: number;
+  mainRuns: Run[];
+  pullRuns: Run[];
+  red: Red[];
+};
 
 function tally(runs: readonly Run[]) {
   const fails = runs.filter((run) => run.conclusion === 'failure').length;
@@ -25,13 +32,14 @@ export const rework = definePlugin<Data>({
     const merged = mergedOf(await repo.pulls());
     return {
       merged: merged.length,
-      fixes: merged.filter((pr) => pr.kind === '直し').length,
+      fixes: merged.length === 0 ? 0 : countKind(merged, '直し'),
+      missed: merged.filter((pr) => pr.kind === null).length,
       mainRuns: await repo.mainRuns(),
       pullRuns: await repo.pullRuns(),
       red: await repo.red(),
     };
   },
-  panels({ merged, fixes, mainRuns, pullRuns, red }, { repo, period }) {
+  panels({ merged, fixes, missed, mainRuns, pullRuns, red }, { repo, period }) {
     const [main, pulls] = [tally(mainRuns), tally(pullRuns)];
     const minutes = numbers(red.map((span) => span.minutes));
     const longest = minutes.length === 0 ? null : Math.max(...minutes);
@@ -40,9 +48,12 @@ export const rework = definePlugin<Data>({
       {
         type: 'stat',
         label: '直しの PR',
-        value: percent(fixes, merged),
+        value: fixes === null ? null : percent(fixes, merged),
         unit: '%',
-        hint: `${show(fixes)} / ${show(merged)} 本`,
+        hint:
+          fixes === null
+            ? UNTOLD
+            : `${show(fixes)} / ${show(merged)} 本${missed === 0 ? '' : `。見分けられない ${show(missed)} 本も入れて割っている`}`,
       },
       {
         type: 'stat',

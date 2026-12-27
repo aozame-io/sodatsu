@@ -2,9 +2,10 @@
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
 import { closesOf } from './issues.ts';
+import { tellsKind } from './shared.ts';
 
-/** デプロイ。failed は、出せたが、その後に障害があったか */
-export type Deploy = { at: number; failed: boolean; rework: boolean };
+/** デプロイ。failed は、出せたが、その後に障害があったか。rework は、直しの PR を見分けられなければ null */
+export type Deploy = { at: number; failed: boolean; rework: boolean | null };
 
 type Try = { at: number; ok: boolean };
 
@@ -92,13 +93,13 @@ export function judge(
   const blamed = new Set(
     (trouble?.list ?? []).map(({ at }) => times.findLast((time) => time <= at)),
   );
+  const told = tellsKind(merged);
   return times.map((at, i) => {
     const mine = merged.filter((pr) => pr.merged <= at && pr.merged > (times[i - 1] ?? 0));
     const fixes = trouble?.fixes ?? null;
-    const rework =
-      fixes === null
-        ? mine.length > 0 && mine.every(({ kind }) => kind === '直し')
-        : mine.some((pr) => fixes.has(pr));
-    return { at, failed: blamed.has(at), rework };
+    const failed = blamed.has(at);
+    if (fixes !== null) return { at, failed, rework: mine.some((pr) => fixes.has(pr)) };
+    const onlyFixes = mine.length > 0 && mine.every(({ kind }) => kind === '直し');
+    return { at, failed, rework: told ? onlyFixes : null };
   });
 }
