@@ -57,7 +57,7 @@ export {
   tickets,
   velocity,
 } from './plugins/index.ts';
-export { type Category, defaultCategories } from './rules.ts';
+export { type Category, defaultCategories, type Investment, type Kind } from './rules.ts';
 export type { RoleId } from './view/roles.ts';
 export type { PageId, PanelId, PanelPlace, ViewConfig } from './view/view.ts';
 export { write } from './write.ts';

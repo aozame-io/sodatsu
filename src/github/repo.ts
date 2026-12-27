@@ -6,7 +6,13 @@ import { type Data, openData } from '../data/read.ts';
 import type { ResultsFrom } from '../data/source.ts';
 import type { RunData } from '../data/types.ts';
 import { once } from '../once.ts';
-import { type Category, categoryNames, categoryOf, defaultCategories } from '../rules.ts';
+import {
+  type Category,
+  categoryNames,
+  categoryOf,
+  defaultCategories,
+  type Investment,
+} from '../rules.ts';
 import { command } from '../run.ts';
 import type { WorkHours } from '../time.ts';
 import type { Api, Download, Graph } from './client.ts';
@@ -63,8 +69,11 @@ export type RepoOptions = {
     /** 同時に開いておく本数 */
     openPulls?: number;
   };
-  /** 何のための PR か。上から順に当て、当たらなければ「その他」。7 つまで。省くと、題名の観点で分ける */
-  investments?: readonly { name: string; labels?: readonly string[]; title?: RegExp }[];
+  /**
+   * 何のための PR か。上から順に当て、当たらなければ「その他」。7 つまで。省くと、題名の観点で分ける。
+   * kind を書くと、機能の PR と直しの PR も、これで数える
+   */
+  investments?: readonly Investment[];
   /** 見積もりのラベル。1 つ目の括弧が数。省くと `points: 3`、`SP 3`、`estimate/3` など */
   points?: RegExp;
   /** Issue でないものが頼みごとのとき。pattern の 1 つ目の括弧が id、startedAt が id ごとの始まり（ISO 8601） */
@@ -154,7 +163,11 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
   const pulls = once(async () => {
     const allPulls = await data.pulls();
     return allPulls.map((pull) =>
-      toPull(pull, { categories, humanMergeLabel: options.humanMergeLabel }),
+      toPull(pull, {
+        categories,
+        humanMergeLabel: options.humanMergeLabel,
+        investments: options.investments ?? [],
+      }),
     );
   });
   const runs = async (wanted: (run: RunData) => boolean): Promise<Run[]> => {

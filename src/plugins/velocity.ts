@@ -4,20 +4,11 @@ import { changes } from '../findings.ts';
 import { percent, quantile, sum } from '../math.ts';
 import { byBucket, inside, type Period, type Point, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
+import { investmentOf, MOST } from '../rules.ts';
 import { BUCKET_MS, floor, short } from '../time.ts';
 import { closesOf } from './issues.ts';
 import { pointsOf } from './points.ts';
-import {
-  byOwn,
-  CLUES,
-  type Doubt,
-  doubtsOf,
-  judge,
-  MOST,
-  PURPOSES,
-  REST,
-  type Verdict,
-} from './purpose.ts';
+import { CLUES, type Doubt, doubtsOf, judge, PURPOSES, REST, type Verdict } from './purpose.ts';
 import { lines, type Merged, mergedOf, perRepo } from './shared.ts';
 import { linker } from './tickets.ts';
 
@@ -138,7 +129,7 @@ export const velocity = definePlugin<Data>({
         number: pr.number,
         ...(investments === undefined
           ? judge(pr, toldBy(pr), repo.categories, doubts)
-          : { purpose: byOwn(pr, investments) }),
+          : { purpose: investmentOf(pr, investments)?.name ?? REST }),
         lines: lines(pr),
       })),
       names: [...new Set([...own, REST])],

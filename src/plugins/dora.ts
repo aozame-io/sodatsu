@@ -4,6 +4,7 @@ import type { Run } from '../github/runs.ts';
 import { median, numbers, percent, round1 } from '../math.ts';
 import { inside, type Period, type Span } from '../period.ts';
 import type { Deploy } from './deploys.ts';
+import { share } from './shared.ts';
 
 type Row = {
   merged: number;
@@ -57,7 +58,7 @@ export function measure(all: readonly Data[], span: Span) {
   return {
     merged: rows.length,
     deploys: deploys.length,
-    reworkPct: percent(deploys.filter(({ rework }) => rework).length, deploys.length),
+    reworkPct: share(deploys.map(({ rework }) => rework)).value,
     brokenPct: percent(tries.filter(({ ok }) => !ok).length, tries.length),
     tries: tries.length,
     leadHours: lead === null ? null : round1(lead / 60),

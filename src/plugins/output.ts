@@ -1,15 +1,16 @@
 import { AppsIcon } from '@najimu/icons/preact';
 
 import { changes, ENOUGH } from '../findings.ts';
+import type { Pull } from '../github/pulls.ts';
 import { median, percent, round1, sum } from '../math.ts';
 import { inside, perBucket } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { HOUR } from '../time.ts';
-import { lines, mergedOf, perRepo } from './shared.ts';
+import { countKind, lines, mergedOf, perRepo, tellsKind, UNTOLD } from './shared.ts';
 
 const round = (value: number | null): number | null => (value === null ? null : Math.round(value));
 
-type Row = { merged: number; kind: string; files: number; lines: number };
+type Row = { merged: number; kind: Pull['kind']; files: number; lines: number };
 type Data = { rows: Row[]; open: number; days: number; releases: number; commits: number };
 
 const total = (all: readonly Data[], of: (data: Data) => number): number =>
@@ -52,7 +53,8 @@ export const output = definePlugin<Data>({
     };
   },
   panels({ rows, open, days, releases, commits }, { repo, period }) {
-    const count = (kind: string): number => rows.filter((row) => row.kind === kind).length;
+    const missed = rows.filter((row) => row.kind === null).length;
+    const kinds = `機能 ${countKind(rows, '機能')}、直し ${countKind(rows, '直し')}${missed === 0 ? '' : `、見分けられない ${missed}`}`;
     // 始めて数時間のリポジトリを 1 日に引き延ばすと、大きすぎる数字になる
     const perDay = days < 1 ? '' : `1 日あたり ${round1(rows.length / days)} 本。`;
     return [
@@ -61,7 +63,7 @@ export const output = definePlugin<Data>({
         label: 'マージした PR',
         value: rows.length,
         unit: '本',
-        hint: `機能 ${count('機能')}、直し ${count('直し')}。${perDay}開いたままは ${open} 本`,
+        hint: `${tellsKind(rows) || rows.length === 0 ? kinds : UNTOLD}。${perDay}開いたままは ${open} 本`,
       },
       {
         type: 'stat',
@@ -101,9 +103,11 @@ export const output = definePlugin<Data>({
       all,
       (d) => {
         const rows = d.flatMap((data) => data.rows);
+        // 見分けられないリポジトリは、直しが 0 本なのではない
+        const told = d.filter((data) => tellsKind(data.rows)).flatMap((data) => data.rows);
         return [
           rows.length,
-          [percent(rows.filter((row) => row.kind === '直し').length, rows.length), rows.length],
+          [percent(countKind(told, '直し') ?? 0, told.length), told.length],
           total(d, (data) => data.releases),
           [round(median(rows.map((row) => row.lines))), rows.length],
         ];

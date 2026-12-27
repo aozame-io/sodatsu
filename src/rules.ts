@@ -87,14 +87,48 @@ export function viewpointOf(title: string): string {
   return VIEWPOINT_TESTS.find(([pattern]) => pattern.test(head))?.[1] ?? OTHER;
 }
 
-/** 題名で決まらなければラベルを見る */
-export function kindOf(title: string, labels: readonly string[]): Kind {
+/** 何のための PR か。labels のどれかが付いているか、title が題名に当たるもの */
+export type Investment = {
+  name: string;
+  labels?: readonly string[];
+  title?: RegExp;
+  /** 機能の PR、直しの PR に数えるか。省くと、題名の印とラベルで決める */
+  kind?: Kind;
+};
+/** 色で見分けられるのは、「その他」を入れて 8 つまで */
+export const MOST = 7;
+/** 設定の分け方。上から順に当てる */
+export const investmentOf = (
+  pr: { title: string; labels: readonly string[] },
+  own: readonly Investment[],
+): Investment | undefined =>
+  own
+    .slice(0, MOST)
+    .find(
+      ({ labels = [], title }) =>
+        labels.some((label) => pr.labels.includes(label)) || title?.test(pr.title) === true,
+    );
+
+/** 題名で決まらなければラベルを見る。どちらにも手がかりが無ければ null */
+export function kindOf(title: string, labels: readonly string[]): Kind | null {
   const viewpoint = viewpointOf(title);
   if (viewpoint === '機能') return '機能';
   if (viewpoint === '不具合の直し') return '直し';
   if (viewpoint !== OTHER) return 'その他';
   if (labels.some((label) => /bug|fix/iu.test(label))) return '直し';
-  return labels.some((label) => /feature|enhancement/iu.test(label)) ? '機能' : 'その他';
+  return labels.some((label) => /feature|enhancement/iu.test(label)) ? '機能' : null;
+}
+
+/** 設定で決めた種類が先。題名に印が無ければ、観点もそれにそろえる */
+export function sortOf(
+  pr: { title: string; labels: readonly string[] },
+  own: readonly Investment[],
+): { kind: Kind | null; viewpoint: string } {
+  const viewpoint = viewpointOf(pr.title);
+  const told = investmentOf(pr, own)?.kind;
+  if (told === undefined) return { kind: kindOf(pr.title, pr.labels), viewpoint };
+  if (viewpoint !== OTHER || told === 'その他') return { kind: told, viewpoint };
+  return { kind: told, viewpoint: told === '直し' ? '不具合の直し' : told };
 }
 
 /** PR 本文の「変更内容 / Changes / What」の節にある、いちばん外側の箇条書きの数。無ければ 1 */

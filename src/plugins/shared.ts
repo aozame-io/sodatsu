@@ -39,6 +39,17 @@ export function perRepo<Data>(
   };
 }
 
+/** 機能か直しかの手がかりが、1 本にでもあるか。無ければ、0 本ではなく、見分けられない */
+export const tellsKind = (rows: readonly Pick<Pull, 'kind'>[]): boolean =>
+  rows.some(({ kind }) => kind !== null);
+/** 種類ごとの本数。1 本も見分けられなければ null */
+export const countKind = (
+  rows: readonly Pick<Pull, 'kind'>[],
+  wanted: Pull['kind'],
+): number | null => (tellsKind(rows) ? rows.filter(({ kind }) => kind === wanted).length : null);
+export const UNTOLD =
+  '機能と直しは見分けられない。題名の印もラベルも無い。設定の investments に kind を書くと数えられる';
+
 export type Merged = Pull & { merged: number };
 export const mergedOf = (pulls: readonly Pull[]): Merged[] =>
   pulls.filter((pr): pr is Merged => pr.merged !== null);

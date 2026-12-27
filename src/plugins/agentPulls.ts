@@ -4,13 +4,13 @@ import { changes, ENOUGH } from '../findings.ts';
 import { numbers, percent, sum } from '../math.ts';
 import { inside, type Span } from '../period.ts';
 import { definePlugin, type Finding } from '../plugin.ts';
-import { type Counted, firstPass, perRepo, share } from './shared.ts';
+import { type Counted, firstPass, perRepo, share, UNTOLD } from './shared.ts';
 
 type Row = {
   merged: number | null;
   viewpoint: string;
-  /** 機能か直し */
-  work: boolean;
+  /** 機能か直し。見分けられなければ null */
+  work: boolean | null;
   tests: boolean;
   ai: boolean;
   firstPass: boolean | null;
@@ -52,7 +52,7 @@ export const agentPulls = definePlugin<Row[]>({
     return pulls.map((pr) => ({
       merged: pr.merged,
       viewpoint: pr.viewpoint,
-      work: pr.kind !== 'その他',
+      work: pr.kind === null ? null : pr.kind !== 'その他',
       tests: pr.tests,
       ai: pr.ai,
       firstPass: firstPass(checks.get(pr.number)),
@@ -63,7 +63,7 @@ export const agentPulls = definePlugin<Row[]>({
   panels(rows, { repo }) {
     if (rows.length === 0) return [];
     const done = merged(rows);
-    const work = done.filter((row) => row.work);
+    const work = done.filter((row) => row.work === true);
     const pass = passed(rows);
     return [
       {
@@ -85,7 +85,9 @@ export const agentPulls = definePlugin<Row[]>({
         label: 'テストも一緒に変えた PR',
         value: share(work.map((row) => row.tests)).value,
         unit: '%',
-        hint: `機能と直しの ${work.length} 本のうち`,
+        hint: rows.every((row) => row.work === null)
+          ? UNTOLD
+          : `機能と直しの ${work.length} 本のうち`,
       },
       {
         type: 'stat',
