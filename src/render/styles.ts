@@ -49,19 +49,19 @@ let charts: ReturnType<typeof readCharts> | undefined;
 
 /**
  * グラフのスタイルを、used に出てくる部品の分だけにする。自作のパネルはどのグラフも使えるので、決め打ちにしない。
- * 共通の部分が 2 回入ると、後のものが前のグラフの上書きを消すので、そのときは全部入りを使う。
+ * 共通の部分はファイルごとに入っているので、種類が多くて全部入りより大きくなるときは、全部入りを使う。
  */
 export async function chartStyles(used: string): Promise<string> {
   const parts = partsIn(used);
-  const files = await (charts ??= readCharts());
+  const [files, all] = await Promise.all([(charts ??= readCharts()), read(ALL_CHARTS)]);
   const picked = files.filter(({ own }) => own.some((part) => parts.has(part)));
-  const shared = picked.filter((file) => file.shared).length;
-  if (shared > 1) return read(ALL_CHARTS);
-  const css = picked.map((file) => file.css).join('');
   // 棒と折れ線は共通の部分だけで描くので、own が無い
-  return shared === 0 && parts.has(SHARED)
-    ? `${css}${await read('@najimu/charts/styles/barChart.css')}`
-    : css;
+  const plain = parts.has(SHARED) && !picked.some(({ shared }) => shared);
+  const css = [
+    ...picked.map((file) => file.css),
+    ...(plain ? [await read('@najimu/charts/styles/barChart.css')] : []),
+  ].join('');
+  return css.length < all.length ? css : all;
 }
 
 /** used は、ページの中身と画面のプログラム。screen は、触れる画面があるとき */
