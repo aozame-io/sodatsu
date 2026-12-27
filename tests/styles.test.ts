@@ -44,10 +44,13 @@ describe('グラフのスタイル', () => {
     expect(css).toBe(`${await read('styles/barList.css')}${await read('styles/scatterChart.css')}`);
   });
 
-  test('共通の部分が 2 回入るなら、全部入りにする', async () => {
+  test('2 種類でも使う分だけにし、全部入りより大きくなるときは、全部入りにする', async () => {
     expect(await chartStyles('najimu-chart najimu-heatmap najimu-treemap')).toBe(
-      await read('styles.css'),
+      `${await read('styles/heatmap.css')}${await read('styles/treemap.css')}`,
     );
+    expect(
+      await chartStyles('najimu-chart najimu-heatmap najimu-treemap najimu-sankey najimu-hostMap'),
+    ).toBe(await read('styles.css'));
   });
 
   const items = [
