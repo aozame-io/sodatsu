@@ -21,6 +21,7 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: git clone --quiet --bare --filter=tree:0 "https://github.com/$TARGET" clone
-      - run: bun src/cli.ts data --config examples/tags.config.ts --out data > /dev/null
-      - run: bun src/cli.ts build --config examples/tags.config.ts --out report > /dev/null
+      # 終了コード 1 は、上限で切った PR があるという印。2 なら止まる
+      - run: bun src/cli.ts data --config examples/tags.config.ts --out data --without runs,attempts,commits,issues,milestones,labels,events,comments,reviews,deployments > /dev/null || [ $? = 1 ]
+      - run: bun src/cli.ts build --config examples/tags.config.ts --out report > /dev/null || [ $? = 1 ]
       - run: bun scripts/checkTags.ts
