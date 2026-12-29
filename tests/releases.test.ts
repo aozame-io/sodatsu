@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import type { Graph } from '../src/github/client.ts';
 import { issues, releaseContents } from '../src/index.ts';
 import { closesOf, forecast } from '../src/plugins/issues.ts';
 import { isPre } from '../src/plugins/releaseContents.ts';
@@ -68,6 +69,49 @@ describe('リリース', () => {
       value: 50,
       hint: expect.stringContaining('時刻を読んでいないもの 10 個は入れずに') as string,
     });
+  });
+
+  test('タグが多くて全部は読めなければ、版の新しい方を読む', async () => {
+    const tags = Array.from({ length: 60 }, (_, i) => ({
+      name: `v1.${i}`,
+      commit: { sha: `t${i}` },
+    }));
+    const dates = tags.map(({ commit }, i) => [
+      `commits/${commit.sha}`,
+      { commit: { committer: { date: ago(100 - i) } } },
+    ]);
+    const got = await page({ pulls }, releaseContents, {
+      releases: [],
+      tags,
+      ...(Object.fromEntries(dates) as Record<string, object>),
+    });
+    const shown = rows(got, 'リリースごと').map(([tag]) => tag);
+    expect(shown).toEqual(Array.from({ length: 15 }, (_, i) => `v1.${59 - i}`));
+  });
+
+  test('GraphQL が使えれば、別のブランチのタグが 50 個を越えても、全部の時刻を読む', async () => {
+    const at = (i: number) => ({ oid: `t${i}`, committedDate: ago(200 - i) });
+    // 半分は注釈つきのタグで、もう 1 つ先がコミット
+    const nodes = Array.from({ length: 120 }, (_, i) => ({
+      name: `v1.${i}`,
+      target: i % 2 === 0 ? at(i) : { target: at(i) },
+    }));
+    const graph: Graph = async (_, { after }) => ({
+      data: {
+        repository: {
+          refs:
+            after === undefined
+              ? { nodes: nodes.slice(0, 100), pageInfo: { hasNextPage: true, endCursor: 'x' } }
+              : { nodes: nodes.slice(100), pageInfo: { hasNextPage: false, endCursor: null } },
+        },
+      },
+    });
+    const got = await page({}, releaseContents, { releases: [] }, {}, graph);
+    expect(panelsOf(got)[0]).toMatchObject({
+      value: 120,
+      hint: expect.not.stringContaining('読んでいない') as string,
+    });
+    expect(rows(got, 'リリースごと')[0]?.[0]).toBe('v1.119');
   });
 
   test('PR を途中までしか読んでいなければ、古いリリースを 0 本と書かない', async () => {
