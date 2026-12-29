@@ -1,6 +1,16 @@
 /** 見せ方が一緒に使う部品。 */
 import { BarChart, BarList } from '@najimu/charts/preact';
-import { Badge, Button, Drawer, Link, List, Muted, Select, Stack } from '@najimu/ui/preact';
+import {
+  Badge,
+  Button,
+  Drawer,
+  Link,
+  List,
+  Muted,
+  SegmentedControl,
+  Select,
+  Stack,
+} from '@najimu/ui/preact';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 
@@ -50,6 +60,24 @@ export function RepoFilter({ children }: { children: ComponentChildren }) {
       >
         <div key={repo}>{children}</div>
       </AppContext.Provider>
+    </Stack>
+  );
+}
+
+/** 「直近」の長さを選ぶ */
+export function SpanPicker() {
+  const { screen, view, saveView } = useApp();
+  return (
+    <Stack row>
+      <SegmentedControl
+        label="直近の長さ"
+        items={screen.choices.windows.map((hours) => ({
+          id: String(hours),
+          title: spanName(hours),
+        }))}
+        value={String(view.hours)}
+        onChange={(hours) => saveView({ ...view, hours: Number(hours) })}
+      />
     </Stack>
   );
 }

@@ -1,19 +1,10 @@
 /** 見せ方を、同じデータで切り替える画面。 */
 import { chartsJa } from '@najimu/charts/preact';
 import { dashboardJa } from '@najimu/dashboard/preact';
-import {
-  CopyIcon,
-  FileTextIcon,
-  HistoryIcon,
-  LayoutIcon,
-  SearchIcon,
-  UsersIcon,
-} from '@najimu/icons/preact';
-import { mediaJa } from '@najimu/media/preact';
+import { FileTextIcon, GitPullRequestIcon, HomeIcon, LayoutIcon } from '@najimu/icons/preact';
 import {
   AppLayout,
   BottomNav,
-  Button,
   Heading,
   ja,
   Muted,
@@ -24,21 +15,21 @@ import {
   Toasts,
   UiProvider,
 } from '@najimu/ui/preact';
-import type { ComponentChildren, VNode } from 'preact';
+import type { VNode } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
-import { clock, date, spanName } from '../view/metrics.ts';
-import { ROLES } from '../view/roles.ts';
+import { rec } from '../json.ts';
+import { clock, date } from '../view/metrics.ts';
 import type { PullRow } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
 import { type PageId, readView, type View } from '../view/view.ts';
 import { BoardView } from './board.tsx';
 import { AppContext, type Links, shortName } from './context.ts';
-import { Digest, RepoDigest } from './digest.tsx';
-import { ROLE_DRAWER, showPull } from './drawers.ts';
+import { Digest } from './digest.tsx';
+import { showPull } from './drawers.ts';
 import { Explore } from './explore.tsx';
-import { PullDrawer } from './parts.tsx';
-import { RoleDrawer } from './roles.tsx';
+import { PullDrawer, SpanPicker } from './parts.tsx';
+import { RepoDigest } from './repoDigest.tsx';
 import { TimelineView } from './timeline.tsx';
 import { Whole } from './whole.tsx';
 
@@ -48,67 +39,57 @@ const screen = JSON.parse(document.querySelector('#screen')?.textContent ?? '{}'
 };
 const { repo, links: pages } = screen;
 
-type About = {
+/** 左の一覧の行き先。1 つの場所に、見せ方が 2 つあることもある */
+type Place = {
   title: string;
-  lead: string;
-  /** まとめのページでの lead。省くと同じ */
-  many?: string;
   icon: VNode;
-  body: (hash: string) => ComponentChildren;
-  /** 「直近」の長さと、見る人を選べる */
-  tuned: boolean;
+  pages: readonly PageId[];
+  /** 省くと、画面が自分で見出しを出す */
+  lead?: string;
 };
-const PAGES: Record<PageId, About> = {
-  digest: {
-    title: 'めくる',
-    lead: '変わったことを、分類ごとに 1 枚ずつ',
-    many: '変わったことを、リポジトリごとに 1 枚ずつ',
-    icon: <CopyIcon />,
-    body: () => (repo === null ? <RepoDigest /> : <Digest />),
-    tuned: true,
+const PLACES: readonly Place[] = [
+  { title: '概要', icon: <HomeIcon />, pages: ['digest'] },
+  {
+    title: 'PR',
+    icon: <GitPullRequestIcon />,
+    pages: ['timeline', 'explore'],
+    lead: '入った PR を、1 本ずつ見る',
   },
-  board: {
-    title: '組む',
-    lead: '見たい数字だけを、自分で並べる',
-    many: '見たい数字だけを並べて、リポジトリを比べる',
+  { title: '指標', icon: <FileTextIcon />, pages: ['report'] },
+  {
+    title: 'ボード',
     icon: <LayoutIcon />,
-    body: () => <BoardView />,
-    tuned: true,
+    pages: ['board'],
+    lead: '見たい数字だけを、自分で並べる',
   },
-  timeline: {
-    title: 'たどる',
-    lead: 'いつ何が入って、いつ壊れていたか',
-    icon: <HistoryIcon />,
-    body: () => <TimelineView />,
-    tuned: false,
-  },
-  explore: {
-    title: 'さがす',
-    lead: '条件で絞って、残りの PR と比べる',
-    icon: <SearchIcon />,
-    body: () => <Explore />,
-    tuned: false,
-  },
-  report: {
-    title: '全部',
-    lead: '',
-    icon: <FileTextIcon />,
-    body: (hash) => <Whole hash={hash} />,
-    tuned: false,
-  },
+];
+const placeOf = (page: PageId): Place | undefined =>
+  PLACES.find((place) => place.pages.includes(page));
+/** 同じ場所の中での呼び名 */
+const TABS: Partial<Record<PageId, string>> = { timeline: '時間の順', explore: '条件で絞る' };
+
+const BODIES: Record<PageId, (hash: string) => VNode> = {
+  digest: () => (repo === null ? <RepoDigest /> : <Digest />),
+  timeline: () => <TimelineView />,
+  explore: () => <Explore />,
+  report: (hash) => <Whole hash={hash} />,
+  board: () => <BoardView />,
 };
 
-/** 「全部」の中の節を指すリンク */
+/** 「指標」の中の節を指すリンク */
 const isSection = (hash: string): boolean => hash.startsWith('#section-');
 
-const WORDS = [ja, chartsJa, dashboardJa, mediaJa];
+const WORDS = [ja, chartsJa, dashboardJa];
 /** サイドバーの幅と開閉を残す名前。同じレポートのページでそろえ、同じ場所に置いたほかのレポートとは分ける */
 const LAYOUT = `sodatsu:${pages.repos.length === 0 ? repo : pages.repos.map(({ name }) => name).join(' ')}`;
 const KEY = `sodatsu:view:${repo ?? pages.repos.map(({ name }) => name).join(' ')}`;
 function kept(): View {
   try {
     const text = localStorage.getItem(KEY);
-    return text === null ? screen.view : readView(JSON.parse(text), screen.choices);
+    if (text === null) return screen.view;
+    // 見る人の立場（role）を選べたころに残した形も、並べたパネルごと読む
+    const { role: _, ...view } = rec(JSON.parse(text));
+    return readView(view, screen.choices);
   } catch {
     // 残せない所で開いているか、残した形が、いまのレポートに合わない
     return screen.view;
@@ -185,12 +166,14 @@ export function App() {
       : view.pages.find((id) => `#${id}` === hash)) ??
     view.pages[0] ??
     'report';
-  const { title, lead, many, body, tuned } = PAGES[page];
-  const links = view.pages.map((id) => ({
-    title: PAGES[id].title,
-    href: `#${id}`,
-    icon: PAGES[id].icon,
-    current: id === page,
+  const place = placeOf(page);
+  const tabs = view.pages.filter((id) => place?.pages.includes(id) === true);
+  // 並びは、設定の pages で先に出てくる順
+  const links = [...new Set(view.pages.flatMap((id) => placeOf(id) ?? []))].map((one) => ({
+    title: one.title,
+    href: `#${view.pages.find((id) => one.pages.includes(id)) ?? page}`,
+    icon: one.icon,
+    current: one === place,
   }));
   return (
     <UiProvider locale="ja-JP" words={{ ja: WORDS }} theme={theme}>
@@ -207,42 +190,38 @@ export function App() {
             {...(links.length < 2
               ? {}
               : {
-                  nav: <NavList label="見せ方" items={links} />,
+                  nav: <NavList label="ページ" items={links} />,
                   navResizable: true,
                   navCollapsible: 'rail' as const,
                   remember: LAYOUT,
-                  tabs: <BottomNav label="見せ方" items={links} />,
+                  tabs: <BottomNav label="ページ" items={links} />,
                 })}
             width="l"
           >
             <Stack gap="xl">
               {pages.repos.length === 0 ? null : <RepoSwitch page={page} />}
-              {page === 'report' ? null : (
+              {place?.lead === undefined ? null : (
                 <Stack gap="s">
-                  <Heading level={1}>{title}</Heading>
-                  <Muted>{(repo === null ? many : undefined) ?? lead}</Muted>
+                  <Heading level={1}>{place.title}</Heading>
+                  <Muted>{place.lead}</Muted>
                 </Stack>
               )}
-              {tuned ? (
-                <Stack row gap="m" align="between">
+              {tabs.length < 2 ? null : (
+                <Stack row>
                   <SegmentedControl
-                    label="直近の長さ"
-                    items={screen.choices.windows.map((hours) => ({
-                      id: String(hours),
-                      title: spanName(hours),
-                    }))}
-                    value={String(view.hours)}
-                    onChange={(hours) => app.saveView({ ...view, hours: Number(hours) })}
+                    label="PR の見かた"
+                    items={tabs.map((id) => ({ id, title: TABS[id] ?? id }))}
+                    value={page}
+                    onChange={(id) => {
+                      location.hash = id;
+                    }}
                   />
-                  <Button opens={ROLE_DRAWER}>
-                    <UsersIcon /> {view.role === null ? '見る人に合わせる' : ROLES[view.role].title}
-                  </Button>
                 </Stack>
-              ) : null}
-              <div key={page}>{body(hash)}</div>
+              )}
+              {page === 'board' ? <SpanPicker /> : null}
+              <div key={page}>{BODIES[page](hash)}</div>
             </Stack>
           </AppLayout>
-          <RoleDrawer />
           {screen.rows === null ? null : <PullDrawer pull={pull} />}
         </AppContext.Provider>
       </Toasts>

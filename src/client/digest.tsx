@@ -1,65 +1,38 @@
-/** めくる: 変わったことを、分類ごとに 1 枚ずつ。上から読まなくても、大きい順に分かる。 */
-import { Carousel } from '@najimu/media/preact';
-import { Badge, Card, List, Link, Muted, Stack, Stat } from '@najimu/ui/preact';
-import type { ComponentChildren } from 'preact';
+/** 概要: 速くなったか、どこで時間を使っているか、ほかに何が悪くなったか。気になった数字は、その場で開いて中を見る。 */
+import { BarList } from '@najimu/charts/preact';
+import {
+  Accordion,
+  Card,
+  Disclosure,
+  Heading,
+  Link,
+  List,
+  Muted,
+  Stack,
+  Stat,
+} from '@najimu/ui/preact';
 
 import type { Compared } from '../view/compare.ts';
-import { rowsIn } from '../view/merge.ts';
-import { show, spanName, spans, titleOf } from '../view/metrics.ts';
+import { show, spans, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
-import { type Theme, themesOf } from '../view/themes.ts';
-import { AppContext, useApp, useRepoName } from './context.ts';
-import { HalfBars, PullList, ToneBadge } from './parts.tsx';
+import { summaryOf } from '../view/summary.ts';
+import type { View } from '../view/view.ts';
+import { Line, Lines } from './compared.tsx';
+import { useApp } from './context.ts';
+import { PACE, put, reason } from './paceWords.ts';
+import { HalfBars, PullList, SpanPicker, ToneBadge } from './parts.tsx';
 import { hasSection, hrefOf, titleOfSection } from './sections.ts';
-import { TONES } from './tones.ts';
-
-function headline({ metric, last, prev }: Compared, branch: string): string {
-  const title = titleOf(metric, branch);
-  if (last.value === null || prev.value === null) return title;
-  const up = last.value > prev.value;
-  if (metric.kind === 'percent')
-    return `${title}が、${show(Math.abs(last.value - prev.value))}ポイント${up ? '増えた' : '減った'}`;
-  // 片方が 0 だと、何倍とも言えない
-  if (last.value === 0 || prev.value === 0) return `${title}が${up ? '増えた' : '減った'}`;
-  const times = up ? last.value / prev.value : prev.value / last.value;
-  return up ? `${title}が、${show(times)}倍になった` : `${title}が、${show(times)}分の1になった`;
-}
-
-const amounts = ({ metric, last, prev }: Compared): string =>
-  `${prev.value === null ? '—' : show(prev.value)} → ${last.value === null ? '—' : show(last.value)}${metric.unit}`;
-
-function Lines({ label, items }: { label: string; items: readonly Compared[] }) {
-  const { branch } = useApp().screen;
-  return (
-    <List label={label} items={items.map((item) => ({ id: item.metric.id, item }))}>
-      {({ item }) => (
-        <div class="item">
-          <span>{titleOf(item.metric, branch)}</span>
-          <Stack row gap="m">
-            <span class="digits">{amounts(item)}</span>
-            {item.finding === null ? null : <ToneBadge tone={item.finding.tone} />}
-          </Stack>
-        </div>
-      )}
-    </List>
-  );
-}
 
 /** くわしい数字のある節へのリンク */
-function More({ plugins }: { plugins: readonly (string | undefined)[] }) {
-  const { screen, view, links } = useApp();
-  // まとめのページでは、そのリポジトリのページの節へ行く
-  const file = links.repos.find(({ name }) => name === screen.repo)?.href ?? '';
-  const found = [...new Set(plugins)].filter(
-    (name): name is string =>
-      name !== undefined && hasSection(name) && screen.choices.shown.includes(name),
-  );
+function More({ plugins }: { plugins: readonly string[] }) {
+  const { screen, view } = useApp();
+  const found = plugins.filter((name) => hasSection(name) && screen.choices.shown.includes(name));
   if (found.length === 0 || !view.pages.includes('report')) return null;
   return (
     <Stack row gap="l">
       <Muted>くわしい数字</Muted>
       {found.map((name) => (
-        <Link key={name} href={`${file}${hrefOf(name)}`}>
+        <Link key={name} href={hrefOf(name)}>
           {titleOfSection(name)}
         </Link>
       ))}
@@ -67,169 +40,146 @@ function More({ plugins }: { plugins: readonly (string | undefined)[] }) {
   );
 }
 
-function Slide({ theme }: { theme: Theme }) {
+/** その数字を動かした側の PR。公開向けには無い */
+const pullsOf = ({ rows, now }: Screen, { hours }: View, { metric }: Compared) =>
+  rows === null ? [] : metric.pulls(rows, spans(now, hours).last);
+
+/** 速さの数字 1 つと、その動き */
+function Speed({ item }: { item: Compared }) {
   const { screen, view } = useApp();
-  const { group, moved, others } = theme;
-  const [main, ...rest] = moved;
-  const plugins = [
-    ...moved.map(({ metric }) => metric.plugin),
-    ...others.map(({ plugin }) => plugin),
-  ];
-  const pulls =
-    main === undefined || screen.rows === null
-      ? []
-      : main.metric.pulls(screen.rows, spans(screen.now, view.hours).last);
-  const tone = main?.finding?.tone;
+  const { metric, last, prev, finding } = item;
+  const pulls = pullsOf(screen, view, item);
   return (
-    <Card
-      title={main === undefined ? `${group}で変わったこと` : headline(main, screen.branch)}
-      level={2}
-      actions={<Badge>{group}</Badge>}
-    >
-      <Stack gap="xl">
-        {main === undefined ? null : (
-          <>
-            <Stat
-              label={titleOf(main.metric, screen.branch)}
-              value={`${show(main.last.value ?? 0)}${main.metric.unit}`}
-              size="l"
-              before={`${show(main.prev.value ?? 0)}${main.metric.unit}`}
-              change={tone === undefined ? '変わった' : TONES[tone].text}
-              trend={(main.last.value ?? 0) > (main.prev.value ?? 0) ? 'up' : 'down'}
-              tone={tone === 'bad' ? 'danger' : tone === 'good' ? 'success' : 'neutral'}
-              hint={`${main.metric.how}。直近 ${show(main.last.count)}${main.metric.counter}、その前 ${show(main.prev.count)}${main.metric.counter}`}
-            />
-            <HalfBars metric={main.metric} />
-          </>
-        )}
-        {rest.length === 0 ? null : <Lines label={`${group}の、ほかに動いた数字`} items={rest} />}
-        {others.length === 0 ? null : (
-          <List
-            label="ほかの気づき"
-            items={others.map((finding, i) => ({ id: String(i), finding }))}
-          >
-            {({ finding }) => (
-              <span>
-                <ToneBadge tone={finding.tone} /> {finding.text}
-              </span>
-            )}
-          </List>
-        )}
-        {main === undefined || pulls.length === 0 ? null : (
-          <div>
-            <strong>{main.metric.pullsTitle}</strong>
+    <Card>
+      <Stack gap="l">
+        <Stat
+          label={titleOf(metric, screen.branch)}
+          value={put(item, last.value)}
+          change={prev.value === null ? 'その前は数字が無い' : `その前は ${put(item, prev.value)}`}
+          {...(last.value === null || prev.value === null || last.value === prev.value
+            ? {}
+            : { trend: last.value > prev.value ? 'up' : 'down' })}
+          tone={
+            finding?.tone === 'bad' ? 'danger' : finding?.tone === 'good' ? 'success' : 'neutral'
+          }
+          hint={metric.how}
+        />
+        <HalfBars metric={metric} />
+        {pulls.length === 0 ? null : (
+          <Disclosure title={metric.pullsTitle}>
             <PullList items={pulls} />
-          </div>
+          </Disclosure>
         )}
-        <More plugins={plugins} />
+        <More plugins={[metric.plugin]} />
       </Stack>
     </Card>
   );
 }
 
-/** まとめのページの「めくる」。先に全部を比べ、動いたリポジトリごとに 1 枚を付ける */
-export function RepoDigest() {
-  const app = useApp();
-  const { screen, view, links } = app;
-  const nameOf = useRepoName();
-  const all = screen.members.map((member) => {
-    const { list, bad, good } = themesOf(member, view);
-    const theme: Theme = {
-      group: nameOf(member.repo),
-      moved: list.flatMap(({ moved }) => moved),
-      others: list.flatMap(({ others }) => others),
-    };
-    return { member, theme, bad, good };
-  });
-  const moved = all
-    .filter(({ theme }) => theme.moved.length + theme.others.length > 0)
-    .toSorted((a, b) => b.bad - a.bad || b.good - a.good);
-  const quiet = all.filter((one) => !moved.includes(one)).map(({ theme }) => theme.group);
-  const count = (of: 'bad' | 'good'): number => all.reduce((sum, one) => sum + one[of], 0);
-  const span = spanName(view.hours);
-  const within = (member: Screen & { repo: string }, children: ComponentChildren) => (
-    <AppContext.Provider
-      // oxlint-disable-next-line react/jsx-no-constructed-context-values -- 1 枚ごとに、違うリポジトリの値を渡す
-      value={{
-        ...app,
-        screen: { ...member, rows: screen.rows === null ? null : rowsIn(screen.rows, member.repo) },
-      }}
-    >
-      {children}
-    </AppContext.Provider>
-  );
-  const slides = [
-    <Card
-      key="top"
-      title={
-        moved.length === 0
-          ? `直近${span}、大きく変わった数字は無い`
-          : `直近${span}で、悪くなった数字が${count('bad')}つ、良くなった数字が${count('good')}つ`
-      }
-      level={2}
-    >
-      <Stack gap="xl">
-        {moved.map(({ member, theme }) => (
-          <div key={member.repo}>
-            <div>
-              <Link href={links.repos.find(({ name }) => name === member.repo)?.href ?? ''}>
-                {theme.group}
-              </Link>
-            </div>
-            {theme.moved.length === 0
-              ? null
-              : within(member, <Lines label={theme.group} items={theme.moved} />)}
-            {theme.others.length === 0 ? null : (
-              <Muted>ほかに気づきが {theme.others.length} つ</Muted>
-            )}
-          </div>
-        ))}
-        {quiet.length === 0 ? null : (
-          <Muted>{quiet.join('、')} には、大きく変わった数字が無いか、比べるだけの数が無い。</Muted>
-        )}
-        {moved.length === 0 ? null : (
-          <Muted>横にめくると、リポジトリごとに 1 枚ずつ見られる。</Muted>
-        )}
+/** 開いていた PR が、何を待っていたか。原因までは言わない */
+function Spent() {
+  const { spent } = useApp().screen;
+  const [top] = spent;
+  if (top === undefined) return null;
+  return (
+    <Card title="マージまでに、何を待っていたか" level={2}>
+      <Stack gap="l">
+        <div>
+          いちばん長いのは「{top.state}」で、PR が開いていた時間の {show(top.share)}%。
+        </div>
+        <BarList
+          label="PR が開いていた時間の内訳"
+          items={spent.map(({ state, share }) => ({ label: state, value: share }))}
+          max={100}
+          format={(value) => `${show(value)}%`}
+        />
+        <Muted>入った PR の全期間の合計。上で選んだ長さは効かない。</Muted>
+        <More plugins={['stalls', 'cycle-time']} />
       </Stack>
-    </Card>,
-    ...moved.map(({ member, theme }) => (
-      <div key={member.repo}>{within(member, <Slide theme={theme} />)}</div>
-    )),
-  ];
-  return <Carousel key={`${view.hours} ${view.role}`} label="変わったこと" slides={slides} />;
+    </Card>
+  );
+}
+
+/** 速さのほかに動いた数字。開くと、動きと PR が出る */
+function Moved({ items }: { items: readonly Compared[] }) {
+  const { screen, view } = useApp();
+  return (
+    <Card title="ほかに変わった数字" level={2}>
+      {items.length === 0 ? (
+        <Muted>変わったと言えるほど動いた数字は無い。</Muted>
+      ) : (
+        <Accordion>
+          {items.map((item) => {
+            const pulls = pullsOf(screen, view, item);
+            return (
+              <Disclosure key={item.metric.id} title={<Line item={item} branch={screen.branch} />}>
+                <Stack gap="l">
+                  <Muted>{item.metric.how}</Muted>
+                  <HalfBars metric={item.metric} />
+                  {pulls.length === 0 ? null : (
+                    <div>
+                      <strong>{item.metric.pullsTitle}</strong>
+                      <PullList items={pulls} />
+                    </div>
+                  )}
+                  <More plugins={[item.metric.plugin]} />
+                </Stack>
+              </Disclosure>
+            );
+          })}
+        </Accordion>
+      )}
+    </Card>
+  );
 }
 
 export function Digest() {
   const { screen, view } = useApp();
-  const { list, still, bad, good } = themesOf(screen, view);
-  const span = spanName(view.hours);
-  const title =
-    bad + good === 0 && list.length === 0
-      ? `直近${span}、大きく変わった数字は無い`
-      : `直近${span}で、悪くなった数字が${bad}つ、良くなった数字が${good}つ`;
-  const slides = [
-    <Card key="top" title={title} level={2}>
-      <Stack gap="xl">
-        {list.map(({ group, moved, others }) => (
-          <div key={group}>
-            <strong>{group}</strong>
-            {moved.length === 0 ? null : <Lines label={group} items={moved} />}
-            {others.length === 0 ? null : <Muted>ほかに気づきが {others.length} つ</Muted>}
-          </div>
-        ))}
-        {still.length === 0 ? null : (
-          <div>
-            <strong>大きくは変わらなかった</strong>
-            <Lines label="大きくは変わらなかった数字" items={still} />
-          </div>
-        )}
-        {screen.notes === 0 || !view.pages.includes('report') ? null : (
-          <Link href="#report">読むときの注意が {screen.notes} つある</Link>
-        )}
-        {list.length === 0 ? null : <Muted>横にめくると、分類ごとに 1 枚ずつ見られる。</Muted>}
+  const summary = summaryOf(screen, view);
+  const { pace, speed, moved, still, others } = summary;
+  return (
+    <Stack gap="xl">
+      <Stack gap="s">
+        <Heading level={1}>{PACE[pace]}</Heading>
+        <Muted>{reason(summary, view)}</Muted>
       </Stack>
-    </Card>,
-    ...list.map((theme) => <Slide key={theme.group} theme={theme} />),
-  ];
-  return <Carousel key={`${view.hours} ${view.role}`} label="変わったこと" slides={slides} />;
+      <SpanPicker />
+      <div class="speeds">
+        {speed.map((item) => (
+          <Speed key={item.metric.id} item={item} />
+        ))}
+      </div>
+      <Spent />
+      <Moved key={view.hours} items={moved} />
+      <Accordion>
+        {still.length === 0 ? null : (
+          <Disclosure title={`変わったとは言えない数字（${still.length}）`}>
+            <Lines label="変わったとは言えない数字" items={still} branch={screen.branch} />
+          </Disclosure>
+        )}
+        {others.length === 0 ? null : (
+          <Disclosure title={`指標ごとの気づき（${others.length}）`}>
+            <List
+              label="指標ごとの気づき"
+              items={others.map((finding, i) => ({ id: String(i), finding }))}
+            >
+              {({ finding }) => (
+                <span>
+                  <ToneBadge tone={finding.tone} /> {finding.text}{' '}
+                  {finding.plugin !== undefined &&
+                  hasSection(finding.plugin) &&
+                  view.pages.includes('report') ? (
+                    <Link href={hrefOf(finding.plugin)}>{titleOfSection(finding.plugin)}</Link>
+                  ) : null}
+                </span>
+              )}
+            </List>
+          </Disclosure>
+        )}
+      </Accordion>
+      {screen.notes === 0 || !view.pages.includes('report') ? null : (
+        <Link href="#report">読むときの注意が {screen.notes} つある</Link>
+      )}
+    </Stack>
+  );
 }

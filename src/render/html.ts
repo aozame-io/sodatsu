@@ -52,7 +52,7 @@ const sectionOf = (section: Section, period: Period): ComponentChild =>
     'section',
     {
       id: anchorOf(section.plugin),
-      // 画面の「組む」が、この節を写して使う
+      // 画面の「ボード」が、この節を写して使う
       'data-section': section.plugin,
       'data-title': section.title,
       'data-group': section.group,
@@ -222,7 +222,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
       ...(page.repo === null || links.repos.length === 0
         ? {}
         : { back: { href: links.home, label: 'まとめ' } }),
-      // 画面の「全部」が、この中身を移して見せる
+      // 画面の「指標」が、この中身を移して見せる
       children: h(
         'div',
         { class: 'whole' },

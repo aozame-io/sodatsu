@@ -45,7 +45,7 @@ describe('書き出したページ', () => {
 
   test('公開向けのページには、PR の題名も、1 本ごとの時刻も入らない', async () => {
     const { report, html } = await page({});
-    expect(report.pages[0]?.screen?.view.pages).toEqual(['digest', 'board', 'report']);
+    expect(report.pages[0]?.screen?.view.pages).toEqual(['digest', 'report', 'board']);
     expect(report.pages[0]?.screen?.rows).toBeNull();
     expect(html).toContain('id="app"');
     expect(html).not.toContain('秘密の題名');
@@ -78,6 +78,8 @@ describe('書き出したページ', () => {
     const { report, html } = await page({ audience: 'internal' });
     expect(report.pages[0]?.screen?.rows?.pulls).toHaveLength(24);
     expect(html).toContain('秘密の題名');
+    // 「概要」が読む表の形が、「マージの停滞」の節とそろっている
+    expect(report.pages[0]?.screen?.spent.length).toBeGreaterThan(0);
   });
 
   test('report だけにすると、画面のプログラムを入れない', async () => {

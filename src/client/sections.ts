@@ -11,7 +11,7 @@ export const sections = new Map(
 );
 
 export const hasSection = (plugin: string): boolean => sections.has(plugin);
-/** 「全部」の中の、その節 */
+/** 「指標」の中の、その節 */
 export const hrefOf = (plugin: string): string => `#section-${plugin}`;
 export const groupOfSection = (plugin: string): string =>
   sections.get(plugin)?.dataset['group'] ?? OTHER;

@@ -1,4 +1,4 @@
-/** 組む: 見る人がパネルを選んで並べる。画面で変えた形は、そのまま設定ファイルになる。 */
+/** ボード: 見る人がパネルを選んで並べる。画面で変えた形は、そのまま設定ファイルになる。 */
 import { Dashboard } from '@najimu/dashboard/preact';
 import { EllipsisIcon, PlusIcon, ResetIcon, SettingsIcon, SlidersIcon } from '@najimu/icons/preact';
 import {

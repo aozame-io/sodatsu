@@ -15,7 +15,6 @@ const ALL_CHARTS = '@najimu/charts/styles.css';
 const SCREEN_STYLES = [
   '@najimu/dashboard/styles/dashboard.css',
   '@najimu/dashboard/styles/eventTimeline.css',
-  '@najimu/media/styles/carousel.css',
 ];
 
 const pathOf = (name: string): string => fileURLToPath(import.meta.resolve(name));

@@ -12,7 +12,7 @@ export type Metric = {
   id: MetricId;
   /** レポートの「変わった所」と同じ名前。{branch} は既定ブランチの名前になる */
   title: string;
-  /** 分類。同じ分類の変化は、「めくる」で 1 枚にまとめる */
+  /** 分類。「ボード」でパネルを選ぶときに使う */
   group: (typeof GROUPS)[number];
   /** くわしい数字のある、標準のプラグインの名前 */
   plugin: string;
