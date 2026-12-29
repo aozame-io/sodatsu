@@ -19,6 +19,11 @@
       "rules": { "node/no-sync": "off" }
     },
     {
+      // Preact の onChange は、文字の欄では欄を離れるまで動かない（Najimu の TextField も同じ）。onInput で書く
+      "files": ["src/client/**/*.tsx"],
+      "rules": { "jsx-safety/text-field-on-input": ["error", { "components": ["TextField"] }] }
+    },
+    {
       // 読み込んだ指標を、並べるのと配るのの両方に使う
       "files": ["src/plugins/index.ts"],
       "rules": { "unicorn/prefer-export-from": ["error", { "checkUsedVariables": false }] }
