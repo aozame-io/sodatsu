@@ -5,13 +5,13 @@ import { FileTextIcon, GitPullRequestIcon, HomeIcon, LayoutIcon } from '@najimu/
 import {
   AppLayout,
   BottomNav,
-  Heading,
   ja,
   Muted,
+  type NavEntry,
   NavList,
-  SegmentedControl,
-  Select,
   Stack,
+  TabPanel,
+  Tabs,
   Toasts,
   UiProvider,
 } from '@najimu/ui/preact';
@@ -28,8 +28,10 @@ import { AppContext, type Links, shortName } from './context.ts';
 import { Digest } from './digest.tsx';
 import { showPull } from './drawers.ts';
 import { Explore } from './explore.tsx';
-import { PullDrawer, SpanPicker } from './parts.tsx';
+import { Head } from './head.tsx';
+import { PullDrawer } from './parts.tsx';
 import { RepoDigest } from './repoDigest.tsx';
+import { contentsOf } from './sections.ts';
 import { TimelineView } from './timeline.tsx';
 import { Whole } from './whole.tsx';
 
@@ -44,8 +46,6 @@ type Place = {
   title: string;
   icon: VNode;
   pages: readonly PageId[];
-  /** 省くと、画面が自分で見出しを出す */
-  lead?: string;
 };
 const PLACES: readonly Place[] = [
   { title: '概要', icon: <HomeIcon />, pages: ['digest'] },
@@ -53,14 +53,12 @@ const PLACES: readonly Place[] = [
     title: 'PR',
     icon: <GitPullRequestIcon />,
     pages: ['timeline', 'explore'],
-    lead: '入った PR を、1 本ずつ見る',
   },
   { title: '指標', icon: <FileTextIcon />, pages: ['report'] },
   {
     title: 'ボード',
     icon: <LayoutIcon />,
     pages: ['board'],
-    lead: '見たい数字だけを、自分で並べる',
   },
 ];
 const placeOf = (page: PageId): Place | undefined =>
@@ -101,26 +99,30 @@ const themeNow = (): 'light' | 'dark' | 'system' => {
   return theme === 'light' || theme === 'dark' ? theme : 'system';
 };
 
-/** 見せ方を変えずに、ほかのリポジトリへ移る */
-function RepoSwitch({ page }: { page: PageId }) {
-  return (
-    <Select
-      aria-label="リポジトリを切り替える"
-      value={repo ?? ''}
-      onChange={(e) => {
-        const to = pages.repos.find(({ name }) => name === e.currentTarget.value);
-        location.href = `${to?.href ?? pages.home}#${page}`;
-      }}
-    >
-      <option value="">まとめ（{pages.repos.length} つのリポジトリ）</option>
-      {pages.repos.map(({ name }) => (
-        <option key={name} value={name}>
-          {name}
-        </option>
-      ))}
-    </Select>
-  );
-}
+/** 「指標」の節への目次。分類ごと */
+const contents: NavEntry[] = contentsOf().map(([group, items]) => ({
+  section: true,
+  id: group,
+  title: group,
+  items,
+}));
+
+/** ページを変えずに、ほかのリポジトリへ移る */
+const reposOn = (page: PageId): NavEntry[] => [
+  {
+    section: true,
+    id: 'repos',
+    title: 'リポジトリ',
+    items: [
+      { title: 'まとめ', href: `${pages.home}#${page}`, current: repo === null },
+      ...pages.repos.map(({ name, href }) => ({
+        title: shortName(name, pages.repos),
+        href: `${href}#${page}`,
+        current: name === repo,
+      })),
+    ],
+  },
+];
 
 export function App() {
   const [hash, setHash] = useState(location.hash);
@@ -187,39 +189,51 @@ export function App() {
             actions={
               <Muted>{`${date(screen.now, screen.tz)} ${clock(screen.now, screen.tz)} 時点`}</Muted>
             }
-            {...(links.length < 2
+            {...(links.length < 2 && pages.repos.length === 0
               ? {}
               : {
-                  nav: <NavList label="ページ" items={links} />,
+                  nav: (
+                    <Stack gap="l">
+                      <NavList label="ページ" items={links} />
+                      {pages.repos.length === 0 ? null : (
+                        <NavList label="リポジトリ" items={reposOn(page)} />
+                      )}
+                    </Stack>
+                  ),
                   navResizable: true,
                   navCollapsible: 'rail' as const,
                   remember: LAYOUT,
-                  tabs: <BottomNav label="ページ" items={links} />,
+                  ...(links.length < 2 ? {} : { tabs: <BottomNav label="ページ" items={links} /> }),
                 })}
+            {...(page === 'report' && contents.length > 0
+              ? {
+                  aside: <NavList label="目次" items={contents} />,
+                  asideLabel: '目次',
+                  defaultAsideWidth: 240,
+                }
+              : {})}
             width="l"
           >
             <Stack gap="xl">
-              {pages.repos.length === 0 ? null : <RepoSwitch page={page} />}
-              {place?.lead === undefined ? null : (
-                <Stack gap="s">
-                  <Heading level={1}>{place.title}</Heading>
-                  <Muted>{place.lead}</Muted>
-                </Stack>
-              )}
-              {tabs.length < 2 ? null : (
-                <Stack row>
-                  <SegmentedControl
+              {tabs.length < 2 ? (
+                <div key={page}>{BODIES[page](hash)}</div>
+              ) : (
+                <>
+                  <Head title="PR" />
+                  <Tabs
+                    id="pulls"
                     label="PR の見かた"
                     items={tabs.map((id) => ({ id, title: TABS[id] ?? id }))}
-                    value={page}
-                    onChange={(id) => {
+                    selected={page}
+                    onSelect={(id) => {
                       location.hash = id;
                     }}
                   />
-                </Stack>
+                  <TabPanel key={page} tabs="pulls" selected={page}>
+                    {BODIES[page](hash)}
+                  </TabPanel>
+                </>
               )}
-              {page === 'board' ? <SpanPicker /> : null}
-              <div key={page}>{BODIES[page](hash)}</div>
             </Stack>
           </AppLayout>
           {screen.rows === null ? null : <PullDrawer pull={pull} />}

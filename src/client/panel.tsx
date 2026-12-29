@@ -1,5 +1,5 @@
 /** ボードに置くパネルの中身。 */
-import { BarList } from '@najimu/charts/preact';
+import { BarList, Sparkline } from '@najimu/charts/preact';
 import { Link, List, Muted, Stack, Stat } from '@najimu/ui/preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
@@ -8,6 +8,7 @@ import { compare, compareAll } from '../view/compare.ts';
 import {
   metricOf,
   type MetricId,
+  put,
   show,
   spanName,
   spans,
@@ -33,22 +34,28 @@ function MetricPanel({ id }: { id: MetricId }) {
         ? last.value <= goal
         : last.value >= goal;
   return (
-    <Stat
-      label={nameOf(metric, screen.branch)}
-      value={last.value === null ? '—' : `${show(last.value)}${metric.unit}`}
-      change={
-        prev.value === null ? 'その前は数字が無い' : `その前は ${show(prev.value)}${metric.unit}`
-      }
-      {...(same || last.value === null || prev.value === null
-        ? {}
-        : { trend: last.value > prev.value ? 'up' : 'down' })}
-      tone={tone}
-      hint={
-        met === null || goal === undefined
-          ? `直近${spanName(view.hours)}の ${show(last.count)}${metric.counter}`
-          : `目標 ${show(goal)}${metric.unit}${met ? 'に届いている' : metric.better === 'down' ? 'を越えている' : 'に届いていない'}`
-      }
-    />
+    <Stack gap="m">
+      <Stat
+        label={nameOf(metric, screen.branch)}
+        value={put(metric, last.value)}
+        change={prev.value === null ? 'その前は数字が無い' : `その前は ${put(metric, prev.value)}`}
+        {...(same || last.value === null || prev.value === null
+          ? {}
+          : { trend: last.value > prev.value ? 'up' : 'down' })}
+        tone={tone}
+        hint={
+          met === null || goal === undefined
+            ? `直近${spanName(view.hours)}の ${show(last.count)}${metric.counter}`
+            : `目標 ${put(metric, goal)}${met ? 'に届いている' : metric.better === 'down' ? 'を越えている' : 'に届いていない'}`
+        }
+      />
+      <Sparkline
+        area
+        className="wide"
+        label={`${nameOf(metric, screen.branch)}の動き`}
+        values={(screen.numbers[view.hours]?.[id].bars ?? []).map(({ value }) => value)}
+      />
+    </Stack>
   );
 }
 
@@ -70,15 +77,13 @@ function Repos({ id }: { id: MetricId }) {
   const shown = total ? rows.slice(0, -1) : rows;
   const max =
     metric.kind === 'percent' ? 100 : Math.max(1, ...shown.map(({ last }) => last.value ?? 0));
-  const put = (value: number | null): string =>
-    value === null ? '—' : `${show(value)}${metric.unit}`;
   const all = rows.at(-1);
   return (
     <Stack gap="l">
       <BarList
         label={`${nameOf(metric, screen.branch)}を、リポジトリごとに`}
         max={max}
-        format={put}
+        format={(value) => put(metric, value)}
         items={shown.map(({ name, href, last, prev, finding }) => ({
           value: last.value,
           label: href === undefined ? <strong>{name}</strong> : <Link href={href}>{name}</Link>,
@@ -87,7 +92,7 @@ function Repos({ id }: { id: MetricId }) {
               {finding === null || finding.tone === 'thin' ? null : (
                 <ToneBadge tone={finding.tone} />
               )}{' '}
-              その前は {put(prev.value)}
+              その前は {put(metric, prev.value)}
               {total || last.count === 0 || last.count >= ENOUGH
                 ? ''
                 : `。数えたのは ${last.count}${metric.counter}だけ`}
@@ -102,8 +107,8 @@ function Repos({ id }: { id: MetricId }) {
             {all.finding === null || all.finding.tone === 'thin' ? null : (
               <ToneBadge tone={all.finding.tone} />
             )}
-            <span class="digits">{put(all.last.value)}</span>
-            <Muted>その前は {put(all.prev.value)}</Muted>
+            <span class="digits">{put(metric, all.last.value)}</span>
+            <Muted>その前は {put(metric, all.prev.value)}</Muted>
           </Stack>
         </div>
       ) : null}
@@ -134,8 +139,7 @@ function Changes() {
           </span>
           <Stack row gap="m">
             <span class="digits">
-              {show(prev.value ?? 0)} → {show(last.value ?? 0)}
-              {metric.unit}
+              {put(metric, prev.value)} → {put(metric, last.value)}
             </span>
             {finding === null ? null : <ToneBadge tone={finding.tone} />}
           </Stack>

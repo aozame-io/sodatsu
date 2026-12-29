@@ -4,11 +4,12 @@ import { type ComponentChild, h } from 'preact';
 
 import type { Period } from '../period.ts';
 import type { Cell, Panel } from '../plugin.ts';
+import { amountText } from '../units.ts';
 import { chart, stacked } from './charts.ts';
 
 const cell = (value: Cell, unit = ''): string => {
   if (value === null) return '—';
-  return `${typeof value === 'number' ? value.toLocaleString('ja-JP') : value}${unit}`;
+  return typeof value === 'number' ? amountText(value, unit) : `${value}${unit}`;
 };
 
 type StatPanel = Extract<Panel, { type: 'stat' }>;
@@ -54,7 +55,11 @@ function one(panel: Panel, period: Period): ComponentChild {
     case 'stat': {
       const { label, value, unit, hint } = panel;
       const more = { ...(hint === undefined ? {} : { hint }), ...versus(panel, period.label) };
-      return h(Stat, { label, value: cell(value, value === null ? '' : unit), ...more });
+      return h(
+        Card,
+        null,
+        h(Stat, { label, value: cell(value, value === null ? '' : unit), ...more }),
+      );
     }
     case 'line':
     case 'bars': {
@@ -81,7 +86,7 @@ export function panelsOf(panels: readonly Panel[], period: Period): ComponentChi
   const out: ComponentChild[] = [];
   let stats: ComponentChild[] = [];
   const flush = (): void => {
-    if (stats.length > 0) out.push(h(Grid, { column: 's' }, stats));
+    if (stats.length > 0) out.push(h(Grid, null, stats));
     stats = [];
   };
   // oxlint-disable-next-line no-restricted-syntax -- 続いている数字を、次に数字でないものが来るまで貯める

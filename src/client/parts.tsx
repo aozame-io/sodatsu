@@ -23,6 +23,8 @@ import {
   fell,
   long,
   type Metric,
+  minutesPer,
+  put,
   show,
   spanName,
   titleOf,
@@ -87,12 +89,17 @@ export function ToneBadge({ tone }: { tone: Finding['tone'] }) {
 }
 
 /** 直近と、その前の動き */
-export function HalfBars({ metric }: { metric: Metric }) {
+export function HalfBars({ metric, height = 120 }: { metric: Metric; height?: number }) {
   const { screen, view } = useApp();
   const { tz, now } = screen;
   const bars = screen.numbers[view.hours]?.[metric.id].bars ?? [];
   const goal = view.goals[metric.id];
-  const put = (value: number): string => `${show(value)}${metric.unit}`;
+  // 目盛りが 1 時間、2 時間や 1 日、2 日と切りよく並ぶように、大きさに合う単位で渡す
+  const minutes = minutesPer(metric);
+  const most = Math.max(goal ?? 0, ...bars.map(({ value }) => value ?? 0)) * (minutes ?? 0);
+  const step = most >= 4 * 1440 ? 1440 : most >= 120 ? 60 : 1;
+  const scale = minutes === null ? 1 : minutes / step;
+  const text = (value: number): string => put(metric, value / scale);
   // 1 日ずつの棒なら、時刻はどれも同じ
   const daily = new Set(bars.map((bar) => clock(bar.from, tz))).size === 1;
   const time = (at: number): string => {
@@ -106,7 +113,7 @@ export function HalfBars({ metric }: { metric: Metric }) {
       label={`${title}の動き`}
       data={bars.map((bar, i) => ({
         from: time(bar.from),
-        value: bar.value,
+        value: bar.value === null ? null : bar.value * scale,
         // 本数のグラフでは、同じ数を 2 回言うことになる
         ...(metric.id === 'merged' ? {} : { of: `${bar.count}${metric.counter}から` }),
         color: i < bars.length / 2 ? before : recent,
@@ -125,9 +132,13 @@ export function HalfBars({ metric }: { metric: Metric }) {
           ],
         },
       ]}
-      format={put}
-      marks={goal === undefined ? [] : [{ value: goal, label: `目標 ${put(goal)}` }]}
-      height={120}
+      format={text}
+      marks={
+        goal === undefined ? [] : [{ value: goal * scale, label: `目標 ${put(metric, goal)}` }]
+      }
+      height={height}
+      // 数字は、乗せるか触れると出る。表は、読み上げにはいつも渡る
+      table={false}
     />
   );
 }

@@ -6,8 +6,9 @@ import { GROUPS, standard } from '../src/index.ts';
 import { SPENT } from '../src/plugins/stalls.ts';
 import type { Section } from '../src/report.ts';
 import { HOUR } from '../src/time.ts';
+import { amountText } from '../src/units.ts';
 import { compare, compareAll } from '../src/view/compare.ts';
-import { metricOf, partsOf } from '../src/view/metrics.ts';
+import { long, metricOf, METRICS, partsOf, put } from '../src/view/metrics.ts';
 import type { PullRow } from '../src/view/rows.ts';
 import { screenOf } from '../src/view/screen.ts';
 import { summaryOf } from '../src/view/summary.ts';
@@ -43,6 +44,29 @@ describe('画面の数字', () => {
       bars.slice(from, from + partsOf(24)).reduce((s, b) => s + b.count, 0);
     expect([count(0), count(partsOf(24))]).toEqual([prev.count, last.count]);
   });
+});
+
+test.each([
+  [0, '0分'],
+  [7.5, '7.5分'],
+  [59.4, '59分'],
+  [59.6, '1時間'],
+  [60, '1時間'],
+  [251.3, '4時間11分'],
+  [47 * 60 + 40, '2日'],
+  [54.1 * 60, '2日6時間'],
+])('長さは、分から日まで読みやすい単位で書く: %d分', (minutes, text) => {
+  expect(long(minutes)).toBe(text);
+});
+test('単位が時間でない数字と、レポートの「時間」は、そのままにする', () => {
+  expect(put(metricOf('lead'), 54.1)).toBe('2日6時間');
+  expect(put(metricOf('firstPass'), 56.5)).toBe('56.5%');
+  expect(put(metricOf('wait'), null)).toBe('—');
+  expect([amountText(251.3, '分'), amountText(54.1, '時間'), amountText(1200)]).toEqual([
+    '4時間11分',
+    '54.1時間',
+    '1,200',
+  ]);
 });
 
 test('赤い区間は行の境目で切り、いまも赤いものは、今より先には延ばさない', () => {
@@ -140,8 +164,7 @@ describe('概要', () => {
     const { summary } = from(
       halves({ wait: 60, lines: 900, ...lead(90) }, { wait: 60, lines: 100, ...lead(5) }),
     );
-    expect(summary.speed.map(({ metric }) => metric.id)).toEqual(['wait', 'lead', 'merged']);
-    expect(summary.speed[1]?.finding?.tone).toBe('bad');
+    expect(summary.rest.find(({ metric }) => metric.id === 'lead')?.finding?.tone).toBe('bad');
     expect(summary.pace).toBe('same');
   });
 
@@ -157,12 +180,17 @@ describe('概要', () => {
     expect(from(spread, { hours: 12 }).summary).toMatchObject({ pace: 'unknown', longer: 24 });
   });
 
-  test('速さのほかに動いた数字は、悪くなったものから並べる。気づきも同じ', () => {
+  test('ほかの数字は、マージ待ちのほか全部を、悪くなったものから並べる。気づきも同じ', () => {
     const { summary } = from(
       halves({ lines: 20, firstPass: false }, { lines: 500, firstPass: true }),
     );
-    expect(summary.moved.map(({ metric }) => metric.id)).toEqual(['firstPass', 'lines']);
-    expect(summary.still.map(({ metric }) => metric.id).toSorted()).toEqual(['ciTime', 'mainFail']);
+    const ids = summary.rest.map(({ metric }) => metric.id);
+    expect(ids.slice(0, 2)).toEqual(['firstPass', 'lines']);
+    expect(ids.toSorted()).toEqual(
+      METRICS.map(({ id }) => id)
+        .filter((id) => id !== 'wait')
+        .toSorted(),
+    );
     expect(summary.others.map(({ text }) => text)).toEqual(['待ちの気づき。', '自作の気づき。']);
   });
 

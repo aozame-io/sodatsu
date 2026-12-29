@@ -1,5 +1,6 @@
 /** 直近とその前を比べて、大きく変わったものだけを文にする。言うのは変化までで、原因は書かない。 */
 import type { Finding } from './plugin.ts';
+import { amountText } from './units.ts';
 
 export type Side = { value: number | null; count: number };
 export type Change = {
@@ -56,7 +57,7 @@ export function change(c: Change, label: string, limits: Limits = LIMITS): Findi
   if (c.better !== undefined) tone = (c.better === 'up') === up ? 'good' : 'bad';
   return {
     tone,
-    text: `${c.label}が、${show(prev.value)}${c.unit}から${show(last.value)}${c.unit}に${up ? '上がった' : '下がった'}（${counts}）。`,
+    text: `${c.label}が、${amountText(prev.value, c.unit)}から${amountText(last.value, c.unit)}に${up ? '上がった' : '下がった'}（${counts}）。`,
   };
 }
 

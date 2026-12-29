@@ -105,17 +105,19 @@ function Search() {
         ))}
       </Stack>
       <Stack gap="m">
-        <SegmentedControl
-          label="重さ"
-          items={[
-            { id: '', title: '全部' },
-            { id: '小', title: '小' },
-            { id: '中', title: '中' },
-            { id: '大', title: '大' },
-          ]}
-          value={filter.weight}
-          onChange={(weight) => set({ weight })}
-        />
+        <Stack row>
+          <SegmentedControl
+            label="重さ"
+            items={[
+              { id: '', title: '全部' },
+              { id: '小', title: '小' },
+              { id: '中', title: '中' },
+              { id: '大', title: '大' },
+            ]}
+            value={filter.weight}
+            onChange={(weight) => set({ weight })}
+          />
+        </Stack>
         <Grid column="s">
           <Select
             aria-label="種類"
@@ -149,13 +151,13 @@ function Search() {
           </Select>
         </Grid>
       </Stack>
-      <Card title={`選んだ ${picked.length} 本`}>
+      <Card title={`選んだ ${picked.length} 本と、残り ${rest.length} 本`} level={2}>
         <Table label="選んだ PR と、残りの PR">
           <thead>
             <tr>
               <th scope="col">中央値</th>
               <th scope="col">選んだ PR</th>
-              <th scope="col">残り {rest.length} 本</th>
+              <th scope="col">残りの PR</th>
             </tr>
           </thead>
           <tbody>
@@ -173,19 +175,26 @@ function Search() {
           ) : null}
         </Muted>
       )}
-      <Scatter pulls={rows.pulls} chosen={chosen} />
-      <Stack gap="s">
-        <Select
-          aria-label="並べ方"
-          value={order}
-          onChange={(e) => setOrder(orders.find((id) => id === e.currentTarget.value) ?? order)}
-        >
-          {orders.map((id) => (
-            <option key={id} value={id}>
-              {ORDERS[id].title}
-            </option>
-          ))}
-        </Select>
+      <Card title="大きさと、マージ待ち" level={2}>
+        <Scatter pulls={rows.pulls} chosen={chosen} />
+      </Card>
+      <Card
+        title="選んだ PR"
+        level={2}
+        actions={
+          <Select
+            aria-label="並べ方"
+            value={order}
+            onChange={(e) => setOrder(orders.find((id) => id === e.currentTarget.value) ?? order)}
+          >
+            {orders.map((id) => (
+              <option key={id} value={id}>
+                {ORDERS[id].title}
+              </option>
+            ))}
+          </Select>
+        }
+      >
         <PullList
           key={`${JSON.stringify(filter)}${order}`}
           max={10}
@@ -201,7 +210,7 @@ function Search() {
                     : long(pull.wait),
             }))}
         />
-      </Stack>
+      </Card>
     </Stack>
   );
 }

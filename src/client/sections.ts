@@ -1,5 +1,5 @@
 /** 書き出してある HTML の節から、題名や分類を読む。 */
-import { OTHER } from '../plugin.ts';
+import { GROUPS, OTHER } from '../plugin.ts';
 
 const page = document.querySelector('#report');
 export const body = page?.querySelector('.whole') ?? null;
@@ -28,3 +28,15 @@ export function copyOf(plugin: string): Node[] {
   copy.firstElementChild?.remove();
   return [copy];
 }
+
+const GROUP_ORDER: readonly string[] = GROUPS;
+const rankOf = (group: string): number =>
+  GROUP_ORDER.includes(group) ? GROUP_ORDER.indexOf(group) : GROUP_ORDER.length;
+/** 分類と、その節へのリンク。付いてくる分類が先 */
+export const contentsOf = (): [string, { title: string; href: string }[]][] =>
+  [...Map.groupBy(sections.keys(), groupOfSection)]
+    .toSorted(([a], [b]) => rankOf(a) - rankOf(b))
+    .map(([group, names]) => [
+      group,
+      names.map((name) => ({ title: titleOfSection(name), href: hrefOf(name) })),
+    ]);

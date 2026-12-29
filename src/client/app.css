@@ -19,9 +19,8 @@
   overflow-wrap: anywhere;
 }
 
-/* 速さの数字。入るだけ横に並べ、余った幅は分け合う */
-.speeds {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: var(--najimu-space-m);
+/* パネルの幅いっぱいの折れ線 */
+.wide {
+  inline-size: 100%;
+  block-size: var(--najimu-space-3xl);
 }

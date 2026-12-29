@@ -1,17 +1,21 @@
-/** まとめのページの概要: どのリポジトリが遅くなったかを 1 枚ずつ並べる。 */
-import { Badge, Card, Grid, Heading, Link, Muted, Stack } from '@najimu/ui/preact';
+/** まとめのページの概要: どのリポジトリが遅くなったかを、1 つの表で比べる。 */
+import { Sparkline } from '@najimu/charts/preact';
+import { Badge, Card, type Column, DataTable, Link, Stack } from '@najimu/ui/preact';
 
-import { show, spanName } from '../view/metrics.ts';
+import type { Compared } from '../view/compare.ts';
+import { put, show, spanName, titleOf } from '../view/metrics.ts';
+import type { Screen } from '../view/screen.ts';
 import { type Pace, type Summary, summaryOf } from '../view/summary.ts';
-import { Lines } from './compared.tsx';
-import { useApp, useRepoName } from './context.ts';
+import type { View } from '../view/view.ts';
+import { type Links, useApp, useRepoName } from './context.ts';
+import { Head } from './head.tsx';
 import { PACE } from './paceWords.ts';
 import { SpanPicker } from './parts.tsx';
 
 const PACE_BADGE: Record<Pace, { tone: 'danger' | 'success' | 'neutral'; text: string }> = {
   slower: { tone: 'danger', text: '遅くなった' },
   faster: { tone: 'success', text: '速くなった' },
-  same: { tone: 'neutral', text: '変わらない' },
+  same: { tone: 'neutral', text: '大きな変化なし' },
   unknown: { tone: 'neutral', text: '比べられない' },
 };
 const ORDER: readonly Pace[] = ['slower', 'faster', 'same', 'unknown'];
@@ -29,63 +33,101 @@ function overall(all: readonly { name: string; summary: Summary }[]): string {
   return of('unknown').length === all.length ? PACE.unknown : PACE.same;
 }
 
-const badOf = ({ speed, moved }: Summary): number =>
-  [...speed, ...moved].filter(({ finding }) => finding?.tone === 'bad').length;
+const isBad = ({ finding }: Compared): boolean => finding?.tone === 'bad';
+
+type Row = {
+  id: string;
+  name: string;
+  member: Screen;
+  summary: Summary;
+  /** ほかに悪くなった数字の名前 */
+  bad: string[];
+};
+const columnsOf = (links: Links, view: View): Column<Row>[] => [
+  {
+    id: 'name',
+    title: 'リポジトリ',
+    cell: ({ id, name }) => (
+      <Link href={links.repos.find((one) => one.name === id)?.href ?? ''}>{name}</Link>
+    ),
+  },
+  {
+    id: 'pace',
+    title: '変化',
+    nowrap: true,
+    cell: ({ summary: { pace } }) => (
+      <Badge tone={PACE_BADGE[pace].tone}>{PACE_BADGE[pace].text}</Badge>
+    ),
+  },
+  {
+    id: 'last',
+    title: '直近',
+    end: true,
+    nowrap: true,
+    cell: ({ summary: { wait } }) => <strong>{put(wait.metric, wait.last.value)}</strong>,
+  },
+  {
+    id: 'prev',
+    title: 'その前',
+    end: true,
+    nowrap: true,
+    cell: ({ summary: { wait } }) => put(wait.metric, wait.prev.value),
+  },
+  {
+    id: 'trend',
+    title: '動き',
+    cell: ({ name, member }) => (
+      <Sparkline
+        label={`${name}のマージ待ちの動き`}
+        values={(member.numbers[view.hours]?.wait.bars ?? []).map(({ value }) => value)}
+      />
+    ),
+  },
+  {
+    id: 'spent',
+    title: 'いちばん長い待ち（全期間）',
+    cell: ({ member: { spent } }) =>
+      spent[0] === undefined ? '—' : `${spent[0].state} ${show(spent[0].share)}%`,
+  },
+  {
+    id: 'bad',
+    title: 'ほかに悪くなった数字',
+    cell: ({ bad }) => (bad.length === 0 ? '—' : bad.join('、')),
+  },
+];
 
 /** 遅くなったリポジトリから並べ、くわしくはそのページで見る */
 export function RepoDigest() {
   const { screen, view, links } = useApp();
   const nameOf = useRepoName();
   const all = screen.members
-    .map((member) => ({ member, name: nameOf(member.repo), summary: summaryOf(member, view) }))
+    .map((member) => {
+      const summary = summaryOf(member, view);
+      return {
+        id: member.repo,
+        name: nameOf(member.repo),
+        member,
+        summary,
+        bad: summary.rest.filter(isBad).map(({ metric }) => titleOf(metric, member.branch)),
+      };
+    })
     .toSorted(
       (a, b) =>
         ORDER.indexOf(a.summary.pace) - ORDER.indexOf(b.summary.pace) ||
-        badOf(b.summary) - badOf(a.summary),
+        b.bad.length - a.bad.length,
     );
   const span = spanName(view.hours);
   return (
     <Stack gap="xl">
-      <Stack gap="s">
-        <Heading level={1}>{overall(all)}</Heading>
-        <Muted>
-          直近{span}と、その前の{span}で、PR を開いてからマージまでの中央値を比べた。
-        </Muted>
-      </Stack>
-      <SpanPicker />
-      <Grid column="l">
-        {all.map(({ member, name, summary: { pace, speed, moved } }) => {
-          const [wait, ...rest] = speed;
-          const [top] = member.spent;
-          const { tone, text } = PACE_BADGE[pace];
-          const changed = rest.filter(({ finding }) => finding !== null && finding.tone !== 'thin');
-          return (
-            <Card
-              key={member.repo}
-              title={
-                <Link href={links.repos.find((one) => one.name === member.repo)?.href ?? ''}>
-                  {name}
-                </Link>
-              }
-              level={2}
-              actions={<Badge tone={tone}>{text}</Badge>}
-            >
-              <Stack gap="m">
-                <Lines
-                  label={name}
-                  items={[...(wait === undefined ? [] : [wait]), ...changed, ...moved]}
-                  branch={member.branch}
-                />
-                {top === undefined ? null : (
-                  <Muted>
-                    マージまでにいちばん長かったのは「{top.state}」（全期間の {show(top.share)}%）
-                  </Muted>
-                )}
-              </Stack>
-            </Card>
-          );
-        })}
-      </Grid>
+      <Head
+        title={overall(all)}
+        lead={`直近${span}と、その前の${span}で、PR を開いてからマージまでを比べた。`}
+      >
+        <SpanPicker />
+      </Head>
+      <Card title="リポジトリごとのマージ待ち" level={2}>
+        <DataTable label="リポジトリごとのマージ待ち" rows={all} columns={columnsOf(links, view)} />
+      </Card>
     </Stack>
   );
 }
