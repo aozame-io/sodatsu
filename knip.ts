@@ -9,5 +9,7 @@ export default {
     'scripts/*.ts',
     // `bun fmt` が読む
     'oxfmt.config.ts',
+    // `dev-tools conventions` が読む
+    'dev-tools.config.ts',
   ],
 };

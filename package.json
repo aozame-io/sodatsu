@@ -44,16 +44,16 @@
     "prepack": "bun run build"
   },
   "dependencies": {
-    "@najimu/charts": "0.2.0-alpha.4",
-    "@najimu/dashboard": "0.2.0-alpha.4",
-    "@najimu/icons": "0.2.0-alpha.4",
-    "@najimu/media": "0.2.0-alpha.4",
-    "@najimu/ui": "0.2.0-alpha.4",
+    "@najimu/charts": "0.2.0-alpha.5",
+    "@najimu/dashboard": "0.2.0-alpha.5",
+    "@najimu/icons": "0.2.0-alpha.5",
+    "@najimu/media": "0.2.0-alpha.5",
+    "@najimu/ui": "0.2.0-alpha.5",
     "preact": "^11.3.0",
     "preact-render-to-string": "^6.8.4"
   },
   "devDependencies": {
-    "@aozame/dev-tools": "0.1.5",
+    "@aozame/dev-tools": "0.1.6",
     "@types/bun": "1.5.0",
     "knip": "6.58.0",
     "lefthook": "2.3.3",
