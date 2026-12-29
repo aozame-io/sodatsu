@@ -13,6 +13,7 @@ import { openPulls } from './pulls.ts';
 import { openRuns } from './runs.ts';
 import { commitOf, fileOf, maybeAccount, names, accountOf, milestoneOf } from './shapes.ts';
 import { type DataOptions, openSource, added, updated } from './source.ts';
+import { readTags, type TagData } from './tags.ts';
 import type {
   AttemptData,
   CommentData,
@@ -62,6 +63,8 @@ export type Data = {
   reviews: () => Promise<ReviewData[]>;
   /** 出したものだけ。古い順 */
   releases: () => Promise<ReleaseData[]>;
+  /** 名前の順。書き出すデータには入らない */
+  tags: () => Promise<TagData[]>;
   deployments: () => Promise<DeploymentData[]>;
   /** テスト結果とカバレッジ。古い順。設定に場所を書いていなければ空 */
   results: () => Promise<ResultData[]>;
@@ -237,6 +240,7 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     ...openPublished(source, commits),
     coverage: source.coverage,
     finish: source.finish,
+    tags: once(() => readTags(options.repo, (path) => api(`${base}/${path}`), options.graph)),
     api: (path) => api(`${base}/${path}`),
   };
 }
