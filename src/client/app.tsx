@@ -206,6 +206,8 @@ export function App() {
               ? {}
               : {
                   nav: <NavList label="見せ方" items={links} />,
+                  navResizable: true,
+                  navCollapsible: 'rail' as const,
                   tabs: <BottomNav label="見せ方" items={links} />,
                 })}
             width="l"
