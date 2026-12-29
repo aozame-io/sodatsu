@@ -62,7 +62,7 @@ const PAGES: Record<PageId, About> = {
   digest: {
     title: 'めくる',
     lead: '変わったことを、分類ごとに 1 枚ずつ',
-    many: '変わったことを、リポジトリごとに 1 枚ずつ',
+    many: '【プレビューの確認】変わったことを、リポジトリごとに 1 枚ずつ',
     icon: <CopyIcon />,
     body: () => (repo === null ? <RepoDigest /> : <Digest />),
     tuned: true,
