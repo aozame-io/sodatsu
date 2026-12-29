@@ -24,3 +24,8 @@
   inline-size: 100%;
   block-size: var(--najimu-space-3xl);
 }
+
+/* 「4時間11分」のような値を、途中で折らない */
+.unbroken {
+  display: inline-block;
+}

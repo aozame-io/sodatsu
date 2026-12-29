@@ -20,9 +20,11 @@ import { summaryOf } from '../view/summary.ts';
 import type { View } from '../view/view.ts';
 import { useApp } from './context.ts';
 import { Head } from './head.tsx';
+import { Moved } from './moved.tsx';
 import { PACE, reason } from './paceWords.ts';
 import { HalfBars, PullList, SpanPicker, ToneBadge } from './parts.tsx';
 import { hasSection, hrefOf, titleOfSection } from './sections.ts';
+import { useNarrow } from './useNarrow.ts';
 
 /** くわしい数字のある節へのリンク。出せるものが無ければ空 */
 function useMore(plugins: readonly string[]) {
@@ -122,18 +124,31 @@ function Detail({ item }: { item: Compared }) {
 }
 
 type Row = { id: string; item: Compared };
+const nameColumn = (screen: Screen): Column<Row> => ({
+  id: 'name',
+  title: '数字',
+  cell: ({ item }) => titleOf(item.metric, screen.branch),
+});
+const toneOf = ({ finding }: Compared) =>
+  finding === null ? <Muted>大きな変化なし</Muted> : <ToneBadge tone={finding.tone} />;
+
+/** スマホの幅では、値と印を 1 列にまとめる。動きは、行を開くと見られる */
+const narrowColumnsOf = (screen: Screen): Column<Row>[] => [
+  nameColumn(screen),
+  {
+    id: 'moved',
+    title: 'その前 → 直近',
+    end: true,
+    cell: ({ item }) => <Moved item={item}>{toneOf(item)}</Moved>,
+  },
+];
 const columnsOf = (screen: Screen, view: View): Column<Row>[] => [
-  { id: 'name', title: '数字', cell: ({ item }) => titleOf(item.metric, screen.branch) },
+  nameColumn(screen),
   {
     id: 'tone',
     title: '変化',
     nowrap: true,
-    cell: ({ item }) =>
-      item.finding === null ? (
-        <Muted>大きな変化なし</Muted>
-      ) : (
-        <ToneBadge tone={item.finding.tone} />
-      ),
+    cell: ({ item }) => toneOf(item),
   },
   {
     id: 'last',
@@ -170,7 +185,7 @@ function Rest({ items }: { items: readonly Compared[] }) {
       <DataTable
         label="ほかの数字"
         rows={items.map((item) => ({ id: item.metric.id, item }))}
-        columns={columnsOf(screen, view)}
+        columns={useNarrow() ? narrowColumnsOf(screen) : columnsOf(screen, view)}
         details={detailOf}
         detailsLabel={({ item }) => `${titleOf(item.metric, screen.branch)}をくわしく`}
       />
