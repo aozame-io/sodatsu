@@ -14,10 +14,9 @@ sodatsu を入れて、自分のリポジトリのレポートを出し、読ん
 
 ## 1. 入れる
 
-要るものは 3 つ。
+要るものは 2 つ。
 
-- Node 22.18 以上
-- [Bun](https://bun.sh)。sodatsu を固めるときに使う
+- [Bun](https://bun.sh) 1.5.0 以上
 - GitHub を読む手段。[`gh`](https://cli.github.com) を入れて `gh auth login` を済ませておく。`gh` が無ければ、環境変数 `GH_TOKEN` にトークンを入れる
 
 sodatsu はまだ npm に出していない。npm に同じ名前のものがあっても別物なので、このリポジトリから固めて入れる。
@@ -25,21 +24,20 @@ sodatsu はまだ npm に出していない。npm に同じ名前のものがあ
 ```sh
 # sodatsu のリポジトリで
 bun install
-npm pack   # sodatsu-0.0.0.tgz ができる
+bun pm pack   # sodatsu-0.0.0.tgz ができる
 ```
 
 次に、レポートを作る場所を用意する。見たいリポジトリの中でも、空のフォルダでもよい。空のフォルダなら、先に `package.json` を作る。
 
 ```sh
 mkdir my-report && cd my-report
-npm init -y
-npm pkg set type=module
+echo '{ "private": true }' > package.json
 ```
 
 できた `sodatsu-0.0.0.tgz` をそこへ移し、入れる。
 
 ```sh
-npm install -D ./sodatsu-0.0.0.tgz
+bun add -d ./sodatsu-0.0.0.tgz
 ```
 
 git で管理しているフォルダなら、`.gitignore` に次の 3 つを足す。
@@ -55,13 +53,15 @@ sodatsu-data
 `acme/web` を、見たいリポジトリに置き換えて動かす。
 
 ```sh
-npx --no-install sodatsu build --repo acme/web
+bun run --bun sodatsu build --repo acme/web
 ```
+
+`Script not found "sodatsu"` と出たら、まだ入っていない。`bunx sodatsu` は npm の同じ名前のものを取りに行くので、代わりに使わない。
 
 非公開リポジトリなら `--internal` を付ける。付けないと、誰が見てもよいレポートを作ろうとして、書き出さずに止まる。
 
 ```sh
-npx --no-install sodatsu build --repo acme/web --internal
+bun run --bun sodatsu build --repo acme/web --internal
 ```
 
 終わると `sodatsu-report/` ができる。`index.html` をブラウザーで開く。サーバーは要らない。
@@ -148,7 +148,7 @@ export default defineConfig({
 });
 ```
 
-あとは `npx --no-install sodatsu build` だけで動く。
+あとは `bun run --bun sodatsu build` だけで動く。
 
 よく足すものは次のとおり。
 
@@ -281,7 +281,7 @@ on:
 | レポートはできたのに、終了コードが 1                 | 指標のどれかが落ちた。訳はログに、名前と一緒に出る。残りの指標は読める                                          |
 | 自作の指標が出ない                                   | 公開のレポートなら、`publish` に名前を書く                                                                      |
 | 「PR」が無い                                         | 公開のレポートには出ない。`--internal` を付ける                                                                 |
-| `Module type of … is not specified` という注意が出る | `package.json` に `"type": "module"` を書く。無くても動く                                                       |
+| `Module type of … is not specified` という注意が出る | Node で動かすと出る。`package.json` に `"type": "module"` を書く。無くても動く                                  |
 | 人がマージした数が、思ったより多い                   | AI が人のアカウントでマージすると、人に数えられる。人がマージする PR にラベルを決めて、`humanMergeLabel` に書く |
 
-オプションの一覧は `npx --no-install sodatsu --help` で出る。
+オプションの一覧は `bun run --bun sodatsu --help` で出る。

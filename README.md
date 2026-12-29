@@ -14,17 +14,17 @@ _sodatsu analyses how your GitHub repositories are developed and writes the repo
 
 初めてなら、[はじめての sodatsu](docs/guide.md) を上から順に。入れて、レポートを読み、自分用に変えるまでを案内する。
 
-Node 22.18 以上か Bun で動く。GitHub は、`GH_TOKEN` か `GITHUB_TOKEN` があればそれで、無ければ `gh` で読む。
+Bun 1.5.0 以上か Node 22.18 以上で動く。コマンドの例は Bun で書く。GitHub は、`GH_TOKEN` か `GITHUB_TOKEN` があればそれで、無ければ `gh` で読む。
 
 このリポジトリで固めて、使う側のプロジェクトに入れる。
 
 ```sh
-bun install && npm pack   # このリポジトリで。sodatsu-0.0.0.tgz ができる
-npm install -D ./sodatsu-0.0.0.tgz   # 使う側のプロジェクトに置いて
-npx --no-install sodatsu build --repo acme/web
+bun install && bun pm pack   # このリポジトリで。sodatsu-0.0.0.tgz ができる
+bun add -d ./sodatsu-0.0.0.tgz   # 使う側のプロジェクトに置いて
+bun run --bun sodatsu build --repo acme/web
 ```
 
-`--no-install` は、入れ忘れていたときに、npm の同じ名前のものを取りに行かないように付ける。
+`bun run` は、入れ忘れていたら `Script not found` で止まり、npm の同じ名前のものを取りに行かない。`bunx sodatsu` は取りに行くので使わない。`--bun` は、手元の Node の版に関係なく Bun で動かすために付ける。
 
 `sodatsu-report/` に次のものができる。
 
@@ -63,7 +63,7 @@ digest: { url: 'https://example.com/report/', most: 5 }, // レポートの場�
 レポートを作らずに、GitHub から取ったものをそのまま書き出せる。表計算やほかのツールで、自分の見方で数えるときに使う。
 
 ```sh
-npx --no-install sodatsu data --repo acme/web
+bun run --bun sodatsu data --repo acme/web
 ```
 
 `sodatsu-data/<owner>--<name>/` に、種類ごとの JSON Lines（1 行に 1 件）と `manifest.json` ができる。時刻は ISO 8601 の UTC。
@@ -414,16 +414,16 @@ permissions:
   deployments: read # `sodatsu data`、設定の deploys の environment、repo.data.deployments() を使うとき
 steps:
   - uses: actions/checkout@v7
-  - uses: actions/setup-node@v6
+  - uses: oven-sh/setup-bun@v2
     with:
-      node-version: 24
-  - run: npm ci # sodatsu-0.0.0.tgz をリポジトリに置き、devDependencies に入れておく
+      bun-version: 1.5.0
+  - run: bun install --frozen-lockfile # sodatsu-0.0.0.tgz と bun.lock もリポジトリに置く
   - uses: actions/cache/restore@v6
     with:
       path: .sodatsu-cache
       key: sodatsu-${{ github.run_id }}
       restore-keys: sodatsu-
-  - run: npx --no-install sodatsu build --clone . --out sodatsu-report
+  - run: bun run --bun sodatsu build --clone . --out sodatsu-report
     env:
       GH_TOKEN: ${{ github.token }}
   - uses: actions/cache/save@v6
@@ -527,18 +527,18 @@ AI-Work: tool=claude-code; model=claude-opus-5-6; active=754s
 - `active` は、ツールが動いていた長さ（秒）。AI の自己申告ではなく、フックで測る。考える、道具を動かす、CI を待つ間も番が続いていれば入る。番と番の間、人の許可を待っていた間、最後のコミットの後は入らない。
 - 始まりと終わりの時刻は書かない。動き始めは、人が頼んだ時刻とほぼ同じになるため。
 
-書くのは、一緒に入る `sodatsu-ai-work` コマンド。このリポジトリの [`.claude/settings.json`](.claude/settings.json)、[`.codex/hooks.json`](.codex/hooks.json) の `src/record.ts` を呼ぶ行が、そのまま例になる（`bun …/src/record.ts` を `npx --no-install sodatsu-ai-work` に読みかえる）。git のフックは、次の 2 つを `.git/hooks/` か `core.hooksPath` のフォルダに置き、`chmod +x` を付ける。
+書くのは、一緒に入る `sodatsu-ai-work` コマンド。このリポジトリの [`.claude/settings.json`](.claude/settings.json)、[`.codex/hooks.json`](.codex/hooks.json) の `src/record.ts` を呼ぶ行が、そのまま例になる（`bun …/src/record.ts` を `bun run --bun sodatsu-ai-work` に読みかえる）。git のフックは、次の 2 つを `.git/hooks/` か `core.hooksPath` のフォルダに置き、`chmod +x` を付ける。
 
 ```sh
 #!/bin/sh
 # prepare-commit-msg
-npx --no-install sodatsu-ai-work prepare "$1" || true
+bun run --bun sodatsu-ai-work prepare "$1" || true
 ```
 
 ```sh
 #!/bin/sh
 # post-commit
-npx --no-install sodatsu-ai-work committed || true
+bun run --bun sodatsu-ai-work committed || true
 ```
 
 フックを管理する道具を使っているなら、そこから同じ 2 つを呼ぶ。このリポジトリは lefthook で呼んでいる（[`lefthook.yml`](lefthook.yml)）。
