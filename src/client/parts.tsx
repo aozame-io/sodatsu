@@ -107,7 +107,7 @@ export function HalfBars({ metric, height = 120 }: { metric: Metric; height?: nu
     return dayOf(at, tz) === dayOf(now, tz) ? clock(at, tz) : `${date(at, tz)} ${clock(at, tz)}`;
   };
   const title = titleOf(metric, screen.branch);
-  const [before, recent] = ['var(--najimu-base-gray-400)', 1] as const;
+  const [before, recent] = ['var(--najimu-input-border)', 'var(--najimu-accent)'] as const;
   return (
     <BarChart
       label={`${title}の動き`}
@@ -183,7 +183,7 @@ export function PullList({
         )}
       </List>
       {items.length > shown ? (
-        <Button quiet onClick={() => setShown(shown + 10)}>
+        <Button emphasis="quiet" onClick={() => setShown(shown + 10)}>
           もっと見る（あと {items.length - shown} 本）
         </Button>
       ) : null}

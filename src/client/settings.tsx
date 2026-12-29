@@ -152,7 +152,7 @@ export function ConfigFile() {
         )}
       </FormField>
       <Stack row gap="m">
-        <Button tone="primary" onClick={apply} disabled={draft === null}>
+        <Button emphasis="strong" onClick={apply} disabled={draft === null}>
           書き換えた形にする
         </Button>
         <Button

@@ -57,7 +57,7 @@ export function BoardView() {
       <Head title="ボード" lead="見たい数字だけを、自分で並べる。変えた形は、この端末だけに残る。">
         <Stack row gap="m">
           <SpanPicker />
-          <Button tone={editing ? 'primary' : 'neutral'} onClick={() => setEditing(!editing)}>
+          <Button emphasis={editing ? 'strong' : 'normal'} onClick={() => setEditing(!editing)}>
             {editing ? '並べ終わった' : '並べ替える'}
           </Button>
           <Button opens="add-panel">

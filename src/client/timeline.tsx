@@ -85,7 +85,7 @@ function Hours() {
   const branch = `${rows.repo === null ? 'どれかの ' : ''}${rows.branch}`;
   return (
     <Stack gap="xl">
-      <Grid column="s">
+      <Grid column="m">
         <Card>
           <Stat label="入った PR" value={`${rows.pulls.length}本`} />
         </Card>

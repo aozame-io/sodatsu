@@ -25,7 +25,8 @@
   block-size: var(--najimu-space-3xl);
 }
 
-/* 「4時間11分」のような値を、途中で折らない */
+/* 「4時間11分」のような値や印を、途中で折らない */
 .unbroken {
   display: inline-block;
+  word-break: keep-all;
 }
