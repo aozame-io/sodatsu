@@ -2,7 +2,14 @@
 import { $ } from 'bun';
 
 type Cell = string | number | null;
-type Panel = { type: string; label?: string; value?: Cell; hint?: string; rows?: Cell[][] };
+type Panel = {
+  type: string;
+  label?: string;
+  value?: Cell;
+  hint?: string;
+  unit?: string;
+  rows?: Cell[][];
+};
 type Summary = { repos: { sections: { title: string; panels: Panel[] }[] }[] };
 type Pull = { number: number; mergedAt: string | null; createdAt: string };
 
@@ -51,7 +58,10 @@ same(
   tags.length,
 );
 const steps = tags.slice(1).map(({ at }, i) => (at - (tags[i]?.at ?? 0)) / DAY);
-same('間隔の中央値（日）', stat('リリースの間隔')?.value, Math.round(median(steps) * 10) / 10);
+// 読んだ PR の期間が短いと、レポートは時間で出す
+const unit = stat('リリースの間隔')?.unit;
+const each = median(steps) * (unit === '時間' ? 24 : 1);
+same(`間隔の中央値（${unit}）`, stat('リリースの間隔')?.value, Math.round(each * 10) / 10);
 
 const newest = tags.toReversed().slice(0, 15);
 const listed = new Map(rows.map((row) => [String(row[0]).replace('（プレ）', ''), row]));
