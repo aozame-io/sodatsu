@@ -102,6 +102,8 @@ const PAGES: Record<PageId, About> = {
 const isSection = (hash: string): boolean => hash.startsWith('#section-');
 
 const WORDS = [ja, chartsJa, dashboardJa, mediaJa];
+/** サイドバーの幅と開閉を残す名前。同じレポートのページでそろえ、同じ場所に置いたほかのレポートとは分ける */
+const LAYOUT = `sodatsu:${pages.repos.length === 0 ? repo : pages.repos.map(({ name }) => name).join(' ')}`;
 const KEY = `sodatsu:view:${repo ?? pages.repos.map(({ name }) => name).join(' ')}`;
 function kept(): View {
   try {
@@ -208,6 +210,7 @@ export function App() {
                   nav: <NavList label="見せ方" items={links} />,
                   navResizable: true,
                   navCollapsible: 'rail' as const,
+                  remember: LAYOUT,
                   tabs: <BottomNav label="見せ方" items={links} />,
                 })}
             width="l"
