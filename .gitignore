@@ -5,3 +5,5 @@ dist
 .sodatsu-cache
 sodatsu-report
 sodatsu-data
+# scripts/demo.ts がワークフローで書くもの
+/preview

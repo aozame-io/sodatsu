@@ -5,6 +5,8 @@ export default {
     'src/{index,ui,icons,cli,record}.ts',
     'src/client/main.tsx',
     'examples/*.config.ts',
+    // ワークフローから動かす
+    'scripts/*.ts',
     // `bun fmt` が読む
     'oxfmt.config.ts',
   ],

@@ -1,0 +1,85 @@
+# main と、開いている PR のプレビュー（preview.yml が作ったもの）を GitHub Pages に出す。
+# https://aozame-io.github.io/sodatsu/ の main/ と pr/<番号>/。
+# Pages は毎回全体が入れ替わるので、いつも全部をそろえて出す。閉じた PR の分は、ここで消える。
+# リポジトリの Settings → Pages → Source を「GitHub Actions」にしておく。していないと deploy で落ちる。
+name: Pages
+on:
+  push:
+    branches: [main]
+  # main にあるこのファイルと main のコードで動くので、PR からは中身を変えられない
+  workflow_run:
+    workflows: [Preview]
+    types: [completed]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  # 出している途中で止めない。待っている分は最後の 1 つだけ残り、それが最新のものを全部そろえる
+  group: pages
+  cancel-in-progress: false
+jobs:
+  main:
+    # フォークからの PR では、出すものが変わらない
+    if: >-
+      github.event_name != 'workflow_run'
+      || github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/demo.ts preview
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: main
+          path: preview/**/*.html
+          if-no-files-found: error
+          retention-days: 1
+  deploy:
+    needs: main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # プレビューを読む
+      actions: read
+      # 場所を PR に書く
+      pull-requests: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: main
+          path: site/main
+      - run: bun scripts/pages.ts assemble site
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: 場所を PR に書く
+        # もう出ているので、書けなくても落とさない
+        continue-on-error: true
+        run: bun scripts/pages.ts comment site
+        env:
+          GH_TOKEN: ${{ github.token }}
