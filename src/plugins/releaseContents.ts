@@ -3,7 +3,7 @@ import { TagIcon } from '@najimu/icons/preact';
 
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
-import { list, rec, str } from '../json.ts';
+import { rec, str } from '../json.ts';
 import { median, numbers, percent, round1, sum } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { DAY, HOUR } from '../time.ts';
@@ -23,30 +23,14 @@ type Data = {
   far: Pull['kind'][];
 };
 
-/** タグには時刻が無いので、指すコミットの時刻を使う。既定ブランチに無いコミットは 1 つにつき 1 回 API を呼ぶので、その数の上限 */
+/** GraphQL が使えないと、タグの時刻は、既定ブランチに無いコミット 1 つにつき 1 回 API を呼ぶ。その数の上限 */
 const MAX_LOOKUPS = 50;
-const PER_PAGE = 100;
 
 /** 名前がプレリリースの形か。1.0.0-rc.1 のほか、Python の 1.0.0b1 や 1.0.dev0 */
 export const isPre = (tag: string): boolean =>
   /(?:^|[^a-z\d.])v?\d+(?:\.\d+)*(?:-[a-z]|[._]?(?:a|b|c|rc|alpha|beta|pre|preview|dev)\.?\d*$)/iu.test(
     tag,
   );
-
-type Tag = { name: string; sha: string };
-/** 一覧は名前の順で、新しい順ではない。だから途中で切らずに読む */
-async function allTags(repo: Repo): Promise<Tag[]> {
-  const all: Tag[] = [];
-  // oxlint-disable-next-line no-restricted-syntax -- 短いページが来るまで、次のページを読む
-  for (let page = 1; ; page += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- 上と同じ
-    const got = list(await repo.api(`tags?per_page=${PER_PAGE}&page=${page}`));
-    all.push(
-      ...got.map((row) => ({ name: str(row, 'name'), sha: str(rec(row['commit']), 'sha') })),
-    );
-    if (got.length < PER_PAGE) return all;
-  }
-}
 
 async function commitTime(repo: Repo, sha: string): Promise<number> {
   const { commit } = rec(await repo.api(`commits/${sha}`));
@@ -65,25 +49,29 @@ async function readReleases(
     downloads,
   }));
   if (listed.length > 0) return { source: 'Releases', unread: 0, list: listed };
-  const tags = await allTags(repo);
+  // 全部は読めないときのために、名前の版が新しい順にしておく
+  const all = await repo.data.tags();
+  const tags = all.toSorted((a, b) => b.name.localeCompare(a.name, 'en', { numeric: true }));
+  const undated = tags.filter(({ committedAt }) => committedAt === null);
   // 既定ブランチのコミットなら、一覧に時刻がある
-  const commits = tags.length === 0 ? [] : await repo.data.commits();
+  const commits = undated.length === 0 ? [] : await repo.data.commits();
   const known = new Map(commits.map((c) => [c.sha, c.committedAt]));
-  const away = [...new Set(tags.map(({ sha }) => sha))].filter(
-    (sha) => (known.get(sha) ?? null) === null,
+  const away = [...new Set(undated.map(({ sha }) => sha))].filter(
+    (sha) => sha !== '' && (known.get(sha) ?? null) === null,
   );
   const found = await Promise.all(
     away.slice(0, MAX_LOOKUPS).map(async (sha) => [sha, await commitTime(repo, sha)] as const),
   );
   const times = new Map([...known, ...found]);
-  const dated = tags.flatMap(({ name, sha }): Release[] => {
-    const at = times.get(sha) ?? null;
+  const dated = tags.flatMap(({ name, sha, committedAt }): Release[] => {
+    const at = committedAt ?? times.get(sha) ?? null;
     return at === null ? [] : [{ tag: name, at, pre: isPre(name), notes: 0, downloads: null }];
   });
   return {
     source: dated.length === 0 ? null : 'タグ',
     unread: tags.length - dated.length,
-    list: dated,
+    // 時刻が同じなら、古い版を先に
+    list: dated.toReversed(),
   };
 }
 

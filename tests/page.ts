@@ -1,7 +1,7 @@
 /** 指標 1 つだけのページを作り、中を見る */
 import { expect } from 'bun:test';
 
-import type { Api } from '../src/github/client.ts';
+import type { Api, Graph } from '../src/github/client.ts';
 import { build, type Config, type Page, type Panel, type Plugin } from '../src/index.ts';
 import { fakeGitHub, type FakeRepo, NOW } from './fakeGitHub.ts';
 import { temp } from './temp.ts';
@@ -12,6 +12,7 @@ export async function page(
   plugin: Plugin,
   extra: Record<string, unknown> = {},
   config: Partial<Config> = {},
+  graph?: Graph,
 ): Promise<Page> {
   const cache = await temp();
   const { api } = fakeGitHub({ 'acme/web': repo });
@@ -24,7 +25,7 @@ export async function page(
   };
   const report = await build(
     { repos: ['acme/web'], plugins: [plugin], audience: 'internal', ...config },
-    { api: wrapped, now: NOW, cache },
+    { api: wrapped, now: NOW, cache, ...(graph === undefined ? {} : { graph }) },
   );
   expect(report.failures).toEqual([]);
   return report.pages[0] as Page;
