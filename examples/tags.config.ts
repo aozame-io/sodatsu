@@ -6,6 +6,6 @@ export default defineConfig({
   tz: 0,
   repos: [process.env['TARGET'] ?? ''],
   maxPulls: 60,
-  maxRows: 20_000,
+  maxRows: 3000,
   plugins: [releaseContents],
 });

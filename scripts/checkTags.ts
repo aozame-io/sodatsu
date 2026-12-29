@@ -44,7 +44,12 @@ const panels =
 const stat = (label: string): Panel | undefined => panels.find((p) => p.label === label);
 const rows = panels.find(({ type }) => type === 'table')?.rows ?? [];
 console.log(`説明: ${stat('リリース')?.hint ?? 'なし'}`);
-same('リリースの数', stat('リリース')?.value, tags.length);
+const unread = Number(/読んでいないもの (\d+) 個/u.exec(stat('リリース')?.hint ?? '')?.[1] ?? 0);
+same(
+  'リリースの数（読んでいないものも足す）',
+  Number(stat('リリース')?.value) + unread,
+  tags.length,
+);
 const steps = tags.slice(1).map(({ at }, i) => (at - (tags[i]?.at ?? 0)) / DAY);
 same('間隔の中央値（日）', stat('リリースの間隔')?.value, Math.round(median(steps) * 10) / 10);
 
@@ -71,7 +76,7 @@ const own = newest.map(({ name, at }) => {
   return { name, day: new Date(at).toISOString().slice(0, 10), count: from < first ? null : count };
 });
 same('PR の数が違う行', own.filter(({ name, count }) => listed.get(name)?.[2] !== count).length, 0);
-const dayOf = (name: string): string => String(listed.get(name)?.[1]);
+const dayOf = (name: string): string => String(listed.get(name)?.[1]).replaceAll('/', '-');
 same('日付が違う行', own.filter(({ name, day }) => dayOf(name) !== day).length, 0);
 console.log(`日付の形: ${dayOf(newest[0]?.name ?? '')} / ${own[0]?.day}`);
 console.log(
