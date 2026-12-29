@@ -13,7 +13,7 @@ const REST = {
   shape: 'dot',
 } as const;
 const CHOSEN = [
-  { key: 'pass', label: '一発で通った', color: 1, shape: 'dot' },
+  { key: 'pass', label: '一発で通った', color: 'var(--najimu-accent)', shape: 'dot' },
   { key: 'fell', label: 'CI が落ちた', color: 'var(--najimu-danger)', shape: 'ring' },
 ] as const;
 

@@ -1,7 +1,7 @@
 /** 画面がスマホの幅か。 */
 import { useEffect, useState } from 'preact/hooks';
 
-/** Najimu が左の一覧をメニューにしまう幅と同じ */
+/** 左の一覧が横に残る幅でも、表の列が全部は入らない */
 const NARROW = '(width <= 760px)';
 
 export function useNarrow(): boolean {

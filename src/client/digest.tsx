@@ -130,7 +130,15 @@ const nameColumn = (screen: Screen): Column<Row> => ({
   cell: ({ item }) => titleOf(item.metric, screen.branch),
 });
 const toneOf = ({ finding }: Compared) =>
-  finding === null ? <Muted>大きな変化なし</Muted> : <ToneBadge tone={finding.tone} />;
+  finding === null ? (
+    <Muted>
+      大きな
+      <wbr />
+      変化なし
+    </Muted>
+  ) : (
+    <ToneBadge tone={finding.tone} />
+  );
 
 /** スマホの幅では、値と印を 1 列にまとめる。動きは、行を開くと見られる */
 const narrowColumnsOf = (screen: Screen): Column<Row>[] => [

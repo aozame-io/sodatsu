@@ -261,7 +261,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
           page.notes.length === 0
             ? null
             : h(Notice, {
-                tone: 'info',
+                tone: 'neutral',
                 title: '読むときの注意',
                 children: h(
                   'ul',

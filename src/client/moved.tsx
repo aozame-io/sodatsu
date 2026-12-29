@@ -19,7 +19,7 @@ export function Moved({
         <span class="unbroken">{put(metric, prev.value)} →</span>{' '}
         <strong class="unbroken">{put(metric, last.value)}</strong>
       </div>
-      <div>{children}</div>
+      <div class="unbroken">{children}</div>
     </Stack>
   );
 }
