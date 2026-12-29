@@ -1,4 +1,4 @@
-/** 全部の指標。書き出すときに HTML にしてあるものを、画面の中に移して見せる。 */
+/** 指標: 書き出すときに HTML にしてあるものを、画面の中に移して見せる。 */
 import { PlugIcon } from '@najimu/icons/preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 

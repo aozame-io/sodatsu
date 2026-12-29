@@ -5,6 +5,8 @@ import type { Period } from '../period.ts';
  */
 import { type Finding, OTHER } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
+import { SPENT, stalls } from '../plugins/stalls.ts';
+import type { Section } from '../report.ts';
 import { type Bucket, HOUR } from '../time.ts';
 import type { Counted } from './compare.ts';
 import { METRICS, type MetricId, numbersOf, titleOf } from './metrics.ts';
@@ -23,6 +25,8 @@ export type Screen = Counted & {
   viewpoints: { name: string; value: number | null; count: number }[];
   /** 画面の数字に無い「変わった所」。自作のプラグインのものも入る。group は、言ったプラグインの分類 */
   findings: (Finding & { group: string })[];
+  /** 入った PR が開いていた時間の内訳（%）。大きい順。「マージの停滞」の節の表と同じ数字 */
+  spent: { state: string; share: number }[];
   /** 読むときの注意の数 */
   notes: number;
   /** 公開向けなら null */
@@ -50,13 +54,25 @@ export const choicesOf = (period: Period, rows: boolean, plugins: readonly strin
   shown: plugins,
 });
 
+/** 「マージの停滞」の節がもう数えた割合を読む。節を出さないレポートでは空 */
+function spentOf(sections: readonly Pick<Section, 'plugin' | 'panels'>[]): Screen['spent'] {
+  const panels = sections.find(({ plugin }) => plugin === stalls.name)?.panels ?? [];
+  const table = panels.find((panel) => panel.type === 'table' && panel.title === SPENT);
+  if (table?.type !== 'table') return [];
+  return table.rows
+    .flatMap(([state, part]) =>
+      typeof part === 'number' && part > 0 ? [{ state: String(state), share: part }] : [],
+    )
+    .toSorted((a, b) => b.share - a.share);
+}
+
 export function screenOf(
   rows: Rows,
   period: Period,
   view: View,
   choices: Choices,
   findings: readonly Finding[],
-  sections: readonly { plugin: string; group: string }[],
+  sections: readonly Pick<Section, 'plugin' | 'group' | 'panels'>[],
   notes: number,
   members: Screen['members'] = [],
 ): Screen {
@@ -94,6 +110,7 @@ export function screenOf(
         ...finding,
         group: sections.find(({ plugin }) => plugin === finding.plugin)?.group ?? OTHER,
       })),
+    spent: spentOf(sections),
     notes,
     rows: choices.rows ? rows : null,
     members,

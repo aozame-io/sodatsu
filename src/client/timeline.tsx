@@ -1,11 +1,11 @@
-/** たどる: 1 時間（長いリポジトリでは 1 日か 1 週間）を 1 行にして、入った PR と、既定ブランチが赤かった時間と、リリースを重ねる。 */
+/** PR を時間の順に: 1 時間（長いリポジトリでは 1 日か 1 週間）を 1 行にして、入った PR と、既定ブランチが赤かった時間と、リリースを重ねる。 */
 import {
   type EventKind,
   type EventSpan,
   EventTimeline,
   type TimelineEvent,
 } from '@najimu/dashboard/preact';
-import { Link, Muted, Stack } from '@najimu/ui/preact';
+import { Card, Grid, Link, Muted, Stack, Stat } from '@najimu/ui/preact';
 
 import { HOUR, stamp } from '../time.ts';
 import { date, fell, long } from '../view/metrics.ts';
@@ -84,35 +84,54 @@ function Hours() {
   // 分けていないときは、どれか 1 つでも赤ければ赤い
   const branch = `${rows.repo === null ? 'どれかの ' : ''}${rows.branch}`;
   return (
-    <Stack gap="l">
-      <p>
-        {date(rows.first, tz)}から今まで。入った PR は {rows.pulls.length} 本、
-        {rows.direct.length === 0 ? '' : `PR を使わずに入れた変更は ${rows.direct.length} 個、`}
-        リリースは {rows.releases.length} 回、{branch} が赤かったのは合わせて{' '}
-        {long(redMinutes(redIn(rows, rows.first, rows.now)))}。
-      </p>
-      <Muted>
-        新しい順。丸の大きさは PR の重さ、左の赤い帯は {branch}{' '}
-        が赤かった時間。行を押すと中身が出る。
-      </Muted>
-      <EventTimeline
-        label="入ったものと、壊れていた時間"
-        newestFirst
-        open={1}
-        unit={screen.bucket}
-        weekStart={1}
-        from={wall(rows.first)}
-        to={wall(rows.now)}
-        kinds={kinds}
-        events={events}
-        periods={rows.red.map(({ repo, from, to }) => ({
-          id: `${repo}-${from}`,
-          label: [nameOf(repo), `${branchOf(repo)} が赤い`].filter(Boolean).join(' '),
-          start: wall(from),
-          ...(to === null ? {} : { end: wall(to) }),
-        }))}
-        note={note}
-      />
+    <Stack gap="xl">
+      <Grid column="s">
+        <Card>
+          <Stat label="入った PR" value={`${rows.pulls.length}本`} />
+        </Card>
+        {rows.direct.length === 0 ? null : (
+          <Card>
+            <Stat label="PR を使わずに入れた変更" value={`${rows.direct.length}個`} />
+          </Card>
+        )}
+        <Card>
+          <Stat label="リリース" value={`${rows.releases.length}回`} />
+        </Card>
+        <Card>
+          <Stat
+            label={`${branch} が赤かった時間`}
+            value={long(redMinutes(redIn(rows, rows.first, rows.now)))}
+          />
+        </Card>
+      </Grid>
+      <Card
+        title={`${date(rows.first, tz)}から今まで`}
+        level={2}
+        footer={
+          <Muted>
+            丸の大きさは PR の重さ、左の赤い帯は {branch} が赤かった時間。行を押すと中身が出る。
+          </Muted>
+        }
+      >
+        <EventTimeline
+          label="入ったものと、壊れていた時間"
+          newestFirst
+          open={1}
+          unit={screen.bucket}
+          weekStart={1}
+          from={wall(rows.first)}
+          to={wall(rows.now)}
+          kinds={kinds}
+          events={events}
+          periods={rows.red.map(({ repo, from, to }) => ({
+            id: `${repo}-${from}`,
+            label: [nameOf(repo), `${branchOf(repo)} が赤い`].filter(Boolean).join(' '),
+            start: wall(from),
+            ...(to === null ? {} : { end: wall(to) }),
+          }))}
+          note={note}
+        />
+      </Card>
     </Stack>
   );
 }

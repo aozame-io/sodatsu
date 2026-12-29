@@ -5,6 +5,7 @@ import { inside, type Span } from '../period.ts';
 import type { GROUPS } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
 import { DAY, HOUR } from '../time.ts';
+import { lengthText } from '../units.ts';
 import type { PullRow, Rows } from './rows.ts';
 
 export type MetricId = 'firstPass' | 'ciTime' | 'wait' | 'lines' | 'mainFail' | 'lead' | 'merged';
@@ -12,7 +13,7 @@ export type Metric = {
   id: MetricId;
   /** レポートの「変わった所」と同じ名前。{branch} は既定ブランチの名前になる */
   title: string;
-  /** 分類。同じ分類の変化は、「めくる」で 1 枚にまとめる */
+  /** 分類。「ボード」でパネルを選ぶときに使う */
   group: (typeof GROUPS)[number];
   /** くわしい数字のある、標準のプラグインの名前 */
   plugin: string;
@@ -44,8 +45,18 @@ const top = (
   pulls.toSorted((a, b) => size(b) - size(a)).map((pull) => ({ pull, note: note(pull) }));
 
 export const show = (value: number): string => round1(value)?.toLocaleString('ja-JP') ?? '—';
-export const long = (minutes: number): string =>
-  minutes >= 90 ? `${show(minutes / 60)}時間` : `${show(minutes)}分`;
+export const long = (minutes: number): string => lengthText(minutes, true);
+/** 1 が何分か。時間の数字でなければ null */
+export const minutesPer = ({ unit }: Metric): number | null => {
+  if (unit === '分') return 1;
+  return unit === '時間' ? 60 : null;
+};
+/** 画面に出す数字。時間は、読みやすい長さにする */
+export function put(metric: Metric, value: number | null): string {
+  if (value === null) return '—';
+  const minutes = minutesPer(metric);
+  return minutes === null ? `${show(value)}${metric.unit}` : long(value * minutes);
+}
 
 /** 落ちた訳を短く。落ちていなければ空 */
 export function fell({ fails, brokeMain }: PullRow, branch: string): string {

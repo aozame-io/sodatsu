@@ -1,4 +1,4 @@
-/** 組む: 見る人がパネルを選んで並べる。画面で変えた形は、そのまま設定ファイルになる。 */
+/** ボード: 見る人がパネルを選んで並べる。画面で変えた形は、そのまま設定ファイルになる。 */
 import { Dashboard } from '@najimu/dashboard/preact';
 import { EllipsisIcon, PlusIcon, ResetIcon, SettingsIcon, SlidersIcon } from '@najimu/icons/preact';
 import {
@@ -18,8 +18,10 @@ import { useState } from 'preact/hooks';
 
 import { type PanelPlace, panelsOf, type View, viewText } from '../view/view.ts';
 import { useApp } from './context.ts';
+import { Head } from './head.tsx';
 import { Panel } from './panel.tsx';
 import { titleOf, isMetric, aboutOf, placeOf, pluginOf } from './panelNames.tsx';
+import { SpanPicker } from './parts.tsx';
 import { Limits, Goals, ConfigFile } from './settings.tsx';
 
 export function BoardView() {
@@ -51,29 +53,32 @@ export function BoardView() {
     .filter((id) => !view.panels.some((p) => p.id === id))
     .map((id) => ({ id, title: titleOf(id, screen.branch), ...aboutOf(id) }));
   return (
-    <Stack gap="l">
-      <Stack row gap="m">
-        <Button tone={editing ? 'primary' : 'neutral'} onClick={() => setEditing(!editing)}>
-          {editing ? '並べ終わった' : '並べ替える'}
-        </Button>
-        <Button opens="add-panel">
-          <PlusIcon /> パネルを足す
-        </Button>
-        <Menu label="ほかの操作" icon={<EllipsisIcon />}>
-          <MenuItem title="境目と目標" icon={<SlidersIcon />} opens="limits" />
-          <MenuItem title="設定ファイル" icon={<SettingsIcon />} opens="config" />
-          {changed ? (
-            <>
-              <MenuSeparator />
-              <MenuItem
-                title="最初の形に戻す"
-                icon={<ResetIcon />}
-                onClick={() => change(initial, '最初の形に戻した')}
-              />
-            </>
-          ) : null}
-        </Menu>
-      </Stack>
+    <Stack gap="xl">
+      <Head title="ボード" lead="見たい数字だけを、自分で並べる。変えた形は、この端末だけに残る。">
+        <Stack row gap="m">
+          <SpanPicker />
+          <Button tone={editing ? 'primary' : 'neutral'} onClick={() => setEditing(!editing)}>
+            {editing ? '並べ終わった' : '並べ替える'}
+          </Button>
+          <Button opens="add-panel">
+            <PlusIcon /> パネルを足す
+          </Button>
+          <Menu label="ほかの操作" icon={<EllipsisIcon />}>
+            <MenuItem title="境目と目標" icon={<SlidersIcon />} opens="limits" />
+            <MenuItem title="設定ファイル" icon={<SettingsIcon />} opens="config" />
+            {changed ? (
+              <>
+                <MenuSeparator />
+                <MenuItem
+                  title="最初の形に戻す"
+                  icon={<ResetIcon />}
+                  onClick={() => change(initial, '最初の形に戻した')}
+                />
+              </>
+            ) : null}
+          </Menu>
+        </Stack>
+      </Head>
       {editing ? (
         <Notice>
           左上のつまみで並べ替えて、× で外す。広い画面なら、右下の角で大きさも変えられる。
@@ -94,7 +99,6 @@ export function BoardView() {
           の多いリポジトリに寄る。
         </Muted>
       ) : null}
-      <Muted>変えた形は、この端末だけに残る。</Muted>
 
       <CommandPalette
         id="add-panel"

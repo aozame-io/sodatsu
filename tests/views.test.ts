@@ -3,13 +3,15 @@ import { describe, expect, test } from 'bun:test';
 import { redIn, redMinutes } from '../src/client/hours.ts';
 import { LIMITS } from '../src/findings.ts';
 import { GROUPS, standard } from '../src/index.ts';
-import { keysOf } from '../src/keys.ts';
+import { SPENT } from '../src/plugins/stalls.ts';
+import type { Section } from '../src/report.ts';
 import { HOUR } from '../src/time.ts';
+import { amountText } from '../src/units.ts';
 import { compare, compareAll } from '../src/view/compare.ts';
-import { metricOf, partsOf } from '../src/view/metrics.ts';
-import { ROLES } from '../src/view/roles.ts';
+import { long, metricOf, METRICS, partsOf, put } from '../src/view/metrics.ts';
+import type { PullRow } from '../src/view/rows.ts';
 import { screenOf } from '../src/view/screen.ts';
-import { themesOf } from '../src/view/themes.ts';
+import { summaryOf } from '../src/view/summary.ts';
 import { readView, type View, viewText } from '../src/view/view.ts';
 import { screen, rowsOf, pull, NOW, choices, period } from './rows.ts';
 
@@ -44,6 +46,29 @@ describe('画面の数字', () => {
   });
 });
 
+test.each([
+  [0, '0分'],
+  [7.5, '7.5分'],
+  [59.4, '59分'],
+  [59.6, '1時間'],
+  [60, '1時間'],
+  [251.3, '4時間11分'],
+  [47 * 60 + 40, '2日'],
+  [54.1 * 60, '2日6時間'],
+])('長さは、分から日まで読みやすい単位で書く: %d分', (minutes, text) => {
+  expect(long(minutes)).toBe(text);
+});
+test('単位が時間でない数字と、レポートの「時間」は、そのままにする', () => {
+  expect(put(metricOf('lead'), 54.1)).toBe('2日6時間');
+  expect(put(metricOf('firstPass'), 56.5)).toBe('56.5%');
+  expect(put(metricOf('wait'), null)).toBe('—');
+  expect([amountText(251.3, '分'), amountText(54.1, '時間'), amountText(1200)]).toEqual([
+    '4時間11分',
+    '54.1時間',
+    '1,200',
+  ]);
+});
+
 test('赤い区間は行の境目で切り、いまも赤いものは、今より先には延ばさない', () => {
   const from = NOW - 110 * 60_000;
   const rows = rowsOf({ red: [{ repo: 'acme/web', from, to: null }] });
@@ -55,34 +80,11 @@ test('赤い区間は行の境目で切り、いまも赤いものは、今よ�
 describe('設定の view', () => {
   test('省いたものは既定になる。パネルは名前だけでもよい', () => {
     expect(readView({ panels: ['wait', 'report:output'] }, choices)).toEqual({
-      pages: ['digest', 'board', 'timeline', 'explore', 'report'],
-      role: null,
+      pages: ['digest', 'timeline', 'explore', 'report', 'board'],
       hours: 24,
       limits: LIMITS,
       goals: {},
       panels: [{ id: 'wait' }, { id: 'report:output' }],
-    });
-  });
-
-  test('立場を選ぶと、最初のパネルが決まる。自分で書いたパネルがあれば、そちらを使う', () => {
-    const all = { ...choices, plugins: ['ci-falls', 'ai-work'], shown: ['ci-falls'] };
-    const ids = (input: object, from = all) => readView(input, from).panels.map(({ id }) => id);
-    expect(ids({ role: 'solo' })).toContain('report:ci-falls');
-    // 使っていない指標は節ごと出ないので、最初の形にも入れない
-    expect(ids({ role: 'solo' })).not.toContain('report:ai-work');
-    expect(ids({ role: 'solo', panels: ['wait'] })).toEqual(['wait']);
-    // PR の題名が要るものは、公開向けには入れない
-    expect(ids({ role: 'solo' })).toContain('falls');
-    expect(ids({ role: 'solo' }, { ...all, rows: false })).not.toContain('falls');
-  });
-
-  test('どの立場の形も、付いてくる指標だけで組める', () => {
-    const names = standard({ with: 'all' }).map(({ name }) => name);
-    const all = { ...choices, plugins: names, shown: names };
-    keysOf(ROLES).forEach((id) => {
-      const { role, panels } = readView({ role: id }, all);
-      expect(role).toBe(id);
-      expect(panels).toEqual([...ROLES[id].panels]);
     });
   });
 
@@ -111,7 +113,6 @@ describe('設定の view', () => {
     [{ pages: [] }, 'pages が空'],
     [{ goals: { speed: 1 } }, '「speed」という設定は無い'],
     [{ limits: { ratio: 0 } }, 'ratio は'],
-    [{ role: 'boss' }, 'role「boss」は無い。あるもの: solo'],
     [{ window: 24 }, '「window」という設定は無い'],
     [[], '{ } で囲む'],
   ])('間違いを文で返す: %j', (input, message) => {
@@ -125,16 +126,13 @@ describe('設定の view', () => {
   });
 });
 
-describe('「めくる」の並べ方', () => {
-  // 直近だけ待ちが長く、行が多く、CI が落ちている
-  const pulls = Array.from({ length: 24 }, (_, i) =>
-    pull(
-      i,
-      i < 12 ? 1 + i : 25 + i,
-      i < 12 ? { wait: 300, lines: 500, firstPass: i > 1 } : { wait: 20, firstPass: true },
-    ),
-  );
-  const from = (own: Partial<View> = {}) => {
+describe('概要', () => {
+  /** 直近とその前に、それぞれ 12 本。どちらも 24 時間の中に入る */
+  const halves = (last: Partial<PullRow>, prev: Partial<PullRow>, each = 12): PullRow[] =>
+    Array.from({ length: each * 2 }, (_, i) =>
+      i < each ? pull(i, 1 + i, last) : pull(i, 25 + i - each, prev),
+    );
+  const from = (pulls: PullRow[], own: Partial<View> = {}, sections: Section[] = []) => {
     const made = screenOf(
       rowsOf({ pulls }),
       period,
@@ -142,40 +140,89 @@ describe('「めくる」の並べ方', () => {
       choices,
       [
         { tone: 'neutral', text: '自作の気づき。', plugin: 'mine' },
-        { tone: 'neutral', text: '待ちの気づき。', plugin: 'stalls' },
+        { tone: 'bad', text: '待ちの気づき。', plugin: 'stalls' },
       ],
-      [
-        { plugin: 'mine', group: '自分の分類' },
-        { plugin: 'stalls', group: '速さ' },
-      ],
+      sections,
       0,
     );
-    return themesOf(made, { ...made.view, ...own });
+    return { made, summary: summaryOf(made, { ...made.view, ...own }) };
   };
 
-  test('同じ分類の変化は 1 枚にまとめ、悪くなったものがある分類を先に出す', () => {
-    const { list, bad } = from();
-    expect(list.map(({ group }) => group)).toEqual([
-      '速さ',
-      '量と大きさ',
-      'CI と品質',
-      '自分の分類',
-    ]);
-    expect(list[0]?.others.map(({ text }) => text)).toEqual(['待ちの気づき。']);
-    expect(bad).toBe(3);
+  test.each([
+    ['slower', 300, 20],
+    ['faster', 20, 300],
+    ['same', 60, 60],
+  ] as const)('マージ待ちの動きで、%s を決める', (pace, last, prev) => {
+    expect(from(halves({ wait: last }, { wait: prev })).summary.pace).toBe(pace);
   });
 
-  test('立場を選ぶと、その分類が先になる。出るものは変わらない', () => {
-    const { list } = from({ role: 'ci' });
-    expect(list[0]?.group).toBe('CI と品質');
-    expect(list.map(({ group }) => group).toSorted()).toEqual(
-      from()
-        .list.map(({ group }) => group)
+  test('速さは、行数や本数やリードタイムが動いても変わらない', () => {
+    const lead = (hours: number) => ({
+      firstCommit: NOW - 100 * HOUR,
+      released: NOW - 100 * HOUR + hours * HOUR,
+    });
+    const { summary } = from(
+      halves({ wait: 60, lines: 900, ...lead(90) }, { wait: 60, lines: 100, ...lead(5) }),
+    );
+    expect(summary.rest.find(({ metric }) => metric.id === 'lead')?.finding?.tone).toBe('bad');
+    expect(summary.pace).toBe('same');
+  });
+
+  test('数が足りなければ速いとも遅いとも言わず、比べられる長さがあれば教える', () => {
+    // 24 時間では 6 本ずつ、36 時間でも、その前と合わせて足りない
+    expect(from(halves({ wait: 300 }, { wait: 20 }, 6)).summary).toMatchObject({
+      pace: 'unknown',
+      longer: null,
+    });
+    expect(from([]).summary.pace).toBe('unknown');
+    // 12 時間では足りず、24 時間なら 12 本ずつある
+    const spread = Array.from({ length: 24 }, (_, i) => pull(i, i * 2 + 0.5));
+    expect(from(spread, { hours: 12 }).summary).toMatchObject({ pace: 'unknown', longer: 24 });
+  });
+
+  test('ほかの数字は、マージ待ちのほか全部を、悪くなったものから並べる。気づきも同じ', () => {
+    const { summary } = from(
+      halves({ lines: 20, firstPass: false }, { lines: 500, firstPass: true }),
+    );
+    const ids = summary.rest.map(({ metric }) => metric.id);
+    expect(ids.slice(0, 2)).toEqual(['firstPass', 'lines']);
+    expect(ids.toSorted()).toEqual(
+      METRICS.map(({ id }) => id)
+        .filter((id) => id !== 'wait')
         .toSorted(),
     );
+    expect(summary.others.map(({ text }) => text)).toEqual(['待ちの気づき。', '自作の気づき。']);
   });
 
   test('レポートと違う長さで比べているときは、レポートの気づきを混ぜない', () => {
-    expect(from({ hours: 12 }).list.flatMap(({ others }) => others)).toEqual([]);
+    expect(from([], { hours: 12 }).summary.others).toEqual([]);
+  });
+
+  test('何を待っていたかは、「マージの停滞」の表から、大きい順に読む。節が無ければ空', () => {
+    const section: Section = {
+      plugin: 'stalls',
+      title: 'マージの停滞',
+      icon: null,
+      group: '速さ',
+      lead: '',
+      failed: false,
+      panels: [
+        {
+          type: 'table',
+          title: SPENT,
+          head: ['状態', '割合'],
+          rows: [
+            ['CI を待っている', 20],
+            ['CI が落ちたまま', 0],
+            ['通った後の待ち', 80],
+          ],
+        },
+      ],
+    };
+    expect(from([], {}, [section]).made.spent).toEqual([
+      { state: '通った後の待ち', share: 80 },
+      { state: 'CI を待っている', share: 20 },
+    ]);
+    expect(from([]).made.spent).toEqual([]);
   });
 });

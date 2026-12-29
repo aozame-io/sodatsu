@@ -7,7 +7,8 @@ const PAGE_CSS = `
 :root{--najimu-font:"Geist","Noto Sans JP",system-ui,sans-serif}
 body{margin:0}
 [data-section]{scroll-margin-top:calc(var(--najimu-control-xl) + var(--najimu-space-l))}
-.js #report{display:none}
+/* 触れる画面では、左の一覧と右の目次がある */
+.js #report,.js .plain{display:none}
 .num{font-variant-numeric:tabular-nums;text-align:end}
 @media print{.najimu-card,.najimu-stat{break-inside:avoid}}`;
 const UI = '@najimu/ui/styles.css';
@@ -15,7 +16,6 @@ const ALL_CHARTS = '@najimu/charts/styles.css';
 const SCREEN_STYLES = [
   '@najimu/dashboard/styles/dashboard.css',
   '@najimu/dashboard/styles/eventTimeline.css',
-  '@najimu/media/styles/carousel.css',
 ];
 
 const pathOf = (name: string): string => fileURLToPath(import.meta.resolve(name));

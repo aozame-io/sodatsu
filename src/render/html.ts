@@ -4,6 +4,7 @@ import { chartsJa } from '@najimu/charts/preact';
 import {
   AppLayout,
   Badge,
+  Card,
   DataList,
   Disclosure,
   Heading,
@@ -52,7 +53,7 @@ const sectionOf = (section: Section, period: Period): ComponentChild =>
     'section',
     {
       id: anchorOf(section.plugin),
-      // 画面の「組む」が、この節を写して使う
+      // 画面の「ボード」が、この節を写して使う
       'data-section': section.plugin,
       'data-title': section.title,
       'data-group': section.group,
@@ -143,6 +144,8 @@ export const MARK: Record<Finding['tone'], string> = {
   thin: '数が足りない',
 };
 
+/** 悪くなったものを先に読む */
+const RANK = { bad: 0, neutral: 1, good: 2, thin: 3 } as const;
 const TONE = { good: 'success', bad: 'danger', neutral: 'neutral', thin: 'neutral' } as const;
 
 /** 変わった所の一覧。言った節が分かれば、そこへのリンクを付ける */
@@ -150,23 +153,29 @@ const listOf = (
   findings: readonly Finding[],
   placeOf: (finding: Finding) => Place | null,
 ): ComponentChild =>
-  h(List<{ id: string; finding: Finding }>, {
-    label: '変わった所',
-    items: findings.map((finding, i) => ({ id: String(i), finding })),
-    children: ({ finding }) => {
-      const place = placeOf(finding);
-      return [
-        h(Badge, { tone: TONE[finding.tone], children: MARK[finding.tone] }),
-        h(
-          'span',
-          null,
-          finding.text,
-          ' ',
-          place === null ? null : h(Link, { href: place.href }, place.title),
-        ),
-      ];
-    },
-  });
+  h(
+    Card,
+    null,
+    h(List<{ id: string; finding: Finding }>, {
+      label: '変わった所',
+      items: findings
+        .toSorted((a, b) => RANK[a.tone] - RANK[b.tone])
+        .map((finding, i) => ({ id: String(i), finding })),
+      children: ({ finding }) => {
+        const place = placeOf(finding);
+        return [
+          h(Badge, { tone: TONE[finding.tone], children: MARK[finding.tone] }),
+          h(
+            'span',
+            null,
+            finding.text,
+            ' ',
+            place === null ? null : h(Link, { href: place.href }, place.title),
+          ),
+        ];
+      },
+    }),
+  );
 type Place = { href: string; title: string };
 
 /** 変わった所を言ったプラグインの節を、sections から探す */
@@ -212,7 +221,7 @@ export type Links = { home: string; repos: readonly { name: string; href: string
 export async function html(report: Report, page: Page, links: Links): Promise<string> {
   const { period } = report;
   const title = titleOf(page, report.pages);
-  const lead = `${stamp(period.now, period.tz)} 時点。「直近」は ${period.label}。グラフの 1 本は${period.bucketLabel}。${readingOf(page)}`;
+  const lead = `${stamp(period.now, period.tz).slice(0, 16).replaceAll('-', '/').replace('T', ' ')} 時点。「直近」は ${period.label}。グラフの 1 本は${period.bucketLabel}。${readingOf(page)}`;
   const body = h(
     UiProvider,
     { locale: 'ja-JP', theme: 'system', words: { ja: [ja, chartsJa] } },
@@ -222,7 +231,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
       ...(page.repo === null || links.repos.length === 0
         ? {}
         : { back: { href: links.home, label: 'まとめ' } }),
-      // 画面の「全部」が、この中身を移して見せる
+      // 画面の「指標」が、この中身を移して見せる
       children: h(
         'div',
         { class: 'whole' },
@@ -237,7 +246,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
             page.repo === null
               ? h(
                   'nav',
-                  { 'aria-label': 'リポジトリ' },
+                  { 'aria-label': 'リポジトリ', class: 'plain' },
                   h(
                     Stack,
                     { row: true, gap: 'l' },
@@ -247,7 +256,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
               : null,
           ),
           findingsOf(page, report.pages, links),
-          contentsOf(page.sections),
+          h('div', { class: 'plain' }, contentsOf(page.sections)),
           page.sections.map((section) => sectionOf(section, period)),
           page.notes.length === 0
             ? null

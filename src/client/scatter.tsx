@@ -1,7 +1,8 @@
 /** PR の散布図。横が大きさ、縦がマージまでの時間。 */
 import { ScatterChart } from '@najimu/charts/preact';
 
-import { long, show } from '../view/metrics.ts';
+import { lengthText } from '../units.ts';
+import { show } from '../view/metrics.ts';
 import type { PullRow } from '../view/rows.ts';
 import { useApp } from './context.ts';
 
@@ -42,7 +43,12 @@ export function Scatter({
       name="title"
       nameLabel="PR"
       x={{ key: 'lines', label: '変えた行数', log: true, format: show }}
-      y={{ key: 'hours', label: 'マージ待ち', log: true, format: (hours) => long(hours * 60) }}
+      y={{
+        key: 'hours',
+        label: 'マージ待ち',
+        log: true,
+        format: (hours) => lengthText(hours * 60),
+      }}
       group="kind"
       groupLabel="結果"
       series={chosen.size === pulls.length ? CHOSEN : [REST, ...CHOSEN]}
