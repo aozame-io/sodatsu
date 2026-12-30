@@ -12,8 +12,9 @@ import { join } from 'node:path';
 
 import { build, type Config, standard } from '../src/index.ts';
 import { write } from '../src/write.ts';
-import { fakeGitHub, type FakePull, type FakeRepo, NOW } from '../tests/fakeGitHub.ts';
+import { ago, fakeGitHub, type FakePull, type FakeRepo, NOW } from '../tests/fakeGitHub.ts';
 import { must } from '../tests/must.ts';
+import { demoClone } from './demoClone.ts';
 
 type Kind = { mark: string; does: string; file: string; branch: string };
 
@@ -73,6 +74,14 @@ function repo(seed: number, count: number, days: number, broken: number): FakeRe
   return {
     pulls,
     releases: Array.from({ length: Math.ceil(days / 4) }, (_, i) => i * 96 + 5),
+    artifacts: Array.from({ length: days }, (_, i) => ({
+      id: i + 1,
+      name: 'dist',
+      // 新しいほど大きい
+      size_in_bytes: Math.round(240_000 + (days - i) * 3000 + next() * 4000),
+      created_at: ago(i * 24 + 3),
+      workflow_run: { id: i + 1, head_branch: 'main' },
+    })),
     issues: Array.from({ length: Math.ceil(count / 4) }, (_, i) => ({
       number: 1000 + i,
       created: next() * days * 24,
@@ -80,8 +89,10 @@ function repo(seed: number, count: number, days: number, broken: number): FakeRe
   };
 }
 
+/** ファイルの節も見せるもの。ほかは、クローンが無いときの形になる */
+const SHOP = 'demo/shop';
 const REPOS = {
-  'demo/shop': repo(11, 90, 28, 0.35),
+  [SHOP]: repo(11, 90, 28, 0.35),
   'demo/api': repo(23, 60, 28, 0.2),
   'demo/docs': repo(37, 25, 28, 0.05),
 };
@@ -90,7 +101,10 @@ async function make(out: string, repos: readonly string[], config: Partial<Confi
   const cache = await mkdtemp(join(tmpdir(), 'sodatsu-demo-'));
   try {
     const { api } = fakeGitHub(REPOS);
-    const report = await build({ repos, tz: 9, ...config }, { api, now: NOW, cache });
+    const clone = join(cache, 'clone');
+    await demoClone(clone, NOW, 28);
+    const own = repos.map((name) => (name === SHOP ? { repo: name, clone } : name));
+    const report = await build({ repos: own, tz: 9, ...config }, { api, now: NOW, cache });
     // 落ちた指標があっても、画面には出る。気づけるように止める
     if (report.failures.length > 0)
       throw new Error(report.failures.map((f) => `${f.plugin}: ${f.error}`).join('\n'));

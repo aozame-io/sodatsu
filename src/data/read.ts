@@ -8,6 +8,7 @@ import type { Api } from '../github/client.ts';
 import { num, rec, str, time } from '../json.ts';
 import { once } from '../once.ts';
 import { cached } from './cache.ts';
+import { openFiles } from './files.ts';
 import { openPublished } from './published.ts';
 import { openPulls } from './pulls.ts';
 import { openRuns } from './runs.ts';
@@ -15,12 +16,14 @@ import { commitOf, fileOf, maybeAccount, names, accountOf, milestoneOf } from '.
 import { type DataOptions, openSource, added, updated } from './source.ts';
 import { readTags, type TagData } from './tags.ts';
 import type {
+  ArtifactData,
   AttemptData,
   CommentData,
   Coverage,
   DeploymentData,
   EventData,
   FileData,
+  FileHistory,
   IncidentData,
   IssueData,
   JobData,
@@ -34,6 +37,7 @@ import type {
   ReviewData,
   RunData,
   TicketData,
+  TreeFileData,
 } from './types.ts';
 
 export type Data = {
@@ -72,6 +76,14 @@ export type Data = {
   tickets: () => Promise<TicketData[]>;
   /** GitHub の外の障害。古い順。設定に場所を書いていなければ空 */
   incidents: () => Promise<IncidentData[]>;
+  /** 既定ブランチにある、全部のファイル。クローンがあれば、そのチェックアウトしている版 */
+  files: () => Promise<TreeFileData[]>;
+  /** ファイルごとの変更と、前の版。全部の履歴があるクローンが無ければ null */
+  fileHistory: () => Promise<FileHistory | null>;
+  /** files の blob の中身。順番は入力と同じ */
+  contents: (blobs: readonly string[]) => Promise<string[]>;
+  /** 古い順 */
+  artifacts: () => Promise<ArtifactData[]>;
   /** ここまでに読んだものの、数と、取れなかったもの */
   coverage: () => Coverage[];
   /** 上限に当たらずに読み終えたら呼ぶ。続きのために残した一覧を消す */
@@ -238,6 +250,7 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
       ]),
     ),
     ...openPublished(source, commits),
+    ...openFiles(source, repo.defaultBranch),
     coverage: source.coverage,
     finish: source.finish,
     tags: once(() => readTags(options.repo, (path) => api(`${base}/${path}`), options.graph)),

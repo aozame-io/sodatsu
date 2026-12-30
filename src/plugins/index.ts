@@ -4,13 +4,17 @@ import { agentPulls } from './agentPulls.ts';
 import { aiModels, aiWork, type AiLabels } from './aiWork.ts';
 import { authors } from './authors.ts';
 import { branches } from './branches.ts';
+import { buildSize } from './buildSize.ts';
 import { ciFalls } from './ciFalls.ts';
 import { ciTime } from './ciTime.ts';
 import { codeChanges } from './codeChanges.ts';
 import { collisions } from './collisions.ts';
 import { cycleTime } from './cycleTime.ts';
 import { delivery } from './delivery.ts';
+import { dependencies } from './dependencies.ts';
 import { direct } from './direct.ts';
+import { fileChanges } from './fileChanges.ts';
+import { files } from './files.ts';
 import { goals } from './goals.ts';
 import { issues } from './issues.ts';
 import { type LabelGroups, labels } from './labels.ts';
@@ -62,6 +66,10 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: collisions, extra: true },
   { plugin: codeChanges },
   { plugin: size },
+  { plugin: files },
+  { plugin: fileChanges },
+  { plugin: dependencies },
+  { plugin: buildSize },
   { plugin: requests },
   { plugin: issues },
   { plugin: labels(groups), extra: true },
@@ -115,13 +123,17 @@ export {
   aiWork,
   authors,
   branches,
+  buildSize,
   ciFalls,
   ciTime,
   codeChanges,
   collisions,
   cycleTime,
   delivery,
+  dependencies,
   direct,
+  fileChanges,
+  files,
   goals,
   issues,
   labels,
