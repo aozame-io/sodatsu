@@ -18,6 +18,8 @@ export type FakePull = {
   labels?: string[];
   /** ブランチの名前。省くと work。CI の回は work のまま */
   branch?: string;
+  /** マージしたアカウントの種類。null は記録が無い。省くと User */
+  mergedBy?: 'User' | 'Bot' | null;
   /** 出した人。省くと someone */
   author?: string;
   files?: { filename: string; additions: number; deletions: number }[];
@@ -101,7 +103,11 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
             commit: { message: pull.message ?? '直す', author: { date: ago(pull.opened + 1) } },
           },
         ];
-      return { merged_by: { login: 'someone', type: 'User' }, commits: pull.commits?.length ?? 1 };
+      return {
+        merged_by:
+          pull.mergedBy === null ? null : { login: 'someone', type: pull.mergedBy ?? 'User' },
+        commits: pull.commits?.length ?? 1,
+      };
     }
     if (at === 'branches') return [];
     if (at === '')

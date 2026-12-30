@@ -4,18 +4,20 @@ import { changes } from '../findings.ts';
 import { percent, quantile, sum } from '../math.ts';
 import { byBucket, inside, type Period, type Point, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
-import { investmentOf, MOST } from '../rules.ts';
+import { type Investment, investmentOf, MOST } from '../rules.ts';
 import { BUCKET_MS, floor, short } from '../time.ts';
 import { closesOf } from './issues.ts';
 import { pointsOf } from './points.ts';
-import { CLUES, type Doubt, doubtsOf, judge, PURPOSES, REST, type Verdict } from './purpose.ts';
+import { type Doubt, doubtsOf, FIX, judge, PURPOSES, REST, type Verdict } from './purpose.ts';
+import { type Judged, reasons } from './reasons.ts';
 import { lines, type Merged, mergedOf, perRepo } from './shared.ts';
 import { linker } from './tickets.ts';
 
-/** by と detail は、見分けた手がかり。分け方を設定で決めていれば無い */
-type Work = { at: number; number: number; purpose: string; lines: number } & Partial<
-  Pick<Verdict, 'by' | 'detail'>
->;
+type Work = Judged & {
+  /** 直しの PR か。分け方の名前は設定で変わるので、名前では決めない。見分けられなければ null */
+  fix: boolean | null;
+  lines: number;
+};
 type Data = {
   rows: Work[];
   names: string[];
@@ -24,6 +26,14 @@ type Data = {
   /** 見積もりのある PR と、終わった Issue と課題 */
   points: { at: number; value: number }[];
 };
+
+const judged = (verdict: Verdict) => ({ ...verdict, fix: verdict.purpose === FIX });
+/** 設定で決めた分け方。直しかどうかは、名前が「直し」か、kind や題名の印で決める */
+function chosen(pr: Merged, investments: readonly Investment[]) {
+  const purpose = investmentOf(pr, investments)?.name ?? REST;
+  const kind = purpose === FIX ? FIX : pr.kind;
+  return { purpose, fix: kind === null ? null : kind === FIX };
+}
 
 const WINDOWS = 8;
 /** 新しい順。1 つは「直近」と同じ長さ。最初の PR より前にかかるものは入れない */
@@ -53,48 +63,6 @@ function pace(rows: readonly Work[], period: Period): Point[] {
       Math.round((sum(done.slice(i, i + width).map(({ items }) => items.length)) / width) * 10) /
       10,
   }));
-}
-
-const SHOWN = 20;
-/** 何を見て分けたか。間違いに気付いて、設定で直せるように */
-function reasons(rows: readonly Work[], doubts: readonly Doubt[]): Panel[] {
-  const newest = rows.toSorted((a, b) => b.at - a.at).slice(0, SHOWN);
-  return [
-    {
-      type: 'table',
-      title: '何を見て分けたか（全期間）',
-      head: ['手がかり', 'PR', '割合（%）'],
-      rows: CLUES.flatMap((clue) => {
-        const { length } = rows.filter(({ by }) => by === clue);
-        return length === 0 ? [] : [[clue, length, percent(length, rows.length)]];
-      }),
-    },
-    {
-      type: 'table',
-      title: `新しい ${newest.length} 本の見分け`,
-      head: ['PR', '何のため', '手がかり'],
-      rows: newest.map(({ number, purpose, by = '', detail = '' }) => [
-        `#${number}`,
-        purpose,
-        detail === '' ? by : `${by}（${detail}）`,
-      ]),
-    },
-    ...(doubts.length === 0
-      ? []
-      : [
-          {
-            type: 'table' as const,
-            title: 'このリポジトリでは当てにしなかった手がかり',
-            head: ['手がかり', 'それだけで見ると', '合っていた（%）', '比べた PR'],
-            rows: doubts.map((doubt) => [
-              doubt.by,
-              doubt.purpose,
-              percent(doubt.right, doubt.count),
-              doubt.count,
-            ]),
-          },
-        ]),
-  ];
 }
 
 export const velocity = definePlugin<Data>({
@@ -129,8 +97,8 @@ export const velocity = definePlugin<Data>({
         at: pr.merged,
         number: pr.number,
         ...(investments === undefined
-          ? judge(pr, toldBy(pr), repo.categories, doubts)
-          : { purpose: investmentOf(pr, investments)?.name ?? REST }),
+          ? judged(judge(pr, toldBy(pr), repo.categories, doubts))
+          : chosen(pr, investments)),
         lines: lines(pr),
       })),
       names: [...new Set([...own, REST])],
@@ -167,16 +135,20 @@ export const velocity = definePlugin<Data>({
     ];
     // 4 つ無いと、幅が 1 回の多い少ないだけで決まる
     if (counts.length >= 4) {
-      const [low, high] = [quantile(counts, 0.25), quantile(counts, 0.75)].map((value) =>
-        Math.round(value ?? 0),
-      );
-      panels.push({
-        type: 'stat',
-        label: `次の${label}の見込み`,
-        value: low === high ? `${low}` : `${low}〜${high}`,
-        unit: '本',
-        hint: `予測。これまでの ${counts.length} 回分の、真ん中の半分が入る幅`,
-      });
+      const [low, high] = [
+        Math.round(quantile(counts, 0.25) ?? 0),
+        Math.round(quantile(counts, 0.75) ?? 0),
+      ];
+      // 直近が幅から倍より離れていれば、進み方が変わっている。前の回からは見込めない
+      const steady = inLast.length <= high * 2 && inLast.length * 2 >= low;
+      if (steady)
+        panels.push({
+          type: 'stat',
+          label: `次の${label}の見込み`,
+          value: low === high ? `${low}` : `${low}〜${high}`,
+          unit: '本',
+          hint: `予測。これまでの ${counts.length} 回分の、真ん中の半分が入る幅`,
+        });
     }
     if (points.length > 0)
       panels.push({
@@ -254,11 +226,15 @@ export const velocity = definePlugin<Data>({
     perRepo(`直近${period.label}`, ['PR', 'その前の PR', '直しの割合（%）', '行'], all, (data) => {
       const rows = data.flatMap((d) => d.rows);
       const mine = rows.filter(({ at }) => inside(at, period.last));
-      const fixes = mine.filter(({ purpose }) => purpose === '直し').length;
+      // 1 本も見分けられないリポジトリは、直しが 0% なのではなく、分からない
+      const told = data
+        .filter((d) => d.rows.some(({ fix }) => fix !== null))
+        .flatMap((d) => d.rows.filter(({ at }) => inside(at, period.last)));
+      const fixes = told.filter(({ fix }) => fix === true).length;
       return [
         mine.length,
         count(rows, period.prev),
-        [percent(fixes, mine.length), mine.length],
+        [percent(fixes, told.length), told.length],
         sum(mine.map((row) => row.lines)),
       ];
     }),

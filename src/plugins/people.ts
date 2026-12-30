@@ -1,14 +1,18 @@
 import { UsersIcon } from '@najimu/icons/preact';
 
-import { median, percent, round1 } from '../math.ts';
+import type { MergedAs } from '../github/pulls.ts';
+import { median, percent, round1, sum } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { modelOf, NO_MODEL } from '../rules.ts';
 import { mergedOf, perRepo, wait } from './shared.ts';
 
-type Data = { human: number[]; other: number[]; models: string[] };
+/** waits は、開いてからマージまでの分 */
+type Data = { waits: Record<MergedAs, number[]>; labelled: boolean; models: string[] };
 
 const named = (models: readonly string[]): number | null =>
   percent(models.filter((model) => model !== NO_MODEL).length, models.length);
+const count = (data: readonly Data[], as: MergedAs): number =>
+  sum(data.map(({ waits }) => waits[as].length));
 const middle = (values: readonly number[]): string =>
   `開いてからマージまで ${round1(median(values))?.toLocaleString('ja-JP') ?? '—'} 分（中央値）`;
 
@@ -21,31 +25,56 @@ export const people = definePlugin<Data>({
   async collect({ repo }) {
     const merged = mergedOf(await repo.pulls());
     const commits = await repo.commits();
+    const waits = (as: MergedAs): number[] => merged.filter((pr) => pr.mergedAs === as).map(wait);
     return {
-      human: merged.filter((pr) => pr.byHuman).map(wait),
-      other: merged.filter((pr) => !pr.byHuman).map(wait),
+      waits: {
+        person: waits('person'),
+        agent: waits('agent'),
+        account: waits('account'),
+        unknown: waits('unknown'),
+      },
+      labelled: repo.options.humanMergeLabel !== undefined,
       models: commits.map(modelOf),
     };
   },
-  panels({ human, other, models }, { repo }) {
+  panels({ waits, labelled, models }, { repo }) {
     const counts = [...Map.groupBy(models, (model) => model)].map(
       ([m, all]) => [m, all.length] as const,
     );
     return [
+      labelled
+        ? {
+            type: 'stat',
+            label: '人がマージした PR',
+            value: waits.person.length,
+            unit: '本',
+            hint: middle(waits.person),
+          }
+        : {
+            type: 'stat',
+            label: '人のアカウントがマージした PR',
+            value: waits.account.length,
+            unit: '本',
+            hint: `${middle(waits.account)}。AI が人のアカウントでマージした分も入る。人がマージする PR のラベルを、設定の humanMergeLabel に書くと分けられる`,
+          },
       {
         type: 'stat',
-        label: '人がマージした PR',
-        value: human.length,
+        label: labelled ? 'ボットや AI がマージした PR' : 'ボットがマージした PR',
+        value: waits.agent.length,
         unit: '本',
-        hint: middle(human),
+        hint: middle(waits.agent),
       },
-      {
-        type: 'stat',
-        label: 'ボットや AI がマージした PR',
-        value: other.length,
-        unit: '本',
-        hint: middle(other),
-      },
+      ...(waits.unknown.length === 0
+        ? []
+        : [
+            {
+              type: 'stat' as const,
+              label: 'だれがマージしたか分からない PR',
+              value: waits.unknown.length,
+              unit: '本',
+              hint: 'GitHub に、マージした人の記録が無い',
+            },
+          ]),
       {
         type: 'stat',
         label: 'AI の名前があるコミット',
@@ -64,11 +93,14 @@ export const people = definePlugin<Data>({
   overview: (all) => [
     perRepo(
       '全期間',
-      ['人がマージ', 'ボットや AI がマージ', 'AI の名前があるコミット（%）'],
+      // 5 列以上にすると、PC の幅でも横に動かさないと読めない
+      ['人がマージ', 'ボットや AI がマージ', '分からない', 'AI のコミット（%）'],
       all,
       (data) => [
-        data.flatMap((d) => d.human).length,
-        data.flatMap((d) => d.other).length,
+        // ラベルを決めていないリポジトリだけなら、人は 0 本ではなく、分からない
+        data.some(({ labelled }) => labelled) ? count(data, 'person') : null,
+        count(data, 'agent'),
+        count(data, 'account') + count(data, 'unknown'),
         [named(data.flatMap((d) => d.models)), data.flatMap((d) => d.models).length],
       ],
     ),
