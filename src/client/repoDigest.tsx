@@ -4,8 +4,9 @@ import { Badge, Card, type Column, DataTable, Link, Muted, Stack } from '@najimu
 
 import { lackOf } from '../period.ts';
 import type { Compared } from '../view/compare.ts';
-import { put, show, titleOf } from '../view/metrics.ts';
+import { put, stateText, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
+import { shareOf, whereOf } from '../view/spent.ts';
 import { type Pace, type Summary, summaryOf } from '../view/summary.ts';
 import type { Term } from '../view/term.ts';
 import { type Links, useApp, useRepoName } from './context.ts';
@@ -58,14 +59,20 @@ const paceOf = ({ summary: { pace } }: Row) => (
 );
 const trendOf = ({ name, member }: Row, term: Term) => (
   <Sparkline
-    label={`${name}のマージ待ちの動き`}
+    label={`${name}のマージまでの時間の動き`}
     values={(member.numbers[term.key]?.wait.bars ?? []).map(({ value }) => value)}
   />
 );
-const spentOf = ({ member: { spent } }: Row): string =>
-  spent[0] === undefined ? '—' : `${spent[0].state} ${show(spent[0].share)}%`;
+/** 選んだ期間に、いちばん時間がかかった所 */
+function spentOf({ member }: Row, term: Term): string {
+  const spent = member.spent[term.key] ?? [];
+  const top = whereOf(spent, 'same')?.top;
+  return top === undefined
+    ? '—'
+    : `${stateText(top.state, member.branch)} ${Math.round(shareOf(spent, top))}%`;
+}
 const badOf = ({ bad }: Row): string => (bad.length === 0 ? '—' : bad.join('、'));
-const SPENT = 'いちばん長い待ち（全期間）';
+const SPENT = 'いちばん時間がかかった所';
 const BAD = 'ほかに悪くなった数字';
 
 /** スマホの幅では、値と印を 1 列にまとめる。残りの列は、行を開くと見られる */
@@ -83,7 +90,7 @@ const narrowDetailOf = (row: Row, term: Term) => (
     {trendOf(row, term)}
     <div>
       <Muted>{SPENT}</Muted>
-      <div>{spentOf(row)}</div>
+      <div>{spentOf(row, term)}</div>
     </div>
     <div>
       <Muted>{BAD}</Muted>
@@ -110,7 +117,7 @@ const columnsOf = (links: Links, term: Term): Column<Row>[] => [
     cell: ({ summary: { wait } }) => put(wait.metric, wait.prev.value),
   },
   { id: 'trend', title: '動き', cell: (row) => trendOf(row, term) },
-  { id: 'spent', title: SPENT, cell: spentOf },
+  { id: 'spent', title: SPENT, cell: (row) => spentOf(row, term) },
   { id: 'bad', title: BAD, cell: badOf },
 ];
 
@@ -146,9 +153,9 @@ export function RepoDigest() {
       >
         <TermPicker />
       </Head>
-      <Card title="リポジトリごとのマージ待ち" level={2}>
+      <Card title="リポジトリごとの、マージまでの時間" level={2}>
         <DataTable
-          label="リポジトリごとのマージ待ち"
+          label="リポジトリごとの、マージまでの時間"
           rows={all}
           columns={narrow ? narrowColumnsOf(links, term) : columnsOf(links, term)}
           details={narrow ? (row) => narrowDetailOf(row, term) : undefined}

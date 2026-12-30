@@ -17,13 +17,11 @@ import { mergedOf, mid, perRepo } from './shared.ts';
 const STATES = [
   'CI を待っている',
   'CI が落ちたまま',
-  '既定ブランチが赤い',
+  '既定ブランチの CI が落ちたまま',
   'CI が始まる前',
-  '通った後の待ち',
+  'CI が通った後の待ち',
 ] as const;
-type StallState = (typeof STATES)[number];
-/** 状態ごとの割合の表の題名。画面の「概要」が、この表を読む */
-export const SPENT = '入った PR は、何に時間を使ったか';
+export type StallState = (typeof STATES)[number];
 export type Piece = { state: StallState; from: number; to: number };
 
 /** 開いている間を、記録から分かる状態に切る。重なったら STATES の上のものを取る */
@@ -47,8 +45,8 @@ export function pieces(pr: Pull, runs: readonly Run[], red: readonly Red[], now:
       .toSorted((a, b) => a.end - b.end)
       .at(-1);
     if (last?.conclusion === 'failure') return 'CI が落ちたまま';
-    if (reds.some(([from, to]) => from <= at && at < to)) return '既定ブランチが赤い';
-    return last === undefined ? 'CI が始まる前' : '通った後の待ち';
+    if (reds.some(([from, to]) => from <= at && at < to)) return '既定ブランチの CI が落ちたまま';
+    return last === undefined ? 'CI が始まる前' : 'CI が通った後の待ち';
   };
   return cuts.slice(1).flatMap((to, i) => {
     const from = cuts[i] ?? to;
@@ -168,7 +166,7 @@ export const stalls = definePlugin<Data>({
     return [
       {
         type: 'table',
-        title: SPENT,
+        title: '入った PR は、何に時間を使ったか',
         head: [
           '状態',
           '全体に占める割合（%）',

@@ -3,8 +3,10 @@ import { RateLimitError } from '../github/client.ts';
 import { linksOf } from '../github/links.ts';
 import type { Repo } from '../github/repo.ts';
 import type { Run } from '../github/runs.ts';
+import { sum } from '../math.ts';
 import { brokeBy, landed } from '../plugins/direct.ts';
 import { firstPass, lines } from '../plugins/shared.ts';
+import { pieces, type StallState } from '../plugins/stalls.ts';
 import type { Weight } from '../rules.ts';
 import { minutes } from '../time.ts';
 
@@ -25,6 +27,8 @@ export type PullRow = {
   released: number | null;
   /** 開いてからマージまでの分 */
   wait: number;
+  /** その間に何を待っていたか。「マージの停滞」の節と同じ分け方 */
+  spent: { state: StallState; minutes: number }[];
   /** PR の CI が落ちた回数。走っていなければ null */
   fails: number | null;
   brokeMain: boolean | null;
@@ -117,6 +121,7 @@ export async function rowsOf(repo: Repo, now: number, tz: number, titles = true)
   );
   const mergedAs = new Map(pulls.map((pr) => [pr.mergeSha, pr.number]));
   const red = await repo.red();
+  const byPull = await repo.runsByPull();
   return {
     repo: repo.name,
     branch: repo.branch,
@@ -142,6 +147,12 @@ export async function rowsOf(repo: Repo, now: number, tz: number, titles = true)
           merged,
           released: releases.find((at) => at >= merged) ?? null,
           wait: minutes(pr.created, merged),
+          spent: [
+            ...Map.groupBy(pieces(pr, byPull.get(pr.number) ?? [], red, now), ({ state }) => state),
+          ].map(([state, list]) => ({
+            state,
+            minutes: sum(list.map(({ from, to }) => minutes(from, to))),
+          })),
           fails: check?.fails ?? null,
           brokeMain: check?.brokeMain ?? null,
           firstPass: firstPass(check),
