@@ -10,6 +10,7 @@ import {
   RateLimitError,
 } from './github/client.ts';
 import { openRepo, type Repo, type RepoOptions } from './github/repo.ts';
+import type { LiveConfig } from './live/write.ts';
 import type { Plugin } from './plugin.ts';
 import { standard } from './plugins/index.ts';
 import type { Digest } from './render/digest.ts';
@@ -44,6 +45,8 @@ export type Config = {
   overview?: ViewConfig;
   /** digest.txt（変わった所だけの、短い知らせの文面）の中身 */
   digest?: Digest;
+  /** `sodatsu build --live` で、Cloudflare Workers に出すときの設定 */
+  live?: LiveConfig;
 };
 
 export const defineConfig = (config: Config): Config => config;

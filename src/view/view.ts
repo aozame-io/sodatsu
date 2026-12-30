@@ -1,13 +1,15 @@
 /** 画面の形。設定ファイルの view と、見る人が画面の上で変えたものは、どちらもこれ。 */
+import { type Filter, readFilters } from '../bi/query.ts';
 import { LIMITS, type Limits } from '../findings.ts';
 import { rec } from '../json.ts';
+import { type Asked, isOwn, type OwnId, readAsked } from './asked.ts';
 import { METRICS, type MetricId } from './metrics.ts';
 
 /** digest は「概要」、timeline は「PR」の時間順、explore は「PR」の絞り込み、report は「指標」、board は「ボード」 */
 export type PageId = 'digest' | 'board' | 'timeline' | 'explore' | 'report';
 /**
  * 数字だけ（wait）、その動き（wait:chart）、リポジトリごとの比べ（wait:repos。まとめのページだけ）、変わった所、期間の中で落ちた PR、種類ごとの割合、
- * プラグインの節（report: の後ろがプラグインの名前）
+ * 自分で作るもの（data: と text:）、プラグインの節（report: の後ろがプラグインの名前）
  */
 export type PanelId =
   | MetricId
@@ -16,8 +18,9 @@ export type PanelId =
   | 'changes'
   | 'falls'
   | 'viewpoints'
-  | `report:${string}`;
-export type PanelPlace = {
+  | `report:${string}`
+  | OwnId;
+export type PanelPlace = Asked & {
   id: PanelId;
   /** 1〜4。4 列のうち何列を使うか */
   width?: number;
@@ -43,6 +46,8 @@ export type View = {
   /** 越えたら（下回ったら）印を付ける数字 */
   goals: Partial<Record<MetricId, number>>;
   panels: PanelPlace[];
+  /** ボードの、表から作ったパネル全部に効く絞り込み */
+  filters?: Filter[];
 };
 /** 設定に書く形。省いたものは既定になる */
 export type ViewConfig = {
@@ -51,6 +56,7 @@ export type ViewConfig = {
   limits?: Partial<Limits>;
   goals?: Partial<Record<MetricId, number>>;
   panels?: readonly (PanelId | PanelPlace)[];
+  filters?: readonly Filter[];
 };
 
 /** このレポートで選べるもの */
@@ -157,6 +163,11 @@ function words(value: unknown, name: string): string {
     throw new Error(`${name} は 1 文字から ${TITLE_LIMIT} 文字までにする`);
   return value;
 }
+function idOf(id: unknown, choices: Choices): PanelId {
+  if (!isOwn(id)) return known(id, panelsOf(choices), 'panels の');
+  if (choices.rows || id.startsWith('text:')) return id;
+  throw new Error(`panels の「${id}」は、1 行ずつの表が要るので、公開のレポートでは出せない`);
+}
 export function readPanel(panel: unknown, choices: Choices): PanelPlace {
   const place = fields(typeof panel === 'string' ? { id: panel } : panel, 'panels の中', [
     'id',
@@ -166,9 +177,13 @@ export function readPanel(panel: unknown, choices: Choices): PanelPlace {
     'hours',
     'repo',
     'key',
+    'query',
+    'look',
+    'style',
+    'text',
   ]);
   const { title, hours, repo, key } = place;
-  const id = known(place['id'], panelsOf(choices), 'panels の');
+  const id = idOf(place['id'], choices);
   const size = (name: 'width' | 'height') =>
     place[name] === undefined ? {} : { [name]: amount(place[name], `${id} の ${name}`, 1, 4) };
   if (repo !== undefined && !choices.many)
@@ -181,12 +196,13 @@ export function readPanel(panel: unknown, choices: Choices): PanelPlace {
     ...(hours === undefined ? {} : { hours: readHours(hours, `${id} の hours`, choices) }),
     ...(repo === undefined || typeof repo !== 'string' ? {} : { repo }),
     ...(key === undefined ? {} : { key: words(key, `${id} の key`) }),
+    ...readAsked(id, place),
   };
 }
 
 /** 書いてあるものを確かめる。間違いは、どこがどう違うかを文にして投げる */
 export function readView(input: unknown, choices: Choices): View {
-  const given = fields(input, 'view', ['pages', 'hours', 'limits', 'goals', 'panels']);
+  const given = fields(input, 'view', ['pages', 'hours', 'limits', 'goals', 'panels', 'filters']);
   const pages = listOf(given['pages'] ?? pagesOf(choices), 'pages').map((id) =>
     known(id, pagesOf(choices), 'pages の'),
   );
@@ -207,6 +223,7 @@ export function readView(input: unknown, choices: Choices): View {
   );
   // 同じものを、期間やリポジトリを変えて並べるときは、key で見分ける
   noTwice(panels.map(keyOf), 'panels');
+  const filters = readFilters(given['filters'] ?? [], 'view');
   return {
     pages,
     hours,
@@ -217,6 +234,7 @@ export function readView(input: unknown, choices: Choices): View {
     },
     goals,
     panels,
+    ...(filters.length === 0 ? {} : { filters }),
   };
 }
 
@@ -227,12 +245,12 @@ const listText = (items: readonly unknown[]): string =>
     : `[\n${items.map((item) => `    ${JSON.stringify(item)}`).join(',\n')}\n  ]`;
 
 /** 設定ファイルの view に貼れる形 */
-export function viewText({ pages, hours, limits, goals, panels }: View): string {
+export function viewText({ pages, hours, limits, goals, panels, filters = [] }: View): string {
   return `{
   "pages": ${JSON.stringify(pages)},
   "hours": ${hours},
   "limits": ${JSON.stringify(limits)},
   "goals": ${JSON.stringify(goals)},
-  "panels": ${listText(panels)}
+  "panels": ${listText(panels)}${filters.length === 0 ? '' : `,\n  "filters": ${listText(filters)}`}
 }`;
 }

@@ -1,3 +1,5 @@
+export type { Column, Table, Value } from './bi/table.ts';
+export type { Query } from './bi/query.ts';
 export { build } from './build.ts';
 export { type BuildOptions, type Config, defineConfig } from './open.ts';
 export { type Page, type Report, type Section } from './report.ts';

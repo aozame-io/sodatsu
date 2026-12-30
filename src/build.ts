@@ -1,4 +1,5 @@
 /** 設定からレポートの中身を組む。ファイルには書かない。 */
+import { cut, joined, type Table } from './bi/table.ts';
 import { messageOf, UsageError } from './errors.ts';
 import { RateLimitError } from './github/client.ts';
 import { worked, loose, missing } from './notes.ts';
@@ -29,6 +30,7 @@ const emptyPage = (repo: string | null, lack: string, variants: Variant[]): Page
   sections: [],
   notes: [],
   screen: null,
+  tables: [],
 });
 /** start は、最初の PR を開いた時刻。PR が無ければ null */
 const lackFrom =
@@ -58,6 +60,12 @@ function gathered(
         ? lack
         : `${short.join('、')} は、その前の${label}のデータがそろっていないので、まだ比べられない。`,
   };
+}
+/** 2 つのプラグインが同じ id の表を出すと、パネルがどちらを指すか決まらない */
+function addTables(page: Page, tables: readonly Table[]): void {
+  const twice = tables.find(({ id }) => page.tables.some((one) => one.id === id));
+  if (twice !== undefined) throw new Error(`「${twice.id}」という表は、もうある`);
+  page.tables.push(...tables.map(cut));
 }
 /** 並べただけのもの（report）のほかに、出す見せ方があるか */
 const touched = ({ pages }: View): boolean => pages.some((id) => id !== 'report');
@@ -154,6 +162,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
         if (panels.length > 0) target.sections.push(section(panels));
         target.findings.push(...saidBy(plugin, data, context, target.lack));
         fill(target.variants, plugin, data, context);
+        if (choices.rows) addTables(target, plugin.tables?.(data, context) ?? []);
         all.push({ repo: repo.name, data });
       } catch (error) {
         // 残りの指標も同じ所で落ちる。欠けだらけのレポートを書かずに止まる
@@ -208,6 +217,8 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
           allSaid(target, choices.hours),
           sections,
           notes.length,
+          [],
+          target.tables,
         );
       } catch (error) {
         if (error instanceof RateLimitError) throw limited(at(error));
@@ -247,6 +258,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
         overview.sections,
         overview.notes.length,
         members,
+        joined(pages.map(({ repo, tables }) => ({ repo: repo ?? '', tables }))),
       );
     }
   }

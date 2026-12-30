@@ -4,6 +4,8 @@ export default {
     // 配るもの。package.json の exports と bin は dist を指すので、元のファイルを書く
     'src/{index,ui,icons,cli,record}.ts',
     'src/client/main.tsx',
+    // Cloudflare Workers で動く
+    'src/live/worker.ts',
     'examples/*.config.ts',
     // ワークフローから動かす
     'scripts/*.ts',
