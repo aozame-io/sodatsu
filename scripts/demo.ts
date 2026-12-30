@@ -143,6 +143,11 @@ const REPOS = {
   'demo/docs': repo(37, 25, 28, 0.05),
 };
 
+const EVENTS = [
+  { day: '2026-05-28', title: 'レビューの決まりを変えた' },
+  { day: '2026-06-03', title: 'AI ツールを入れた', repo: SHOP },
+];
+
 async function make(out: string, repos: readonly string[], config: Partial<Config>) {
   const cache = await mkdtemp(join(tmpdir(), 'sodatsu-demo-'));
   try {
@@ -157,7 +162,7 @@ async function make(out: string, repos: readonly string[], config: Partial<Confi
       name === SHOP ? { repo: name, clone, files: { uptime }, tables: [costTable(costs)] } : name,
     );
     const report = await build(
-      { repos: own, tz: 9, ...config },
+      { repos: own, tz: 9, events: EVENTS, ...config },
       { api, now: NOW, cache, download: demoLog, ask: demoAsk },
     );
     // 落ちた指標があっても、画面には出る。気づけるように止める
