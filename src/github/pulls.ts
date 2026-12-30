@@ -17,6 +17,20 @@ import {
 type ChangedFile = Pick<FileData, 'name' | 'additions' | 'deletions'>;
 export type PullCommit = Pick<CommitData, 'sha' | 'merge' | 'message'> & { at: number | null };
 
+/**
+ * だれがマージしたか。AI は人のアカウントでもマージするので、アカウントの種類だけでは人とは言えない。
+ * person（人）は、ラベルで決めているときだけ。account は人のアカウント、unknown は GitHub に記録が無いもの
+ */
+export type MergedAs = 'person' | 'agent' | 'account' | 'unknown';
+function mergedAs(
+  { labels, mergedBy }: Pick<PullData, 'labels' | 'mergedBy'>,
+  label: string | undefined,
+): MergedAs {
+  if (label !== undefined) return labels.includes(label) ? 'person' : 'agent';
+  if (mergedBy === null) return 'unknown';
+  return mergedBy.bot ? 'agent' : 'account';
+}
+
 export type Pull = {
   number: number;
   title: string;
@@ -31,8 +45,7 @@ export type Pull = {
   /** 本文の「変更内容」の箇条書きの数 */
   items: number;
   state: 'merged' | 'open' | 'closed';
-  /** 人がマージした（ラベルを決めてあれば、人がマージすると決めている）PR か */
-  byHuman: boolean;
+  mergedAs: MergedAs;
   /** 出したブランチの名前。使い回されるので、これだけでは PR を決められない */
   branch: string;
   /** そのブランチがあるリポジトリ。消えたフォークなら null */
@@ -86,10 +99,7 @@ export function toPull(
     ...sortOf(pull, investments),
     items: itemsOf(body),
     state: pull.state,
-    byHuman:
-      humanMergeLabel === undefined
-        ? pull.mergedBy?.bot === false
-        : labels.includes(humanMergeLabel),
+    mergedAs: mergedAs(pull, humanMergeLabel),
     branch: pull.headBranch,
     headRepo: pull.headRepo,
     base: pull.baseBranch,
