@@ -1,12 +1,20 @@
 /** 最初から付いてくるボード。何を知るための 1 枚かと、並べるパネルを、ここで決める。 */
 import type { Table } from '../bi/table.ts';
 import type { Board } from './boards.ts';
-import { type Choices, fitting, type PanelPlace } from './view.ts';
+import { type Choices, fitting, type PanelPlace, type View } from './view.ts';
 
 /** 付いてくるボードのうち、並びを設定ファイルの view で決める 1 枚の id */
 export const FIRST = 'first';
 /** 付いてくるボード。何を知るための 1 枚かを about に書く */
 export type Ready = Board & { about: string };
+/** 並びを設定ファイルの view で決める 1 枚 */
+export const firstOf = ({ panels, filters }: Pick<View, 'panels' | 'filters'>): Ready => ({
+  id: FIRST,
+  name: '状況',
+  about: 'いま何が変わったかと、いつも見る数字。',
+  panels,
+  ...(filters === undefined ? {} : { filters }),
+});
 const READY: readonly Ready[] = [
   {
     id: 'productivity',

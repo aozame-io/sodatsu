@@ -22,6 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { narrowed } from '../bi/filter.ts';
 import type { Filter } from '../bi/query.ts';
+import { tableAbout } from '../bi/table.ts';
 import { changePanel, copyPanel, keyed, returnPanel } from '../view/boards.ts';
 import { PULLS_QUERY, reachOf } from '../view/narrow.ts';
 import { spanName } from '../view/term.ts';
@@ -261,25 +262,27 @@ export function BoardBody({ name, panels, filters, editing, onChange, onFilters 
                 text: '設定を開いて、ここに書く。',
               }),
           },
-          ...screen.tables.map(({ id, title, about, time }) => ({
-            id: `data:${id}`,
-            title: `${title}の数`,
-            group: '表から作る',
-            icon: <TableIcon />,
-            description: about,
-            onRun: () =>
-              addPanel({
-                id: `data:${id}`,
-                title: `${title}の数`,
-                width: 2,
-                look: time === undefined ? 'number' : 'bar',
-                query: {
-                  table: id,
-                  measure: { how: 'count' },
-                  ...(time === undefined ? {} : { by: time }),
-                },
-              }),
-          })),
+          ...screen.tables
+            .map((table) => ({ ...table, about: tableAbout(table) }))
+            .map(({ id, title, about, time }) => ({
+              id: `data:${id}`,
+              title: `${title}の数`,
+              group: '表から作る',
+              icon: <TableIcon />,
+              description: about,
+              onRun: () =>
+                addPanel({
+                  id: `data:${id}`,
+                  title: `${title}の数`,
+                  width: 2,
+                  look: time === undefined ? 'number' : 'bar',
+                  query: {
+                    table: id,
+                    measure: { how: 'count' },
+                    ...(time === undefined ? {} : { by: time }),
+                  },
+                }),
+            })),
         ]}
         countText={(count) => (count === 0 ? '合うパネルが無い' : `${count}個`)}
       />

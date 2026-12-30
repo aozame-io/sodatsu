@@ -33,7 +33,7 @@ import {
   removeBoard,
   returnBoard,
 } from '../view/boards.ts';
-import { FIRST, isReady, type Ready, readyFor } from '../view/ready.ts';
+import { FIRST, firstOf, isReady, readyFor } from '../view/ready.ts';
 import { type View, viewText } from '../view/view.ts';
 import { BoardBody } from './boardBody.tsx';
 import { useApp } from './context.ts';
@@ -56,13 +56,7 @@ export function BoardView({ hash }: { hash: string }) {
   const [editing, setEditing] = useState(false);
   const [isMaking, setIsMaking] = useState(false);
   // 「状況」の並びは、設定ファイルの view で決める。変えたものも、前からと同じく view に残す
-  const first: Ready = {
-    id: FIRST,
-    name: '状況',
-    about: 'いま何が変わったかと、いつも見る数字。',
-    panels: view.panels,
-    ...(view.filters === undefined ? {} : { filters: view.filters }),
-  };
+  const first = firstOf(view);
   const ready = readyFor(screen.choices, screen.tables);
   const all: (Board & { about?: string })[] = [
     first,

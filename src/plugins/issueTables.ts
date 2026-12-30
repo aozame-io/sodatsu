@@ -1,9 +1,9 @@
 /** Issue の表。ボードで絞ったり集計したりする。題名が入るので、内側向けだけ。人の名前は入れない。 */
 import type { Table } from '../bi/table.ts';
 import { round1 } from '../math.ts';
-import { DAY, HOUR } from '../time.ts';
+import { HOUR } from '../time.ts';
 import type { IssueRow } from './issueStates.ts';
-import { type Field, tableOf } from './tabled.ts';
+import { daysTo, type Field, tableOf } from './tabled.ts';
 
 export const NO_LABEL = 'ラベル無し';
 /** 開いている間も、閉じた訳も入る */
@@ -11,8 +11,6 @@ const REASONS: Readonly<Record<string, string>> = {
   not_planned: 'やらない',
   duplicate: 'ほかと同じ',
 };
-
-const daysTo = (from: number, to: number): number | null => round1(Math.max(0, to - from) / DAY);
 
 const NAMES: readonly Field<IssueRow>[] = [
   { id: 'number', title: '番号', type: 'number', of: ({ number }) => number },

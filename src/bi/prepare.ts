@@ -2,7 +2,7 @@
 import { formulaOf } from './formula.ts';
 import { joined, MOST_JOINED } from './join.ts';
 import type { Field, Query } from './query.ts';
-import type { Column, Table, Value } from './table.ts';
+import { type Column, lackText, type Table, type Value } from './table.ts';
 
 export type Prepared = {
   table: Table;
@@ -56,7 +56,8 @@ export function prepare(tables: readonly Table[], query: Query, tz: number): Pre
   if (join === undefined)
     return { table: withFields(base, fields, tz), sameFor: () => self, notes: [] };
 
-  const { table, width, left, right, cut } = joined(base, tableOf(tables, join.table), join);
+  const other = tableOf(tables, join.table);
+  const { table, width, left, right, cut } = joined(base, other, join);
   const full = withFields(table, fields, tz);
   // 式が片方の表だけを読んでいれば、その項目も、その表の行ごとに 1 つ
   const sides: Side[] = table.columns.map((_, i) => (i < width ? 'left' : 'right'));
@@ -75,8 +76,13 @@ export function prepare(tables: readonly Table[], query: Query, tz: number): Pre
       if (side === 'left') return (row) => left[row] ?? row;
       return side === 'right' ? (row) => right[row] ?? row : self;
     },
-    notes: cut
-      ? [`結びつけた行が ${MOST_JOINED.toLocaleString('ja-JP')} を越えたので、残りは数えていない`]
-      : [],
+    notes: [
+      ...(cut
+        ? [`結びつけた行が ${MOST_JOINED.toLocaleString('ja-JP')} を越えたので、残りは数えていない`]
+        : []),
+      ...(other.lack === undefined
+        ? []
+        : [`「${other.title}」は、${lackText(other)}相手が見つからない行がある`]),
+    ],
   };
 }

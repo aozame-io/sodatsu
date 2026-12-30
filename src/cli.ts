@@ -37,7 +37,7 @@ const HELP = `使い方: sodatsu build [オプション]   レポートを作る
                         data の名前: ${Object.keys(DATASETS).join('、')}
 
 設定も --repo も無ければ、GITHUB_REPOSITORY（GitHub Actions が入れる）を見る。
-GitHub は gh で読む。gh が無ければ GH_TOKEN か GITHUB_TOKEN を使う。
+GitHub は GH_TOKEN か GITHUB_TOKEN で読む。無ければ gh で読む。
 ping は GitHub を読まない。サイトが落ちていても、記録できれば 0 で終わる。
 終了コード: 0 書けた、1 書けたが、落ちたプラグインか、取れなかったデータがある、2 書かずに止まった。`;
 

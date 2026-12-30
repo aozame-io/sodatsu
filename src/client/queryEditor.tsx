@@ -12,7 +12,7 @@ import {
 import { useMemo } from 'preact/hooks';
 
 import { AFTERS, EVERIES, type Query } from '../bi/query.ts';
-import { placeOf, type Table } from '../bi/table.ts';
+import { placeOf, type Table, tableAbout } from '../bi/table.ts';
 import { Choose } from './choose.tsx';
 import { FieldRows } from './fieldRows.tsx';
 import { FilterRows } from './filterRows.tsx';
@@ -83,7 +83,7 @@ export function QueryEditor({ tables, query, tz, onChange }: Props) {
     <Stack gap="xl">
       <Stack gap="s">
         {whole}
-        <Muted>{base.about}</Muted>
+        <Muted>{tableAbout(base)}</Muted>
       </Stack>
       {wrong === null ? null : <Notice tone="warning">{wrong}</Notice>}
       <Fieldset legend="数える">
