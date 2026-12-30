@@ -2,12 +2,12 @@ import { ENOUGH } from '../findings.ts';
 import type { Checks } from '../github/links.ts';
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
-import { median, numbers, percent } from '../math.ts';
-import type { Period } from '../period.ts';
+import { median, numbers, percent, round1, roundHours } from '../math.ts';
+import type { Period, Span } from '../period.ts';
 import type { Cell, Panel } from '../plugin.ts';
-import { minutes, short, stamp } from '../time.ts';
+import { DAY, floor, HOUR, minutes, short, stamp, steps } from '../time.ts';
 /** 標準のプラグインが一緒に使うもの。 */
-import { amountText } from '../units.ts';
+import { amountText, lengthText } from '../units.ts';
 
 /** 割合や中央値と、それを出すのに数えた数。単位は、列の見出しに書けないとき（短い時間は分にするので）だけ渡す */
 export type Counted = readonly [value: number | null, count: number, unit?: '時間'];
@@ -102,3 +102,37 @@ export const asOf = (now: number, tz: number): string =>
   `${stamp(now, tz).slice(0, 16).replaceAll('-', '/').replace('T', ' ')} の時点`;
 export const dayOf = (at: number, tz: number): string =>
   stamp(at, tz).slice(0, 10).replaceAll('-', '/');
+
+/** 表に書く、2 つの時刻の間の長さ。42分、4時間11分、2日6時間 */
+export const spanCell = (from: number, to: number): string =>
+  lengthText(Math.max(0, minutes(from, to)), true);
+/** 長さの数字（ミリ秒）。1 日に届かなければ、0日に見えないように時間で出す */
+export const spanStat = (ms: number | null): { value: number | null; unit: '日' | '時間' } =>
+  ms !== null && ms < DAY
+    ? { value: roundHours(ms / HOUR), unit: '時間' }
+    : { value: ms === null ? null : round1(ms / DAY), unit: '日' };
+
+/** グラフの横に並べる数の上限。長い期間でも、これくらいにまとめる */
+const MOST_TICKS = 60;
+/** first から今までを、同じ幅に切る。端は、時か日の境目にそろえる。label は 1 つ分の幅の名前 */
+export function grid(
+  first: number,
+  { now, bucket, tz }: Pick<Period, 'now' | 'bucket' | 'tz'>,
+): { ticks: { label: string; span: Span }[]; label: string } {
+  // 何年分もある一覧を、時間で刻まない
+  const unit = bucket === 'hour' && now - first <= 7 * DAY ? 'hour' : 'day';
+  const size = unit === 'hour' ? HOUR : DAY;
+  const from = floor(first, unit, tz);
+  const least = Math.ceil((now - from) / size / MOST_TICKS);
+  // 日で切るときは、1 日か、週の倍数にする
+  const times = unit === 'hour' || least <= 1 ? Math.max(1, least) : Math.ceil(least / 7) * 7;
+  const name = unit === 'hour' ? `${times}時間` : times === 1 ? '1日' : `${times / 7}週間`;
+  return {
+    // 境目ちょうどのものを、前の区切りに入れない（inside は始まりを含まない）
+    ticks: steps(from, now, times * size).map((at) => ({
+      label: short(at, unit, tz),
+      span: [at - 1, at + times * size - 1],
+    })),
+    label: name,
+  };
+}
