@@ -9,15 +9,17 @@ import {
   SegmentedControl,
   Select,
   Stack,
+  TextArea,
   TextField,
 } from '@najimu/ui/preact';
 
-import { LOOKS } from '../bi/look.ts';
+import { TEXT_LIMIT } from '../view/asked.ts';
 import type { PanelChange } from '../view/boards.ts';
 import { metricOf } from '../view/metrics.ts';
 import { spanName } from '../view/term.ts';
 import { type PanelId, type PanelPlace, TITLE_LIMIT } from '../view/view.ts';
 import { shortName, useApp } from './context.ts';
+import { PanelLook } from './panelLook.tsx';
 import { metricFor, pluginOf, reposOf, titleOf } from './panelNames.tsx';
 import { QueryEditor } from './queryEditor.tsx';
 import { useNarrow } from './useNarrow.ts';
@@ -101,15 +103,26 @@ export function PanelSettings({ panel, onChange, onRemove, onClose }: Props) {
           </Stack>
         )}
         {panel.query === undefined ? null : (
-          <Stack gap="s">
-            <Muted>見せ方</Muted>
-            <SegmentedControl
-              label="見せ方"
-              items={LOOKS}
-              value={panel.look ?? 'bar'}
-              onChange={(look) => onChange({ look })}
-            />
-          </Stack>
+          <PanelLook panel={panel} query={panel.query} onChange={onChange} />
+        )}
+        {panel.text === undefined ? null : (
+          <FormField
+            label="文章"
+            hint="# で見出し、- で箇条書き、**太字**、`コード`、[文字](URL) が書ける"
+            limit={TEXT_LIMIT}
+          >
+            {(control) => (
+              <TextArea
+                {...control}
+                rows={10}
+                value={panel.text}
+                onInput={(event) => {
+                  const text = event.currentTarget.value;
+                  if (text.length <= TEXT_LIMIT) onChange({ text });
+                }}
+              />
+            )}
+          </FormField>
         )}
         {panel.query === undefined ? null : (
           <QueryEditor
