@@ -1,16 +1,6 @@
 /** 見せ方が一緒に使う部品。 */
 import { BarChart, BarList } from '@najimu/charts/preact';
-import {
-  Badge,
-  Button,
-  Drawer,
-  Link,
-  List,
-  Muted,
-  SegmentedControl,
-  Select,
-  Stack,
-} from '@najimu/ui/preact';
+import { Badge, Button, Drawer, Link, List, Muted, Select, Stack } from '@najimu/ui/preact';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 
@@ -26,7 +16,6 @@ import {
   minutesPer,
   put,
   show,
-  spanName,
   titleOf,
 } from '../view/metrics.ts';
 import type { PullRow } from '../view/rows.ts';
@@ -66,33 +55,15 @@ export function RepoFilter({ children }: { children: ComponentChildren }) {
   );
 }
 
-/** 「直近」の長さを選ぶ */
-export function SpanPicker() {
-  const { screen, view, saveView } = useApp();
-  return (
-    <Stack row>
-      <SegmentedControl
-        label="直近の長さ"
-        items={screen.choices.windows.map((hours) => ({
-          id: String(hours),
-          title: spanName(hours),
-        }))}
-        value={String(view.hours)}
-        onChange={(hours) => saveView({ ...view, hours: Number(hours) })}
-      />
-    </Stack>
-  );
-}
-
 export function ToneBadge({ tone }: { tone: Finding['tone'] }) {
   return <Badge tone={TONES[tone].tone}>{TONES[tone].text}</Badge>;
 }
 
 /** 直近と、その前の動き */
 export function HalfBars({ metric, height = 120 }: { metric: Metric; height?: number }) {
-  const { screen, view } = useApp();
+  const { screen, view, term } = useApp();
   const { tz, now } = screen;
-  const bars = screen.numbers[view.hours]?.[metric.id].bars ?? [];
+  const bars = screen.numbers[term.key]?.[metric.id].bars ?? [];
   const goal = view.goals[metric.id];
   // 目盛りが 1 時間、2 時間や 1 日、2 日と切りよく並ぶように、大きさに合う単位で渡す
   const minutes = minutesPer(metric);
@@ -127,8 +98,8 @@ export function HalfBars({ metric, height = 120 }: { metric: Metric; height?: nu
           note: 'of',
           rowColor: 'color',
           rowColors: [
-            { color: before, label: `その前の${spanName(view.hours)}` },
-            { color: recent, label: `直近${spanName(view.hours)}` },
+            { color: before, label: term.before },
+            { color: recent, label: term.name },
           ],
         },
       ]}

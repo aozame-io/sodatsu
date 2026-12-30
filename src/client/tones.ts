@@ -3,5 +3,5 @@ export const TONES = {
   bad: { tone: 'danger', text: '悪くなった' },
   good: { tone: 'success', text: '良くなった' },
   neutral: { tone: 'neutral', text: '変わった' },
-  thin: { tone: 'neutral', text: '数が足りない' },
+  thin: { tone: 'neutral', text: '比べられない' },
 } as const;

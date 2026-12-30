@@ -4,6 +4,7 @@ import { useContext } from 'preact/hooks';
 
 import type { PullRow, Rows } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
+import type { Days, Term } from '../view/term.ts';
 import type { View } from '../view/view.ts';
 
 export type Links = { home: string; repos: readonly { name: string; href: string }[] };
@@ -14,6 +15,12 @@ export type App = {
   view: View;
   /** 見せ方を変えて、この端末に残す */
   saveView: (view: View) => void;
+  /** いま見ている期間 */
+  term: Term;
+  /** 日で決めた期間。長さで見ていれば null */
+  days: Days | null;
+  /** 始めと終わりの日で期間を決める。null で「直近」の長さに戻す */
+  pickDays: (days: Days | null) => void;
   openPull: (pull: PullRow) => void;
 };
 export const AppContext = createContext<App | null>(null);

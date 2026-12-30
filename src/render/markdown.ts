@@ -47,10 +47,12 @@ const bullets = (findings: readonly Finding[]): string[] =>
   findings.map(({ tone, text }) => `- ${MARK[tone]}: ${text}`);
 
 function findingsOf(page: Page, all: readonly Page[]): string[] {
-  if (page.findings.length === 0) return ['大きく変わった数字は無い。'];
-  if (page.repo !== null) return bullets(page.findings);
+  if (page.findings.length === 0) return [page.lack || '大きく変わった数字は無い。'];
+  const lack = page.lack === '' ? [] : [page.lack, ''];
+  if (page.repo !== null) return [...lack, ...bullets(page.findings)];
   const { groups, rest } = byRepo(page, all);
   return [
+    ...lack,
     ...groups.flatMap(({ repo, findings }) => [`### ${repo}`, '', ...bullets(findings), '']),
     rest,
   ];

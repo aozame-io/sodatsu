@@ -8,12 +8,15 @@ import type { Section } from '../src/report.ts';
 import { HOUR } from '../src/time.ts';
 import { amountText } from '../src/units.ts';
 import { compare, compareAll } from '../src/view/compare.ts';
-import { long, metricOf, METRICS, partsOf, put } from '../src/view/metrics.ts';
+import { long, metricOf, METRICS, put } from '../src/view/metrics.ts';
 import type { PullRow } from '../src/view/rows.ts';
 import { screenOf } from '../src/view/screen.ts';
 import { summaryOf } from '../src/view/summary.ts';
+import { termOf } from '../src/view/term.ts';
 import { readView, type View, viewText } from '../src/view/view.ts';
 import { screen, rowsOf, pull, NOW, choices, period } from './rows.ts';
+
+const DAY_1 = termOf(NOW, 24);
 
 describe('画面の数字', () => {
   // 直近は 12 本で待ち 90 分、その前は 12 本で 60 分
@@ -26,23 +29,23 @@ describe('画面の数字', () => {
   );
 
   test('しきい値を変えると、同じ数字でも「変わった」になったりならなかったりする', () => {
-    expect(compare(rows, metricOf('wait'), 24, LIMITS).finding?.tone).toBe('bad');
-    expect(compare(rows, metricOf('wait'), 24, { ...LIMITS, ratio: 1.6 }).finding).toBeNull();
-    expect(compare(rows, metricOf('wait'), 24, { ...LIMITS, count: 13 }).finding?.tone).toBe(
+    expect(compare(rows, metricOf('wait'), DAY_1, LIMITS).finding?.tone).toBe('bad');
+    expect(compare(rows, metricOf('wait'), DAY_1, { ...LIMITS, ratio: 1.6 }).finding).toBeNull();
+    expect(compare(rows, metricOf('wait'), DAY_1, { ...LIMITS, count: 13 }).finding?.tone).toBe(
       'thin',
     );
   });
 
   test('悪くなったものを先に並べる', () => {
-    expect(compareAll(rows, 24, LIMITS)[0]?.metric.id).toBe('wait');
+    expect(compareAll(rows, DAY_1, LIMITS)[0]?.metric.id).toBe('wait');
   });
 
   test('棒の本数を足すと、直近とその前の数になる', () => {
-    const { last, prev } = compare(rows, metricOf('merged'), 24, LIMITS);
+    const { last, prev } = compare(rows, metricOf('merged'), DAY_1, LIMITS);
     const bars = rows.numbers['24']?.merged.bars ?? [];
     const count = (from: number): number =>
-      bars.slice(from, from + partsOf(24)).reduce((s, b) => s + b.count, 0);
-    expect([count(0), count(partsOf(24))]).toEqual([prev.count, last.count]);
+      bars.slice(from, from + bars.length / 2).reduce((s, b) => s + b.count, 0);
+    expect([count(0), count(bars.length / 2)]).toEqual([prev.count, last.count]);
   });
 });
 
@@ -121,8 +124,8 @@ describe('設定の view', () => {
 
   test('画面では、数字の用意がある長さだけを選べる', () => {
     const { choices: made } = screen(rowsOf({}));
-    expect(readView({ hours: 12 }, made).hours).toBe(12);
-    expect(() => readView({ hours: 13 }, made)).toThrow('6、12、24、36 のどれか');
+    expect(readView({ hours: 72 }, made).hours).toBe(72);
+    expect(() => readView({ hours: 12 }, made)).toThrow('24、72、168 のどれか');
   });
 });
 
@@ -145,7 +148,8 @@ describe('概要', () => {
       sections,
       0,
     );
-    return { made, summary: summaryOf(made, { ...made.view, ...own }) };
+    const view = { ...made.view, ...own };
+    return { made, summary: summaryOf(made, view, termOf(NOW, view.hours)) };
   };
 
   test.each([
@@ -172,12 +176,12 @@ describe('概要', () => {
     // 24 時間では 6 本ずつ、36 時間でも、その前と合わせて足りない
     expect(from(halves({ wait: 300 }, { wait: 20 }, 6)).summary).toMatchObject({
       pace: 'unknown',
-      longer: null,
+      able: null,
     });
     expect(from([]).summary.pace).toBe('unknown');
     // 12 時間では足りず、24 時間なら 12 本ずつある
     const spread = Array.from({ length: 24 }, (_, i) => pull(i, i * 2 + 0.5));
-    expect(from(spread, { hours: 12 }).summary).toMatchObject({ pace: 'unknown', longer: 24 });
+    expect(from(spread, { hours: 12 }).summary).toMatchObject({ pace: 'unknown', able: 24 });
   });
 
   test('ほかの数字は、マージ待ちのほか全部を、悪くなったものから並べる。気づきも同じ', () => {

@@ -44,7 +44,11 @@ export function change(c: Change, label: string, limits: Limits = LIMITS): Findi
     last.value === null ||
     prev.value === null
   )
-    return { tone: 'thin', text: `${c.label}は、比べるだけの数が無い（${counts}）。` };
+    return {
+      tone: 'thin',
+      compared: true,
+      text: `${c.label}は、比べるだけの数が無い（${counts}）。`,
+    };
   const diff = last.value - prev.value;
   const [low, high] = [Math.min(last.value, prev.value), Math.max(last.value, prev.value)];
   const big =
@@ -57,6 +61,7 @@ export function change(c: Change, label: string, limits: Limits = LIMITS): Findi
   if (c.better !== undefined) tone = (c.better === 'up') === up ? 'good' : 'bad';
   return {
     tone,
+    compared: true,
     text: `${c.label}が、${amountText(prev.value, c.unit)}から${amountText(last.value, c.unit)}に${up ? '上がった' : '下がった'}（${counts}）。`,
   };
 }

@@ -13,7 +13,8 @@ import { NOW, rowsOf, pull, choices } from './rows.ts';
 import { temp } from './temp.ts';
 
 describe('まとめのページ', () => {
-  const run = (hoursAgo: number, id: number | null, ok = true) => ({
+  const run = (hoursAgo: number, id: number | null, ok = true, repo = 'acme/web') => ({
+    repo,
     start: NOW - hoursAgo * HOUR,
     minutes: 5,
     ok,
@@ -30,8 +31,8 @@ describe('まとめのページ', () => {
     repo: 'acme/api',
     branch: 'master',
     pulls: [pull(1, 3, { repo: 'acme/api', wait: 90, title: 'API' })],
-    pullRuns: [run(3, 1)],
-    mainRuns: [run(3, 1), run(4, null)],
+    pullRuns: [run(3, 1, true, 'acme/api')],
+    mainRuns: [run(3, 1, true, 'acme/api'), run(4, null, true, 'acme/api')],
     direct: [{ repo: 'acme/api', sha: 'd', title: '直す', at: NOW - 4 * HOUR, broke: null }],
   });
 

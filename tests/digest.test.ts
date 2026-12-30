@@ -10,6 +10,7 @@ const page = (findings: Page['findings'], repo: string | null = 'acme/web'): Pag
   findings,
   sections: [],
   notes: [],
+  lack: '',
   screen: null,
 });
 const report = (top: Page, more: Partial<Report> = {}): Report => ({

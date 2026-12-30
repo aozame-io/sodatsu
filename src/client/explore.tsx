@@ -16,7 +16,7 @@ import { keysOf } from '../keys.ts';
 import { median, round1 } from '../math.ts';
 import { inside } from '../period.ts';
 import { share } from '../plugins/shared.ts';
-import { fell, long, show, spanName, spans } from '../view/metrics.ts';
+import { fell, long, show } from '../view/metrics.ts';
 import type { PullRow } from '../view/rows.ts';
 import { useApp, useRows } from './context.ts';
 import { PullList, RepoFilter } from './parts.tsx';
@@ -67,20 +67,19 @@ const compared = (
 );
 
 function Search() {
-  const { view } = useApp();
+  const { view, term } = useApp();
   const rows = useRows();
   const [filter, setFilter] = useState<Filter>({
     ...ALL,
     weight: rows.pulls.some((pr) => pr.weight === '大') ? '大' : '',
   });
   const [order, setOrder] = useState<Order>('wait');
-  const span = spans(rows.now, view.hours);
   const picked = rows.pulls.filter(
     (pr) =>
       (filter.viewpoint === '' || pr.viewpoint === filter.viewpoint) &&
       (filter.weight === '' || pr.weight === filter.weight) &&
       (filter.result === '' || pr.firstPass === (filter.result === 'pass')) &&
-      (filter.when === '' || inside(pr.merged, filter.when === 'last' ? span.last : span.prev)),
+      (filter.when === '' || inside(pr.merged, filter.when === 'last' ? term.last : term.prev)),
   );
   const chosen = new Set(picked);
   const rest = rows.pulls.filter((pr) => !chosen.has(pr));
@@ -146,8 +145,8 @@ function Search() {
             onChange={(e) => set({ when: e.currentTarget.value })}
           >
             <option value="">全期間</option>
-            <option value="last">直近{spanName(view.hours)}</option>
-            <option value="prev">その前の{spanName(view.hours)}</option>
+            <option value="last">{term.name}</option>
+            <option value="prev">{term.before}</option>
           </Select>
         </Grid>
       </Stack>

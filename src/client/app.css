@@ -1,7 +1,4 @@
 /* 部品の見た目は Najimu に任せる。ここに置くのは、並べ方だけ */
-#app * {
-  box-sizing: border-box;
-}
 
 .digits {
   font-variant-numeric: tabular-nums;

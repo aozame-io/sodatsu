@@ -3,7 +3,7 @@ import { messageOf, UsageError } from './errors.ts';
 import { RateLimitError } from './github/client.ts';
 import { worked, loose, missing } from './notes.ts';
 import { type Config, type BuildOptions, open, limited } from './open.ts';
-import { periodOf } from './period.ts';
+import { lackOf, periodOf, startOf } from './period.ts';
 import { OTHER, type Panel, type ViewContext } from './plugin.ts';
 import { isStandard, standard } from './plugins/index.ts';
 import type { Page, Report, Section } from './report.ts';
@@ -20,7 +20,8 @@ function viewFrom(name: 'view' | 'overview', given: ViewConfig, able: Choices): 
     throw new UsageError(`設定の ${name} が読めない。${messageOf(error)}`);
   }
 }
-const emptyPage = (repo: string | null): Page => ({
+const emptyPage = (repo: string | null, lack: string): Page => ({
+  lack,
   repo,
   findings: [],
   sections: [],
@@ -40,6 +41,8 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const dropped = plugins.filter((p) => !used.includes(p)).map((p) => p.name);
 
   const created: number[] = [];
+  /** リポジトリごとの、最初の PR を開いた時刻。PR が無ければ null */
+  const starts: (number | null)[] = [];
   // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ読む。読めなければ、何番目かを伝えて止まる
   for (const [i, repo] of repos.entries()) {
     // oxlint-disable-next-line no-await-in-loop -- 上と同じ
@@ -54,6 +57,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     pulls.forEach((pr) => {
       created.push(pr.created);
     });
+    starts.push(pulls.length === 0 ? null : Math.min(...pulls.map((pr) => pr.created)));
   }
   // PR を使わない開発なら、コミットで期間を決める。読めなかったことは、注意に出る
   if (created.length === 0) {
@@ -69,6 +73,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     period,
     audience === 'internal',
     used.map(({ name }) => name),
+    first,
   );
   const view = viewFrom('view', config.view ?? {}, choices);
   const { panels: _, ...shared } = config.view ?? {};
@@ -76,8 +81,15 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const both = viewFrom('overview', together, { ...choices, many: true });
 
   const failures: Report['failures'] = [];
-  const pages = repos.map((repo) => emptyPage(repo.name));
-  const overview = repos.length > 1 ? emptyPage(null) : null;
+  const lackFrom = (start: number | null): string =>
+    start === null
+      ? ''
+      : lackOf(period.prev, startOf(start, period.tz), period.tz, `その前の${period.label}`);
+  const pages = repos.map((repo, i) => emptyPage(repo.name, lackFrom(starts[i] ?? null)));
+  const overview =
+    repos.length > 1
+      ? emptyPage(null, lackFrom(starts.every((start) => start === null) ? null : first))
+      : null;
 
   // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ集める。前の指標が読んだものを使い回し、API を一度に呼びすぎない
   for (const plugin of used) {
@@ -102,8 +114,11 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       try {
         // oxlint-disable-next-line no-await-in-loop -- 上と同じ
         const data: unknown = await plugin.collect({ repo, period });
+        const whole = target.lack === '';
         const panels = plugin.panels?.(data, context) ?? [];
-        const findings = plugin.findings?.(data, context) ?? [];
+        const findings = (plugin.findings?.(data, context) ?? []).filter(
+          ({ compared }) => whole || compared !== true,
+        );
         if (panels.length > 0) target.sections.push(section(panels));
         target.findings.push(...findings.map((finding) => ({ ...finding, plugin: plugin.name })));
         all.push({ repo: repo.name, data });
@@ -199,6 +214,11 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
           .map((finding) => (repo === null ? finding : { ...finding, repo })),
       ),
     );
+  if (overview !== null && overview.lack === '') {
+    const short = pages.filter(({ lack }) => lack !== '').map(({ repo }) => repo);
+    if (short.length > 0)
+      overview.lack = `${short.join('、')} は、その前の${period.label}のデータがそろっていないので、まだ比べられない。`;
+  }
   await Promise.all(repos.map((repo) => repo.data.finish()));
   return { audience, period, overview, pages, dropped, failures, digest: config.digest ?? {} };
 }

@@ -5,15 +5,8 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 
 import { ENOUGH } from '../findings.ts';
 import { compare, compareAll } from '../view/compare.ts';
-import {
-  metricOf,
-  type MetricId,
-  put,
-  show,
-  spanName,
-  spans,
-  titleOf as nameOf,
-} from '../view/metrics.ts';
+import { metricOf, type MetricId, put, show, titleOf as nameOf } from '../view/metrics.ts';
+import { spanName } from '../view/term.ts';
 import type { PanelId } from '../view/view.ts';
 import { useApp, useRepoName } from './context.ts';
 import { chartOf, reposOf, isMetric, pluginOf } from './panelNames.tsx';
@@ -21,8 +14,8 @@ import { HalfBars, PullList, ToneBadge } from './parts.tsx';
 import { copyOf } from './sections.ts';
 
 function MetricPanel({ id }: { id: MetricId }) {
-  const { screen, view } = useApp();
-  const { metric, last, prev, finding } = compare(screen, metricOf(id), view.hours, view.limits);
+  const { screen, view, term } = useApp();
+  const { metric, last, prev, finding } = compare(screen, metricOf(id), term, view.limits);
   const goal = view.goals[id];
   const tone =
     finding?.tone === 'bad' ? 'danger' : finding?.tone === 'good' ? 'success' : 'neutral';
@@ -45,7 +38,7 @@ function MetricPanel({ id }: { id: MetricId }) {
         tone={tone}
         hint={
           met === null || goal === undefined
-            ? `直近${spanName(view.hours)}の ${show(last.count)}${metric.counter}`
+            ? `${term.name}の ${show(last.count)}${metric.counter}`
             : `目標 ${put(metric, goal)}${met ? 'に届いている' : metric.better === 'down' ? 'を越えている' : 'に届いていない'}`
         }
       />
@@ -53,7 +46,7 @@ function MetricPanel({ id }: { id: MetricId }) {
         area
         className="wide"
         label={`${nameOf(metric, screen.branch)}の動き`}
-        values={(screen.numbers[view.hours]?.[id].bars ?? []).map(({ value }) => value)}
+        values={(screen.numbers[term.key]?.[id].bars ?? []).map(({ value }) => value)}
       />
     </Stack>
   );
@@ -61,16 +54,16 @@ function MetricPanel({ id }: { id: MetricId }) {
 
 /** 同じ数字を、リポジトリごとに並べる。全体は、元の PR と CI を合わせて数え直したもの */
 function Repos({ id }: { id: MetricId }) {
-  const { screen, view, links } = useApp();
+  const { screen, view, term, links } = useApp();
   const short = useRepoName();
   const metric = metricOf(id);
   const rows = [
     ...screen.members.map((member) => ({
       name: short(member.repo),
       href: links.repos.find(({ name }) => name === member.repo)?.href,
-      ...compare(member, metric, view.hours, view.limits),
+      ...compare(member, metric, term, view.limits),
     })),
-    { name: '全体', href: undefined, ...compare(screen, metric, view.hours, view.limits) },
+    { name: '全体', href: undefined, ...compare(screen, metric, term, view.limits) },
   ];
   // 本数の全体は足した数なので、ほかと同じ物差しに乗せると、棒がみんな短くなる
   const total = id === 'merged';
@@ -117,10 +110,10 @@ function Repos({ id }: { id: MetricId }) {
 }
 
 function Changes() {
-  const { screen, view } = useApp();
+  const { screen, view, term } = useApp();
   const short = useRepoName();
   const moved = (screen.repo === null ? screen.members : [screen]).flatMap((from) =>
-    compareAll(from, view.hours, view.limits)
+    compareAll(from, term, view.limits)
       .filter(({ finding }) => finding !== null && finding.tone !== 'thin')
       .map((item) => ({
         ...item,
@@ -172,14 +165,14 @@ function Section({ plugin }: { plugin: string }) {
   return (
     <Stack gap="s">
       <div ref={box} />
-      <Muted>直近は{spanName(screen.choices.hours)}。上で選んだ長さは効かない</Muted>
+      <Muted>直近は{spanName(screen.choices.hours)}。上で選んだ期間は効かない</Muted>
     </Stack>
   );
 }
 
 export function Panel({ id }: { id: PanelId }) {
-  const { screen, view } = useApp();
-  const { rows, now } = screen;
+  const { screen, term } = useApp();
+  const { rows } = screen;
   const chart = chartOf(id);
   if (chart !== null) return <HalfBars metric={metricOf(chart)} />;
   const repos = reposOf(id);
@@ -190,5 +183,5 @@ export function Panel({ id }: { id: PanelId }) {
   const plugin = pluginOf(id);
   if (plugin !== null) return <Section plugin={plugin} />;
   if (rows === null) return null;
-  return <PullList items={metricOf('firstPass').pulls(rows, spans(now, view.hours).last)} />;
+  return <PullList items={metricOf('firstPass').pulls(rows, term.last)} />;
 }

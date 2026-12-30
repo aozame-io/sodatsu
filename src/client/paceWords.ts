@@ -1,6 +1,8 @@
+import { lackOf } from '../period.ts';
+import type { Screen } from '../view/screen.ts';
 /** 「概要」の見出しと、その根拠の言葉。 */
-import { spanName } from '../view/metrics.ts';
 import type { Pace, Summary } from '../view/summary.ts';
+import { spanName, type Term } from '../view/term.ts';
 import type { View } from '../view/view.ts';
 
 export const PACE: Record<Pace, string> = {
@@ -10,10 +12,15 @@ export const PACE: Record<Pace, string> = {
   unknown: '速くなったかは、まだ比べられない',
 };
 /** 何を比べたか。比べられないときは、その訳と、比べられる長さ */
-export function reason({ pace, wait, longer }: Summary, { hours, limits }: View): string {
-  const span = spanName(hours);
-  if (pace !== 'unknown')
-    return `直近${span}と、その前の${span}で、PR を開いてからマージまでを比べた。`;
-  const hint = longer === null ? '' : `${spanName(longer)}にすると比べられる。`;
-  return `マージした PR は、直近${span}が ${wait.last.count}本、その前の${span}が ${wait.prev.count}本。どちらも ${limits.count}本ないと比べない。${hint}`;
+export function reason(
+  { pace, wait, able }: Summary,
+  { first, tz }: Screen,
+  { limits }: View,
+  { name, before, prev }: Term,
+): string {
+  const lack = lackOf(prev, first, tz, before);
+  const hint = able === null ? '' : `${spanName(able)}にすると比べられる。`;
+  if (lack !== '') return `${lack}${hint}`;
+  if (pace !== 'unknown') return `${name}と、${before}で、PR を開いてからマージまでを比べた。`;
+  return `マージした PR は、${name}が ${wait.last.count}本、${before}が ${wait.prev.count}本。どちらも ${limits.count}本ないと比べない。${hint}`;
 }
