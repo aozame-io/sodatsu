@@ -1,6 +1,6 @@
 import { FolderIcon } from '@najimu/icons/preact';
 
-import type { TreeFileData } from '../data/types.ts';
+import type { FileChangeData, TreeFileData } from '../data/types.ts';
 import { percent, sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { categoryNames, categoryOf, isCounted } from '../rules.ts';
@@ -15,6 +15,7 @@ import {
   foldersOf,
   weightUnit,
 } from './fileParts.ts';
+import { codeSizeTable, filesTable } from './fileTables.ts';
 import { languageOf } from './languages.ts';
 import { perRepo } from './shared.ts';
 
@@ -27,6 +28,7 @@ type Data = {
   names: string[];
   /** 古い順。履歴が無ければ空 */
   past: Moment[];
+  changes: readonly FileChangeData[] | null;
   limits: { lines: number; bytes: number };
 };
 
@@ -167,6 +169,7 @@ export const files = definePlugin<Data>({
         const groups = Map.groupBy(trees[i] ?? [], ({ path }) => categoryOf(path, categories));
         return { at, by: Object.fromEntries([...groups].map(([k, mine]) => [k, totalOf(mine)])) };
       }),
+      changes: history?.changes ?? null,
       limits: { ...LIMITS, ...options.fileLimits },
     };
   },
@@ -259,6 +262,10 @@ export const files = definePlugin<Data>({
         : []),
     ];
   },
+  tables: ({ files: all, changes, past }, { repo }) => [
+    ...(all.length === 0 ? [] : [filesTable(all, changes, repo)]),
+    ...(past.length === 0 ? [] : [codeSizeTable(past)]),
+  ],
   overview: (all) => [
     perRepo(
       'いまのファイル',
