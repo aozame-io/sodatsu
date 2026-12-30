@@ -47,10 +47,10 @@
     "prepack": "bun run build"
   },
   "dependencies": {
-    "@najimu/charts": "0.2.1-alpha.3",
-    "@najimu/dashboard": "0.2.1-alpha.3",
-    "@najimu/icons": "0.2.1-alpha.3",
-    "@najimu/ui": "0.2.1-alpha.3",
+    "@najimu/charts": "0.2.1-alpha.4",
+    "@najimu/dashboard": "0.2.1-alpha.4",
+    "@najimu/icons": "0.2.1-alpha.4",
+    "@najimu/ui": "0.2.1-alpha.4",
     "preact": "^11.3.0",
     "preact-render-to-string": "^6.8.4"
   },
