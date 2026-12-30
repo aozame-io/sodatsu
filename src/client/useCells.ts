@@ -12,17 +12,16 @@ const WIDE = 880;
 export function useCells(box: RefObject<HTMLElement | null>, editing: boolean): WidgetCells {
   const [width, setWidth] = useState(1000);
   useLayoutEffect(() => {
-    // 編集中は一覧が横に開くので、外側ではなく、置く所の幅を見る
-    const grid = box.current?.querySelector<HTMLElement>('[data-widget-grid]');
-    if (grid === null || grid === undefined) return undefined;
+    const whole = box.current;
+    if (whole === null) return undefined;
     const measure = (): void => {
-      if (grid.clientWidth > 0) setWidth(grid.clientWidth);
+      if (whole.clientWidth > 0) setWidth(whole.clientWidth);
     };
     measure();
     const sizes = new ResizeObserver(measure);
-    sizes.observe(grid);
+    sizes.observe(whole);
     return () => sizes.disconnect();
-  }, [box, editing]);
+  }, [box]);
   const columns = editing || width >= WIDE ? COLUMNS : COLUMNS / 2;
   return { width: Math.floor((width + GAP) / columns), height: 32 };
 }
