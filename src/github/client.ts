@@ -183,7 +183,7 @@ async function bytesViaGh(path: string): Promise<Uint8Array> {
     return ran.stdout;
   } catch (error) {
     const said = String(rec(error)['stderr'] ?? error);
-    const status = Number(/\(HTTP (\d+)\)/u.exec(said)?.[1]);
+    const status = Number(/\bHTTP (\d+)\b/u.exec(said)?.[1]);
     if (!Number.isFinite(status)) throw error;
     throw refusal(path, { status, header: () => null, body: said });
   }

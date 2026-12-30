@@ -193,6 +193,7 @@ test('手順は、先に落ちたジョブのものにする。後の「全部�
     failedStep: string | null,
     more: { start?: number; conclusion?: string } = {},
   ) => ({
+    id: 0,
     name,
     queued: 0,
     start: 0,

@@ -74,10 +74,11 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const plugins = config.plugins ?? standard();
   const { repos, now, audience, at } = await open(config, options);
 
-  const used = plugins.filter(
+  const able = plugins.filter((p) => audience === 'internal' || p.internal !== true);
+  const used = able.filter(
     (p) => audience === 'internal' || isStandard(p) || config.publish?.includes(p.name) === true,
   );
-  const dropped = plugins.filter((p) => !used.includes(p)).map((p) => p.name);
+  const dropped = able.filter((p) => !used.includes(p)).map((p) => p.name);
 
   const created: number[] = [];
   /** リポジトリごとの、最初の PR を開いた時刻。PR が無ければ null */

@@ -4,6 +4,7 @@ dist
 # 控えと、書き出したレポート。リポジトリに入れない
 .sodatsu-cache
 sodatsu-report
+sodatsu-live
 sodatsu-data
 # scripts/demo.ts がワークフローで書くもの
 /preview

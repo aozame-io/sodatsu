@@ -1,34 +1,23 @@
 /** PR の状態。開いている PR が、いま何を待っていて、どれだけ止まっているか。 */
 import { GitPullRequestIcon } from '@najimu/icons/preact';
 
+import type { Pull } from '../github/pulls.ts';
 import { median } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
-import type { Weight } from '../rules.ts';
 import { DAY, short } from '../time.ts';
 import { closesOf } from './issues.ts';
-import { lines, perRepo, spanCell, spanStat } from './shared.ts';
-import { type Ci, ciOf, verdictOf, type Wait, waitOf, WAITS } from './waiting.ts';
+import { type OpenFact, type PullFact, pullTables } from './pullTables.ts';
+import { lines, passes, perRepo, spanCell, spanStat } from './shared.ts';
+import { ciOf, verdictOf, type Wait, waitOf, WAITS } from './waiting.ts';
 
 /** これだけ何も起きていなければ、止まっているとみなす */
 const STILL = 7;
 /** 表に並べる数 */
 const TOP = 20;
 
-export type OpenPull = {
-  number: number;
-  wait: Wait;
-  ci: Ci;
-  approved: boolean;
-  created: number;
-  /** 最後にコミットか、CI か、レビューか、コメントがあった時刻 */
-  moved: number;
-  lines: number;
-  weight: Weight;
-  /** 本文で閉じると書いた Issue の数 */
-  closes: number;
-};
+type Data = { all: PullFact[]; open: OpenFact[] };
 
-export const pulls = definePlugin<OpenPull[]>({
+export const pulls = definePlugin<Data>({
   name: 'pulls',
   title: 'PR の状態',
   icon: GitPullRequestIcon,
@@ -36,44 +25,49 @@ export const pulls = definePlugin<OpenPull[]>({
   follows: 'all',
   lead: '開いている PR が、いま何を待っているか。2 つ以上あれば、先に片付けるものを 1 つだけ出す。CI は、最新のコミットで走った GitHub Actions だけを見る。',
   async collect({ repo }) {
-    const all = await repo.pulls();
+    const every = await repo.pulls();
+    if (every.length === 0) return { all: [], open: [] };
     const read = await repo.data.pulls();
-    const data = new Map(read.map((pull) => [pull.number, pull]));
-    const open = all.filter(({ state }) => state === 'open');
-    if (open.length === 0) return [];
-    const runs = await repo.pullRuns();
+    const [runs, pass] = [await repo.pullRuns(), await passes(repo)];
     const reviews = Map.groupBy(await repo.data.reviews(), ({ number }) => number);
     const comments = Map.groupBy(await repo.data.comments(), ({ number }) => number);
-    return open.flatMap((pr): OpenPull[] => {
-      const own = data.get(pr.number);
+    const data = new Map(read.map((pull) => [pull.number, pull]));
+    const waiting = every.filter(({ state }) => state === 'open');
+    const factOf = (pull: Pull): PullFact => ({
+      pull,
+      url: `https://github.com/${repo.name}/pull/${pull.number}`,
+      first: pass.get(pull.number) ?? null,
+      reviewed: (reviews.get(pull.number) ?? []).some(
+        ({ author: { login, bot } }) => !bot && login !== '' && login !== pull.author.login,
+      ),
+    });
+    const open = waiting.flatMap((pull): OpenFact[] => {
+      const own = data.get(pull.number);
       if (own === undefined) return [];
-      const said = reviews.get(pr.number) ?? [];
+      const said = reviews.get(pull.number) ?? [];
       const ci = ciOf(own.headSha, runs);
       const verdict = verdictOf(own, said);
-      const stacked = open.some((other) => other !== pr && other.branch === pr.base);
+      const stacked = waiting.some((other) => other !== pull && other.branch === pull.base);
+      const signs = [
+        ...own.commits.flatMap(({ committedAt, authoredAt }) => committedAt ?? authoredAt ?? []),
+        ...runs.filter(({ sha }) => sha === own.headSha).map(({ start }) => start),
+        ...said.map(({ submittedAt }) => submittedAt),
+        ...(comments.get(pull.number) ?? []).map(({ createdAt }) => createdAt),
+      ];
       return [
         {
-          number: pr.number,
+          ...factOf(pull),
           wait: waitOf({ pull: own, ci, stacked, ...verdict }),
           ci,
           approved: verdict.approved,
-          created: pr.created,
-          moved: [
-            ...own.commits.flatMap(
-              ({ committedAt, authoredAt }) => committedAt ?? authoredAt ?? [],
-            ),
-            ...runs.filter(({ sha }) => sha === own.headSha).map(({ start }) => start),
-            ...said.map(({ submittedAt }) => submittedAt),
-            ...(comments.get(pr.number) ?? []).map(({ createdAt }) => createdAt),
-          ].reduce((a, b) => Math.max(a, b), pr.created),
-          lines: lines(pr),
-          weight: pr.weight,
-          closes: closesOf(pr.body, repo.name).length,
+          moved: signs.reduce((a, b) => Math.max(a, b), pull.created),
+          closes: closesOf(pull.body, repo.name).length,
         },
       ];
     });
+    return { all: every.map(factOf), open };
   },
-  panels(open, { period: { now, bucket, tz } }) {
+  panels({ open }, { period: { now, bucket, tz } }) {
     if (open.length === 0) return [];
     const still = open.filter(({ moved }) => now - moved >= STILL * DAY);
     const rows = open.toSorted((a, b) => a.moved - b.moved).slice(0, TOP);
@@ -81,8 +75,8 @@ export const pulls = definePlugin<OpenPull[]>({
       {
         type: 'stat',
         label: '開いてからの長さ',
-        ...spanStat(median(open.map(({ created }) => now - created))),
-        hint: `開いている ${open.length} 本の中央値。いちばん長いものは ${spanCell(Math.min(...open.map(({ created }) => created)), now)}`,
+        ...spanStat(median(open.map(({ pull: { created } }) => now - created))),
+        hint: `開いている ${open.length} 本の中央値。いちばん長いものは ${spanCell(Math.min(...open.map(({ pull: { created } }) => created)), now)}`,
       },
       {
         type: 'stat',
@@ -105,7 +99,7 @@ export const pulls = definePlugin<OpenPull[]>({
         horizontal: true,
         points: WAITS.map((wait) => ({
           label: wait,
-          value: open.filter((pull) => pull.wait === wait).length,
+          value: open.filter((one) => one.wait === wait).length,
         })).filter(({ value }) => value > 0),
       },
       {
@@ -115,12 +109,12 @@ export const pulls = definePlugin<OpenPull[]>({
             ? `開いている PR（長く動いていない順に ${TOP} 本）`
             : '開いている PR（長く動いていない順）',
         head: ['PR', '待っているもの', '開いてから', '動いてから', '行数'],
-        rows: rows.map((pull) => [
+        rows: rows.map(({ pull, wait, moved }) => [
           `#${pull.number}`,
-          pull.wait,
+          wait,
           spanCell(pull.created, now),
-          spanCell(pull.moved, now),
-          pull.lines,
+          spanCell(moved, now),
+          lines(pull),
         ]),
       },
       {
@@ -130,8 +124,10 @@ export const pulls = definePlugin<OpenPull[]>({
     ];
     return panels;
   },
+  tables: ({ all, open }, { period: { now } }) =>
+    all.length === 0 ? [] : pullTables(all, open, now),
   overview: (all) =>
-    all.every(({ data }) => data.length === 0)
+    all.every(({ data }) => data.open.length === 0)
       ? []
       : [
           perRepo(
@@ -145,7 +141,7 @@ export const pulls = definePlugin<OpenPull[]>({
             ],
             all,
             (data) => {
-              const open = data.flat();
+              const open = data.flatMap((one) => one.open);
               const count = (wanted: Wait): number =>
                 open.filter(({ wait }) => wait === wanted).length;
               return [

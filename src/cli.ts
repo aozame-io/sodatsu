@@ -9,6 +9,7 @@ import { exportData, HEAVY } from './data/export.ts';
 import { type Dataset, DATASETS } from './data/types.ts';
 import { UsageError } from './errors.ts';
 import { rec } from './json.ts';
+import { check, writeLive } from './live/write.ts';
 import { type BuildOptions, type Config, open } from './open.ts';
 import { EXTRA, standard } from './plugins/index.ts';
 import { write } from './write.ts';
@@ -22,6 +23,7 @@ const HELP = `使い方: sodatsu build [オプション]   レポートを作る
   --clone <フォルダ>    手元のクローン。行数を数える。見るリポジトリが 1 つのときだけ
   --cache <フォルダ>    閉じた PR の控え（既定 .sodatsu-cache）
   --wait                GitHub の API の回数が尽きたら、戻るまで待って続ける（最長 1 時間ほど）
+  --live                build: 見るだけのページを、Cloudflare Workers に出せる形で書く（既定 sodatsu-live）
   --internal            内側で見るレポートにする（設定の audience: 'internal' と同じ）
   --with <名前,…>       build: 最初は出さない指標（${EXTRA.join('、')}）を足す。all なら全部
                         data: 省くと読まないもの（${HEAVY.join('、')}）も読む
@@ -122,6 +124,7 @@ async function main(): Promise<number> {
       clone: { type: 'string' },
       cache: { type: 'string', default: '.sodatsu-cache' },
       internal: { type: 'boolean', default: false },
+      live: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -149,7 +152,8 @@ async function main(): Promise<number> {
   }
   const whole: Config = { ...config, repos, ...(values.internal ? { audience: 'internal' } : {}) };
   const options = { cache: resolve(values.cache), wait: values.wait };
-  const out = resolve(values.out ?? (command === 'data' ? 'sodatsu-data' : 'sodatsu-report'));
+  const folder = values.live ? 'sodatsu-live' : 'sodatsu-report';
+  const out = resolve(values.out ?? (command === 'data' ? 'sodatsu-data' : folder));
   if (command === 'data') {
     const extra = datasets('--with', values.with);
     const skip = [
@@ -167,12 +171,19 @@ async function main(): Promise<number> {
     with: values.with === 'all' ? 'all' : split(values.with),
     without: split(values.without),
   });
+  // 書き間違いは、長い読み込みの前に伝える
+  if (values.live) check(whole.live ?? {});
   const report = await build(picked ? { ...whole, plugins } : whole, options);
-  const names = await write(report, out);
+  const names = values.live ? [] : await write(report, out);
+  if (values.live) await writeLive(report, out, whole.live ?? {});
   report.failures.forEach(({ plugin, error }) => console.error(`${plugin} が落ちた: ${error}`));
   if (report.dropped.length > 0)
     console.error(`publish に無いので出さなかった: ${report.dropped.join('、')}`);
-  console.error(`${names.length} 個のファイルを ${out} に書いた（index.html を開く）`);
+  if (values.live) {
+    console.error(`${out} に書いた。そこで bunx wrangler dev で試し、bunx wrangler deploy で出す`);
+    if (report.audience === 'internal' && whole.live?.access === undefined)
+      console.error('live.access が無いので、出しても誰にも見せない。README の「配信する」を見る');
+  } else console.error(`${names.length} 個のファイルを ${out} に書いた（index.html を開く）`);
   return report.failures.length > 0 ? 1 : 0;
 }
 

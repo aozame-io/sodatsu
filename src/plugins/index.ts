@@ -6,7 +6,10 @@ import { authors } from './authors.ts';
 import { branches } from './branches.ts';
 import { buildSize } from './buildSize.ts';
 import { ciFalls } from './ciFalls.ts';
+import { ciLogs } from './ciLogs.ts';
+import { ciStatus } from './ciStatus.ts';
 import { ciTime } from './ciTime.ts';
+import { ciWorkflows } from './ciWorkflows.ts';
 import { codeChanges } from './codeChanges.ts';
 import { collisions } from './collisions.ts';
 import { cycleTime } from './cycleTime.ts';
@@ -24,7 +27,6 @@ import { outcome } from './outcome.ts';
 import { output } from './output.ts';
 import { people } from './people.ts';
 import { pulls } from './pulls.ts';
-import { pullTable } from './pullTable.ts';
 import { releaseContents } from './releaseContents.ts';
 import { requests } from './requests.ts';
 import { review } from './review.ts';
@@ -60,7 +62,10 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: releaseContents },
   { plugin: rework },
   { plugin: ciFalls },
+  { plugin: ciLogs },
   { plugin: ciTime },
+  { plugin: ciWorkflows },
+  { plugin: ciStatus },
   { plugin: tests },
   { plugin: agentPulls },
   { plugin: pulls },
@@ -83,7 +88,6 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: aiWork(ai) },
   { plugin: aiModels(ai), extra: true },
   { plugin: outcome },
-  { plugin: pullTable },
 ];
 
 /** そのまま公開のレポートに出してよいもの。authors は人の名前が出るので入れない */
@@ -131,7 +135,10 @@ export {
   branches,
   buildSize,
   ciFalls,
+  ciLogs,
+  ciStatus,
   ciTime,
+  ciWorkflows,
   codeChanges,
   collisions,
   cycleTime,
@@ -148,7 +155,6 @@ export {
   outcome,
   output,
   people,
-  pullTable,
   pulls,
   releaseContents,
   requests,

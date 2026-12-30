@@ -58,7 +58,8 @@ export const UNTOLD =
 export type Merged = Pull & { merged: number };
 export const mergedOf = (pulls: readonly Pull[]): Merged[] =>
   pulls.filter((pr): pr is Merged => pr.merged !== null);
-export const lines = (pr: Pull): number => pr.netAdditions + pr.netDeletions;
+export const lines = (pr: Pick<Pull, 'netAdditions' | 'netDeletions'>): number =>
+  pr.netAdditions + pr.netDeletions;
 /** 開いてからマージまでの分 */
 export const wait = (pr: Merged): number => minutes(pr.created, pr.merged);
 
@@ -95,6 +96,11 @@ export function mid(values: readonly number[]): number | null {
   return value === null ? null : Math.round(value);
 }
 
+/** 「12/30 12時」。分まで書くと、公開のレポートで、いつ作業していたかが分かりすぎる */
+export const dayHour = (at: number, { tz }: Pick<Period, 'tz'>): string => short(at, 'hour', tz);
+/** 「2026/12/30 12:05 の時点」 */
+export const asOf = (now: number, tz: number): string =>
+  `${stamp(now, tz).slice(0, 16).replaceAll('-', '/').replace('T', ' ')} の時点`;
 export const dayOf = (at: number, tz: number): string =>
   stamp(at, tz).slice(0, 10).replaceAll('-', '/');
 
