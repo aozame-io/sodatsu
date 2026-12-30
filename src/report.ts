@@ -4,6 +4,7 @@ import type { Icon } from '@najimu/icons/preact';
 import type { Period } from './period.ts';
 import type { Finding, Panel } from './plugin.ts';
 import type { Digest } from './render/digest.ts';
+import type { Variant } from './variants.ts';
 import type { Screen } from './view/screen.ts';
 
 export type Section = {
@@ -12,6 +13,8 @@ export type Section = {
   icon: Icon | null;
   group: string;
   lead: string;
+  /** プラグインの follows */
+  follows: 'term' | 'all' | undefined;
   panels: readonly Panel[];
   /** 集めている途中で落ちた */
   failed: boolean;
@@ -25,6 +28,8 @@ export type Page = {
   notes: string[];
   /** 直近とその前を比べなかった訳。比べたなら空 */
   lack: string;
+  /** 画面で選べる、ほかの長さの中身 */
+  variants: Variant[];
   /** 触れる見せ方に渡すもの。全部の指標だけのページでは null */
   screen: Screen | null;
 };

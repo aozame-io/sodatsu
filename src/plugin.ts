@@ -75,6 +75,12 @@ export type Plugin<Data = any> = {
   group?: string;
   /** 見出しの下の 1 文 */
   lead?: string;
+  /**
+   * 画面で期間を選んだとき、数字がどうなるか。
+   * term は、panels と findings が context の period だけで期間を決めている。長さごとに呼び直して、選んだ長さの数字を見せる。
+   * all は、パネルが全期間か、いまの数字。省くと、collect で受け取った長さのままと考え、そう書いて見せる
+   */
+  follows?: 'term' | 'all';
   /** リポジトリごとに 1 回呼ばれる。返した値が、下の 3 つに渡る */
   collect: (context: CollectContext) => Data | Promise<Data>;
   /** リポジトリのページに出すパネル */

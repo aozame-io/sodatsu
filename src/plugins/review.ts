@@ -73,6 +73,7 @@ export const review = definePlugin<Data>({
   title: 'レビュー',
   icon: MessageIcon,
   group: 'レビューと PR',
+  follows: 'term',
   lead: '出した人でない人のレビューだけを数える。ボットや AI のレビューは分けて数える。',
   async collect({ repo, period }) {
     const hours = hoursOf(repo, period);

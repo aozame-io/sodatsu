@@ -38,6 +38,7 @@ export const labels = (groups?: LabelGroups): Plugin<LabelRow[]> =>
     title: 'ラベルごと',
     icon: BookmarkIcon,
     group: 'レビューと PR',
+    follows: 'all',
     lead: 'ラベルは後から付け替えられるので、今の付き方で数える。1 本に 2 つ付いていれば、両方に入る。',
     async collect({ repo }) {
       const pass = await passes(repo);

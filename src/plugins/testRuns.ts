@@ -91,4 +91,6 @@ export type Data = {
   coverage: { source: string; points: Coverage[] }[];
   flaky: { name: string; commits: number; runs: number }[];
   slow: { name: string; seconds: number; runs: number }[];
+  /** slow を、いつの回から選んだか */
+  slowIn: string;
 };

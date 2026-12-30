@@ -29,6 +29,7 @@ export const branches = definePlugin<Data>({
   title: 'ブランチ',
   icon: GitBranchIcon,
   group: 'レビューと PR',
+  follows: 'all',
   lead: `入ったのに残っているものと、${QUIET} 日より長く動いていないもの。`,
   async collect({ repo, period }) {
     const found: { name: string; sha: string }[] = [];

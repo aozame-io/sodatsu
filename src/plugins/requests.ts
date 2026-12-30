@@ -27,6 +27,7 @@ export const requests = definePlugin<Data>({
   title: '頼みごと',
   icon: LightbulbIcon,
   group: 'Issue と反応',
+  follows: 'all',
   lead: '頼みごとは、PR の本文から辿れる Issue など。その始まりから数える。',
   async collect({ repo }) {
     const own = repo.options.requests;

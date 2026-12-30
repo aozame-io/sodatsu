@@ -26,6 +26,7 @@ export const size = definePlugin<Data>({
   title: '規模と重さ',
   icon: RulerIcon,
   group: '量と大きさ',
+  follows: 'all',
   lead: '重さは、数える行（生成物など、数えない種類を除く）とファイル数で決める。',
   async collect({ repo }) {
     const checks = await repo.checks();

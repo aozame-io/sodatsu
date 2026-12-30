@@ -24,3 +24,7 @@ export function reason(
   if (pace !== 'unknown') return `${name}と、${before}で、PR を開いてからマージまでを比べた。`;
   return `マージした PR は、${name}が ${wait.last.count}本、${before}が ${wait.prev.count}本。どちらも ${limits.count}本ないと比べない。${hint}`;
 }
+
+/** 日付で選んだ期間のとき、書き出してある節の数字がいつのものか */
+export const byDays = (hours: number): string =>
+  `日付で選んだ期間では数え直せないので、直近${spanName(hours)}の数字を出している。`;

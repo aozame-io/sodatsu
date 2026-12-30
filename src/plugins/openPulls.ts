@@ -48,6 +48,7 @@ export const openPulls = definePlugin<Data>({
   title: '溜まっている PR',
   icon: InboxIcon,
   group: 'レビューと PR',
+  follows: 'all',
   async collect({ repo }) {
     const pulls = await repo.pulls();
     return {

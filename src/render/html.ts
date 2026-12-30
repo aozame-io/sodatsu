@@ -1,16 +1,11 @@
 /** ページを 1 枚の HTML にする。Najimu の部品を作るときに HTML にして、スタイルごと入れる。 */
 
-import { chartsJa } from '@najimu/charts/preact';
 import {
   AppLayout,
-  Badge,
-  Card,
   DataList,
   Disclosure,
   Heading,
-  ja,
   Link,
-  List,
   Muted,
   Notice,
   Stack,
@@ -21,9 +16,12 @@ import { renderToString } from 'preact-render-to-string';
 
 import { ENOUGH } from '../findings.ts';
 import type { Period } from '../period.ts';
-import { type Finding, GROUPS, OTHER } from '../plugin.ts';
+import { GROUPS, OTHER } from '../plugin.ts';
 import type { Page, Report, Section } from '../report.ts';
-import { stamp } from '../time.ts';
+import { HOUR, stamp } from '../time.ts';
+import { datedOf } from '../variants.ts';
+import { byTerm, WORDS } from './byTerm.ts';
+import { anchorOf, findingsOf, type Links } from './changes.ts';
 import { client } from './client.ts';
 import { panelsOf } from './panels.ts';
 import { stylesFor } from './styles.ts';
@@ -45,10 +43,22 @@ const json = (value: unknown): string => JSON.stringify(value).replaceAll('<', S
 
 const HOW = 'https://github.com/aozame-io/sodatsu#readme';
 
-/** 節の場所。目次と「変わった所」から飛ぶ。プラグインの名前は、ほかの id と重ならないように頭に付ける */
-const anchorOf = (plugin: string): string => `section-${plugin}`;
+const hoursIn = ({ last }: Period): number => (last[1] - last[0]) / HOUR;
 
-const sectionOf = (section: Section, period: Period): ComponentChild =>
+/** 節の中身。期間に合わせられるものは、選べる長さごとに作る */
+function insideOf(section: Section, period: Period, page: Page): ComponentChild[] {
+  const nodes = panelsOf(section.panels, period);
+  if (page.screen === null) return nodes;
+  const others = page.variants.flatMap(({ hours, period: own, panels }) => {
+    const given = panels[section.plugin];
+    if (given === undefined) return [];
+    const made = panelsOf(given, own);
+    return [{ hours, nodes: made.length === 0 ? [h(Muted, null, '出すものが無い。')] : made }];
+  });
+  return byTerm({ hours: hoursIn(period), nodes }, others);
+}
+
+const sectionOf = (section: Section, period: Period, page: Page): ComponentChild =>
   h(
     'section',
     {
@@ -68,13 +78,16 @@ const sectionOf = (section: Section, period: Period): ComponentChild =>
         section.title,
       ),
       section.lead === '' ? null : h(Muted, null, section.lead),
+      page.screen === null || section.failed || datedOf(section, period) === ''
+        ? null
+        : h(Muted, null, datedOf(section, period)),
       section.failed
         ? h(Notice, {
             tone: 'warning',
             title: '取れなかった',
             children: '集めている途中で落ちた。訳は、作ったときのログにある。',
           })
-        : panelsOf(section.panels, period),
+        : insideOf(section, period, page),
     ),
   );
 
@@ -111,23 +124,6 @@ const contentsOf = (sections: readonly Section[]): ComponentChild =>
         }),
       });
 
-/** まとめのページでは、リポジトリごとに分ける。変わった数字の無いリポジトリは、rest にまとめる */
-export function byRepo(page: Page, all: readonly Page[]) {
-  const names = page.repo === null ? all.flatMap(({ repo }) => repo ?? []) : [];
-  const groups = names.map((repo) => ({
-    repo,
-    findings: page.findings.filter((finding) => finding.repo === repo),
-  }));
-  const quiet = groups.filter(({ findings }) => findings.length === 0).map(({ repo }) => repo);
-  return {
-    groups: groups.filter(({ findings }) => findings.length > 0),
-    rest:
-      quiet.length === 0
-        ? ''
-        : `${quiet.join('、')} には、大きく変わった数字が無いか、比べるだけの数が無い。`,
-  };
-}
-
 export const titleOf = (page: Page, all: readonly Page[]): string =>
   page.repo === null ? `${all.length} つのリポジトリの開発レポート` : `${page.repo} の開発レポート`;
 
@@ -137,95 +133,13 @@ export const readingOf = (page: Page): string =>
     ? `表の「33.3（3）」は、数えた数が 3 しか無い 33.3。数えた数が ${ENOUGH} に届かないものに付く。1 つの違いで大きく動く。`
     : '';
 
-export const MARK: Record<Finding['tone'], string> = {
-  good: '良くなった',
-  bad: '悪くなった',
-  neutral: '目立つ',
-  thin: '数が足りない',
-};
-
-/** 悪くなったものを先に読む */
-const RANK = { bad: 0, neutral: 1, good: 2, thin: 3 } as const;
-const TONE = { good: 'success', bad: 'danger', neutral: 'neutral', thin: 'neutral' } as const;
-
-/** 変わった所の一覧。言った節が分かれば、そこへのリンクを付ける */
-const listOf = (
-  findings: readonly Finding[],
-  placeOf: (finding: Finding) => Place | null,
-): ComponentChild =>
-  h(
-    Card,
-    null,
-    h(List<{ id: string; finding: Finding }>, {
-      label: '変わった所',
-      items: findings
-        .toSorted((a, b) => RANK[a.tone] - RANK[b.tone])
-        .map((finding, i) => ({ id: String(i), finding })),
-      children: ({ finding }) => {
-        const place = placeOf(finding);
-        return [
-          h(Badge, { tone: TONE[finding.tone], children: MARK[finding.tone] }),
-          h(
-            'span',
-            null,
-            finding.text,
-            ' ',
-            place === null ? null : h(Link, { href: place.href }, place.title),
-          ),
-        ];
-      },
-    }),
-  );
-type Place = { href: string; title: string };
-
-/** 変わった所を言ったプラグインの節を、sections から探す */
-const placeIn =
-  (sections: readonly Section[], file = '') =>
-  ({ plugin }: Finding): Place | null => {
-    const found = sections.find((section) => section.plugin === plugin);
-    return found === undefined
-      ? null
-      : { href: `${file}#${anchorOf(found.plugin)}`, title: found.title };
-  };
-
-function findingsOf(page: Page, all: readonly Page[], links: Links): ComponentChild {
-  const { groups, rest } = byRepo(page, all);
-  let body: ComponentChild = listOf(page.findings, placeIn(page.sections));
-  if (page.findings.length === 0) body = h(Muted, null, page.lack || '大きく変わった数字は無い。');
-  else if (page.repo === null)
-    body = [
-      ...groups.flatMap(({ repo, findings }) => {
-        const file = links.repos.find(({ name }) => name === repo)?.href;
-        const own =
-          file === undefined ? [] : (all.find((other) => other.repo === repo)?.sections ?? []);
-        return [h(Heading, { level: 3 }, repo), listOf(findings, placeIn(own, file))];
-      }),
-      rest === '' ? null : h(Muted, null, rest),
-    ];
-  else if (page.lack !== '') body = [h(Muted, null, page.lack), body];
-  return h(
-    Stack,
-    { gap: 'm' },
-    h(Heading, { level: 2 }, '変わった所'),
-    h(
-      Muted,
-      null,
-      '直近と、その前の同じ長さの期間を、決まった規則で比べたもの。目標を決めていれば、越えているものも入る。原因までは言っていない。',
-    ),
-    body,
-  );
-}
-
-/** repos は、リポジトリが 2 つ以上のときの、全部のページ */
-export type Links = { home: string; repos: readonly { name: string; href: string }[] };
-
 export async function html(report: Report, page: Page, links: Links): Promise<string> {
   const { period } = report;
   const title = titleOf(page, report.pages);
-  const lead = `${stamp(period.now, period.tz).slice(0, 16).replaceAll('-', '/').replace('T', ' ')} 時点。「直近」は ${period.label}。グラフの 1 本は${period.bucketLabel}。${readingOf(page)}`;
+  const lead = `${stamp(period.now, period.tz).slice(0, 16).replaceAll('-', '/').replace('T', ' ')} 時点。「直近」は ${period.label}。グラフの 1 本は${period.bucketLabel}。`;
   const body = h(
     UiProvider,
-    { locale: 'ja-JP', theme: 'system', words: { ja: [ja, chartsJa] } },
+    { locale: 'ja-JP', theme: 'system', words: WORDS },
     h(AppLayout, {
       title: page.repo?.split('/')[1] ?? 'まとめ',
       width: 'l',
@@ -240,8 +154,9 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
           Stack,
           { gap: 'xl' },
           h(
-            Stack,
-            { gap: 's' },
+            // 画面は、選んだ期間を言う見出しに替える
+            'div',
+            { 'data-head': '' },
             h(Heading, { level: 1 }, title),
             h(Muted, null, lead),
             page.repo === null
@@ -256,9 +171,18 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
                 )
               : null,
           ),
-          findingsOf(page, report.pages, links),
+          readingOf(page) === '' ? null : h(Muted, null, readingOf(page)),
+          byTerm(
+            { hours: hoursIn(period), nodes: [findingsOf(page, report.pages, links)] },
+            page.screen === null
+              ? []
+              : page.variants.map(({ hours, findings, lack }) => ({
+                  hours,
+                  nodes: [findingsOf({ ...page, findings, lack }, report.pages, links)],
+                })),
+          ),
           h('div', { class: 'plain' }, contentsOf(page.sections)),
-          page.sections.map((section) => sectionOf(section, period)),
+          page.sections.map((section) => sectionOf(section, period, page)),
           page.notes.length === 0
             ? null
             : h(Notice, {

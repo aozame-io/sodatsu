@@ -1,8 +1,13 @@
 /** 指標: 書き出すときに HTML にしてあるものを、画面の中に移して見せる。 */
 import { PlugIcon } from '@najimu/icons/preact';
+import { Stack } from '@najimu/ui/preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
-import { sections, body } from './sections.ts';
+import { useApp } from './context.ts';
+import { Head } from './head.tsx';
+import { byDays } from './paceWords.ts';
+import { sections, body, showTerm } from './sections.ts';
+import { TermPicker } from './termPicker.tsx';
 
 /** 節の見出しに付いているアイコンの写し */
 export function SectionIcon({ plugin }: { plugin: string }) {
@@ -14,16 +19,35 @@ export function SectionIcon({ plugin }: { plugin: string }) {
 }
 
 export function Whole({ hash }: { hash: string }) {
+  const { screen, term } = useApp();
+  const hours = term.hours ?? screen.choices.hours;
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const { current } = box;
     if (body !== null) current?.append(...body.children);
     return () => body?.append(...(current?.children ?? []));
   }, []);
+  useLayoutEffect(() => {
+    if (box.current !== null) showTerm(box.current, hours);
+  }, [hours]);
   // 節を指すリンクで来たら、移し終えてからそこまで送る
   useLayoutEffect(() => {
     if (hash.startsWith('#section-'))
       document.querySelector(`#${CSS.escape(hash.slice(1))}`)?.scrollIntoView();
   }, [hash]);
-  return <div class="whole" ref={box} />;
+  return (
+    <Stack gap="xl">
+      <Head
+        title="指標"
+        lead={
+          term.hours === null
+            ? byDays(hours)
+            : `${term.name}と、${term.before}の数字。グラフは、期間を選んでも全期間。`
+        }
+      >
+        <TermPicker />
+      </Head>
+      <div class="whole" ref={box} />
+    </Stack>
+  );
 }

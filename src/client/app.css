@@ -27,3 +27,8 @@
   display: inline-block;
   word-break: keep-all;
 }
+
+/* 書き出した見出しは、期間を選べる見出しに替わる */
+.whole [data-head] {
+  display: none;
+}

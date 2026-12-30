@@ -161,10 +161,13 @@ describe('概要', () => {
       period,
       readView({}, choices),
       choices,
-      [
-        { tone: 'neutral', text: '自作の気づき。', plugin: 'mine' },
-        { tone: 'bad', text: '待ちの気づき。', plugin: 'stalls' },
-      ],
+      {
+        24: [
+          { tone: 'neutral', text: '自作の気づき。', plugin: 'mine' },
+          { tone: 'bad', text: '待ちの気づき。', plugin: 'stalls' },
+        ],
+        72: [{ tone: 'bad', text: '3 日の気づき。', plugin: 'stalls' }],
+      },
       sections,
       0,
     );
@@ -218,8 +221,9 @@ describe('概要', () => {
     expect(summary.others.map(({ text }) => text)).toEqual(['待ちの気づき。', '自作の気づき。']);
   });
 
-  test('レポートと違う長さで比べているときは、レポートの気づきを混ぜない', () => {
-    expect(from([], { hours: 12 }).summary.others).toEqual([]);
+  test('気づきは、選んだ長さのものだけを出す', () => {
+    const texts = (hours: number) => from([], { hours }).summary.others.map(({ text }) => text);
+    expect([texts(72), texts(12)]).toEqual([['3 日の気づき。'], []]);
   });
 
   test('何を待っていたかは、「マージの停滞」の表から、大きい順に読む。節が無ければ空', () => {
@@ -229,6 +233,7 @@ describe('概要', () => {
       icon: null,
       group: '速さ',
       lead: '',
+      follows: 'all',
       failed: false,
       panels: [
         {

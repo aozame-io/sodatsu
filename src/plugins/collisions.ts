@@ -32,6 +32,7 @@ export const collisions = definePlugin<Data>({
   title: '同時に進む PR',
   icon: LayersIcon,
   group: 'レビューと PR',
+  follows: 'all',
   lead: '開いたときに、ほかの PR が何本開いていたか。開いている長さに引きずられないように、開いた瞬間で数える。',
   async collect({ repo }) {
     const pulls = await repo.pulls();
