@@ -21,8 +21,8 @@ import { useApp } from './context.ts';
 import { Head } from './head.tsx';
 import { Panel } from './panel.tsx';
 import { titleOf, isMetric, aboutOf, placeOf, pluginOf } from './panelNames.tsx';
-import { SpanPicker } from './parts.tsx';
 import { Limits, Goals, ConfigFile } from './settings.tsx';
+import { TermPicker } from './termPicker.tsx';
 
 export function BoardView() {
   const { screen, view, saveView } = useApp();
@@ -56,7 +56,7 @@ export function BoardView() {
     <Stack gap="xl">
       <Head title="ボード" lead="見たい数字だけを、自分で並べる。変えた形は、この端末だけに残る。">
         <Stack row gap="m">
-          <SpanPicker />
+          <TermPicker />
           <Button emphasis={editing ? 'strong' : 'normal'} onClick={() => setEditing(!editing)}>
             {editing ? '並べ終わった' : '並べ替える'}
           </Button>

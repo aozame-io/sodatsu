@@ -6,7 +6,7 @@ import { METRICS, type MetricId } from './metrics.ts';
 /** digest は「概要」、timeline は「PR」の時間順、explore は「PR」の絞り込み、report は「指標」、board は「ボード」 */
 export type PageId = 'digest' | 'board' | 'timeline' | 'explore' | 'report';
 /**
- * 数字だけ（wait）、その動き（wait:chart）、リポジトリごとの比べ（wait:repos。まとめのページだけ）、変わった所、直近で落ちた PR、種類ごとの割合、
+ * 数字だけ（wait）、その動き（wait:chart）、リポジトリごとの比べ（wait:repos。まとめのページだけ）、変わった所、期間の中で落ちた PR、種類ごとの割合、
  * プラグインの節（report: の後ろがプラグインの名前）
  */
 export type PanelId =
@@ -40,6 +40,8 @@ export type ViewConfig = {
 
 /** このレポートで選べるもの */
 export type Choices = {
+  /** データの始まり。どのリポジトリのページでも同じ長さを選べるように、いちばん古いものにそろえる */
+  since: number;
   /** 省いたときの「直近」の長さ */
   hours: number;
   /** 数字が用意してある長さ。null なら、min 以上のどれでもよい（これから数える） */

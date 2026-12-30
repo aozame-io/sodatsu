@@ -7,6 +7,7 @@ import { share } from '../plugins/shared.ts';
 import { DAY, HOUR } from '../time.ts';
 import { lengthText } from '../units.ts';
 import type { PullRow, Rows } from './rows.ts';
+import type { Term } from './term.ts';
 
 export type MetricId = 'firstPass' | 'ciTime' | 'wait' | 'lines' | 'mainFail' | 'lead' | 'merged';
 export type Metric = {
@@ -245,36 +246,27 @@ export function metricOf(id: MetricId): Metric {
 export const titleOf = ({ title }: Metric, branch: string): string =>
   title.replace('{branch}', branch);
 
-/** 「直近」の長さの呼び方。24時間、7日 */
-export const spanName = (hours: number): string =>
-  hours < 48 ? `${hours}時間` : `${show(hours / 24)}日`;
-
-/** 直近と、その前の同じ長さ */
-export const spans = (now: number, hours: number): { last: Span; prev: Span } => ({
-  last: [now - hours * HOUR, now],
-  prev: [now - 2 * hours * HOUR, now - hours * HOUR],
-});
-
 /** 棒 1 本ぶんの数字。from から to まで */
 type Bar = Side & { from: number; to: number };
-export type Numbers = { last: Side; prev: Side; /** 古い順。後ろの半分が直近 */ bars: Bar[] };
+export type Numbers = {
+  last: Side;
+  prev: Side;
+  /** 古い順。後ろの半分が、選んだ期間 */
+  bars: Bar[];
+};
 
-/** 直近を何本の棒に分けるか。7 日と 14 日は 7 本、4 週は週ごと */
-const PARTS: Readonly<Record<number, number>> = { 168: 7, 336: 7, 672: 4 };
-export const partsOf = (hours: number): number => PARTS[hours] ?? 8;
-
-export function numbersOf(rows: Rows, metric: Metric, hours: number): Numbers {
-  const span = spans(rows.now, hours);
-  const parts = partsOf(hours);
-  const step = (hours * HOUR) / parts;
-  return {
-    last: metric.of(rows, span.last),
-    prev: metric.of(rows, span.prev),
-    bars: Array.from({ length: parts * 2 }, (_, i) => {
-      const from = rows.now - (parts * 2 - i) * step;
-      return { from, to: from + step, ...metric.of(rows, [from, from + step]) };
-    }),
-  };
+/** 1 つの期間の、全部の数字 */
+export function numbersOf(rows: Rows, term: Term): Record<MetricId, Numbers> {
+  const all = METRICS.map((metric): [MetricId, Numbers] => [
+    metric.id,
+    {
+      last: metric.of(rows, term.last),
+      prev: metric.of(rows, term.prev),
+      bars: term.bars.map((span) => ({ from: span[0], to: span[1], ...metric.of(rows, span) })),
+    },
+  ]);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- METRICS は、全部の MetricId を 1 つずつ持つ
+  return Object.fromEntries(all) as Record<MetricId, Numbers>;
 }
 
 export function clock(at: number, tz: number): string {

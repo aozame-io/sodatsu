@@ -25,7 +25,8 @@ export function digest(report: Report, page: Page): string {
     titleOf(page, report.pages),
     `${stamp(period.now, period.tz)} 時点。「直近」は ${period.label}。`,
     '',
-    ...(found.length === 0 ? ['大きく変わった数字は無い。'] : []),
+    ...(page.lack === '' ? [] : [page.lack]),
+    ...(found.length === 0 && page.lack === '' ? ['大きく変わった数字は無い。'] : []),
     ...found
       .slice(0, most)
       .map(
