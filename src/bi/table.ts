@@ -35,6 +35,10 @@ export type Table = {
   };
 };
 
+/** 設定の tables に書いた、自分で置いた表の id の始まり。付いてくる表と重ならないようにする */
+export const OWN = 'file:';
+export const isOwnTable = (id: string): boolean => id.startsWith(OWN);
+
 /** 1 つの表で画面に渡す行。新しい方から */
 const MOST = 5000;
 const REPO: Column = { id: 'repo', title: 'リポジトリ', type: 'text' };

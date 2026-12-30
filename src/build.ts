@@ -1,5 +1,6 @@
 /** 設定からレポートの中身を組む。ファイルには書かない。 */
 import { cut, joined, type Table } from './bi/table.ts';
+import { readOwnTables } from './data/ownTables.ts';
 import { messageOf, UsageError } from './errors.ts';
 import { RateLimitError } from './github/client.ts';
 import { worked, loose, missing } from './notes.ts';
@@ -80,6 +81,16 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   );
   const dropped = able.filter((p) => !used.includes(p)).map((p) => p.name);
 
+  // 書き間違いは、GitHub の長い読み込みの前に伝える
+  const files =
+    audience === 'internal'
+      ? await Promise.all(
+          repos.map(({ options: { tables = [] } }, i) =>
+            readOwnTables(tables, config.tz ?? 0, `repos の ${i + 1} 番目`),
+          ),
+        )
+      : [];
+
   const created: number[] = [];
   /** リポジトリごとの、最初の PR を開いた時刻。PR が無ければ null */
   const starts: (number | null)[] = [];
@@ -133,6 +144,11 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const pages = repos.map((repo, i) => pageOf(repo.name, starts[i] ?? null));
   const overview =
     repos.length > 1 ? pageOf(null, starts.every((start) => start === null) ? null : first) : null;
+
+  pages.forEach((page, i) => {
+    addTables(page, files[i]?.tables ?? []);
+    page.notes.push(...(files[i]?.notes ?? []));
+  });
 
   // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ集める。前の指標が読んだものを使い回し、API を一度に呼びすぎない
   for (const plugin of used) {
