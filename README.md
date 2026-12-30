@@ -4,7 +4,7 @@ GitHub のリポジトリの育ち方を分析して、レポートを書き出�
 
 - 1 つのリポジトリでも、複数をまとめてでも使える。
 - 自分の計測やパネルを、プラグインとして同じ画面に埋め込める。
-- 書き出すところまでを受け持つ。どこで配るかは、使う人が決める。
+- 書き出すところまでを受け持つ。どこで配るかは、使う人が決める。静的なファイルとしても、[Cloudflare Workers](#配信するcloudflare-workers) でも配れる。
 
 _sodatsu analyses how your GitHub repositories are developed and writes the report as static files. The report is in Japanese only for now._
 
@@ -124,6 +124,7 @@ export default defineConfig({
 | `maxPulls` | 読む PR の上限。リポジトリごとに、新しい方から。省くと 5000                                            |
 | `maxRows`  | PR 以外の一覧（CI の実行、コメントなど）の、種類ごとの上限。新しい方から。省くと 20000                 |
 | `bucket`   | グラフの区切り。`'hour'`・`'day'`・`'week'`。省くと、期間が 7 日までは時間、120 日までは日、その先は週 |
+| `live`     | Cloudflare Workers に出すときの設定。[配信する](#配信するcloudflare-workers)                           |
 | `digest`   | `digest.txt` に書くレポートの場所と、載せる数の上限。[知らせる](#知らせる)                             |
 
 リポジトリごとの設定:
@@ -439,6 +440,60 @@ steps:
 - できたフォルダの配り方は自由。GitHub Pages に出すなら `actions/upload-pages-artifact` に渡す。Pages は、GitHub Enterprise Cloud の組織で限っているのでなければ、誰でも見られる。
 - 閉じた PR は、最初の 1 回だけ、20 本ずつまとめて読む（GraphQL）。コミットかファイルが 100 を越える PR と、開いている PR は、1 本につき API を 4 回呼ぶ。CI のジョブは、1 つのリポジトリで初回に 100 回まで呼ぶ。Issue を使っていれば、起きたことの一覧を 100 件につき 1 回、`maxRows` まで読む（`without: ['issues']` で外せる）。そのほかに、落ちた回を 150 回まで調べ、1 回につき 1〜2 回と、直したコミット 1 つにつき 1 回呼ぶ（`standard({ without: ['ci-falls'] })` で外せる）。何か月か前の CI は、GitHub の記録で終わりの時刻がずれているので、PR と push の回から先に、300 回までジョブを読んで直す。`github.token` は 1 時間に 1,000 回までなので、PR が多いと初回は途中で止まることがある。控えが残っていれば、次の回は続きから読む。
 - `github.token` では、ほかの非公開リポジトリを読めない。まとめて見るときは、対象の Contents・Pull requests・Actions・Issues を読める GitHub App のトークンか、fine-grained PAT を `GH_TOKEN` に渡す。
+
+## 配信する（Cloudflare Workers）
+
+`--live` を付けると、見るだけのページを、自分の Cloudflare にそのまま出せる形で書く。ボードを作ったり変えたりするボタンは出ない。概要の上に「いまの状況」（既定ブランチの CI、開いている PR、CI が落ちている PR、24 時間でマージした数、最後のリリース）が付き、1 分ごとに変わる。
+
+```sh
+bun run --bun sodatsu build --live   # sodatsu-live/ に書く
+cd sodatsu-live
+bunx wrangler@4 secret put GITHUB_TOKEN   # 初めの 1 回だけ
+bunx wrangler@4 deploy
+```
+
+`wrangler` は Node 22.19 以上で動く。`GITHUB_TOKEN` は、読み取りだけの fine-grained PAT にする。Worker の秘密の値として Cloudflare に置かれ、ページには入らない。
+
+- **見る人が増えても、GitHub を読む回数は増えない。** 読むのは 1 分に 1 回で、リポジトリ 10 個までが 1 回の問い合わせになる。その答えを 1 か所（Durable Object）に置き、全員に同じものを配る。
+- **「いまの状況」のほかの数字は、作ったときのまま。** 新しくするには、CI で決まった時刻に `build --live` と `wrangler deploy` を動かす。新しいレポートが出ると、開いているページに知らせが出る。
+- **読めないときは、前に読めたものを時刻と一緒に出す。** 5 分より古くなると、画面でそう断る。
+
+### 費用
+
+公開向けでは、レポートのファイルは Worker を通らないので、何回開いても無料。Worker を呼ぶのは「いまの状況」で、開いて見ている間、1 人につき 1 分におよそ 1 回。タブを隠している間は読まない。
+
+| プラン        | Worker を呼べる回数                                  | 同時に見続けられる人の目安             |
+| ------------- | ---------------------------------------------------- | -------------------------------------- |
+| 無料          | 1 日 10 万回                                         | 1 日中なら 70 人ほど                   |
+| 有料（月 $5） | 月 1,000 万回まで込み。その先は 100 万回につき $0.30 | 1,000 人が 1 か月ずっとで $10 ほど足す |
+
+目安は、2026 年 12 月の [Cloudflare の料金](https://developers.cloudflare.com/workers/platform/pricing/)から計算したもので、実際の請求では確かめていない。無料の回数を使い切っても、レポートは見られる。「いまの状況」だけが、次の日（UTC）まで読めなくなる。
+
+### Worker の設定
+
+```ts
+live: {
+  name: 'my-dashboard', // Worker の名前。省くと sodatsu
+  access: { team: 'acme', aud: '…' }, // 内側向けのとき
+  wrangler: { routes: [{ pattern: 'dash.example.com', custom_domain: true }] }, // wrangler.jsonc に足すもの
+},
+```
+
+`wrangler.jsonc` は作るたびに書き直すので、足したいものは `live.wrangler` に書く。
+
+### 内側だけに見せる
+
+`audience: 'internal'` では、[Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) を通った人にだけ見せる。`live.access` が無いと、出しても誰にも見せない。PR の題名も「いまの状況」に出る。
+
+1. いちど `wrangler deploy` で出す。この時点では、誰が開いても 403 になる。
+2. Cloudflare の画面で、その Worker の Access を「All traffic」で有効にし、見てよい人を決める。
+3. できた Access のアプリケーションの AUD と、チームの名前（`<チーム>.cloudflareaccess.com`）を `live.access` に書き、作り直して出す。
+
+内側向けでは、レポートのファイルも Worker を通すので、ページを開くのも回数に入る。
+
+### 手元で試す
+
+`sodatsu-live/.dev.vars` に `GITHUB_TOKEN=…` と書き、`bunx wrangler@4 dev` で開く。手元では 1 分ごとの読み直しは自動で動かないので、`curl http://localhost:8787/cdn-cgi/local/scheduled` で動かす。
 
 ## 数え方
 

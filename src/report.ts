@@ -44,4 +44,6 @@ export type Report = {
   /** 落ちたプラグインの、名前と訳。レポートには訳を書かない */
   failures: { plugin: string; error: string }[];
   digest: Digest;
+  /** 見るだけの配信用。画面からボードを変えられなくし、いまの状況を出す */
+  live?: boolean;
 };

@@ -29,7 +29,9 @@ import { AppContext, type Links, shortName } from './context.ts';
 import { Digest } from './digest.tsx';
 import { showPull } from './drawers.ts';
 import { Explore } from './explore.tsx';
+import { FixedBoard } from './fixedBoard.tsx';
 import { Head } from './head.tsx';
+import { LiveCard } from './live.tsx';
 import { PullDrawer } from './parts.tsx';
 import { RepoDigest } from './repoDigest.tsx';
 import { contentsOf } from './sections.ts';
@@ -41,8 +43,10 @@ import { Whole } from './whole.tsx';
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 書き出すときに、同じ版の sodatsu が入れたもの
 const screen = JSON.parse(document.querySelector('#screen')?.textContent ?? '{}') as Screen & {
   links: Links;
+  /** 見るだけの配信か */
+  live: boolean;
 };
-const { repo, links: pages } = screen;
+const { repo, links: pages, live } = screen;
 
 /** 左の一覧の行き先。1 つの場所に、見せ方が 2 つあることもある */
 type Place = {
@@ -74,7 +78,7 @@ const BODIES: Record<PageId, (hash: string) => VNode> = {
   timeline: () => <TimelineView />,
   explore: () => <Explore />,
   report: (hash) => <Whole hash={hash} />,
-  board: (hash) => <BoardView hash={hash} />,
+  board: (hash) => (live ? <FixedBoard hash={hash} /> : <BoardView hash={hash} />),
 };
 
 /** 「指標」の中の節を指すリンク */
@@ -104,6 +108,8 @@ function kept(): View {
     // 選べなくなった長さが残っていても、並べたパネルは捨てない
     const { hours, ...rest } = view;
     const able = screen.choices.windows.some((one) => one === hours);
+    // 見るだけの配信では、残すのは期間だけ。並びは、いつも設定ファイルのものを見せる
+    if (live) return able ? { ...screen.view, hours: Number(hours) } : screen.view;
     return readView(able ? view : { ...rest, hours: screen.view.hours }, screen.choices);
   } catch {
     // 残せない所で開いているか、残した形が、いまのレポートに合わない
@@ -220,7 +226,7 @@ export function App() {
               ? {}
               : { back: { href: pages.home, label: 'まとめ' } })}
             actions={
-              <Muted>{`${date(screen.now, screen.tz)} ${clock(screen.now, screen.tz)} 時点`}</Muted>
+              <Muted>{`${live ? 'レポートは ' : ''}${date(screen.now, screen.tz)} ${clock(screen.now, screen.tz)} 時点`}</Muted>
             }
             {...(links.length < 2 && pages.repos.length === 0
               ? {}
@@ -253,6 +259,7 @@ export function App() {
                   <TermPicker />
                 </Head>
               ) : null}
+              {live && page === 'digest' ? <LiveCard /> : null}
               {tabs.length < 2 ? (
                 <div key={page}>{BODIES[page](hash)}</div>
               ) : (
