@@ -43,6 +43,7 @@ export const agentPulls = definePlugin<Row[]>({
   title: 'PR の通り方',
   icon: CheckCheckIcon,
   group: 'CI と品質',
+  follows: 'all',
   lead: '量ではなく、受け入れられた仕事で見る数字。AI のエージェントが出す PR の研究で使われているものに合わせた。',
   async collect({ repo }) {
     const allPulls = await repo.pulls();

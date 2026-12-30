@@ -6,9 +6,9 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ENOUGH } from '../findings.ts';
 import { compare, compareAll } from '../view/compare.ts';
 import { metricOf, type MetricId, put, show, titleOf as nameOf } from '../view/metrics.ts';
-import { spanName } from '../view/term.ts';
 import type { PanelId } from '../view/view.ts';
 import { useApp, useRepoName } from './context.ts';
+import { byDays } from './paceWords.ts';
 import { chartOf, reposOf, isMetric, pluginOf } from './panelNames.tsx';
 import { HalfBars, PullList, ToneBadge } from './parts.tsx';
 import { copyOf } from './sections.ts';
@@ -157,15 +157,16 @@ function Viewpoints() {
   );
 }
 
-/** レポートの節を、そのまま写す。期間や境目を変えても、この中の数字は変わらない */
+/** レポートの節の写し。境目を変えても、この中の数字は変わらない */
 function Section({ plugin }: { plugin: string }) {
-  const { screen } = useApp();
+  const { screen, term } = useApp();
+  const hours = term.hours ?? screen.choices.hours;
   const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => box.current?.replaceChildren(...copyOf(plugin)), [plugin]);
+  useLayoutEffect(() => box.current?.replaceChildren(...copyOf(plugin, hours)), [plugin, hours]);
   return (
     <Stack gap="s">
       <div ref={box} />
-      <Muted>直近は{spanName(screen.choices.hours)}。上で選んだ期間は効かない</Muted>
+      {term.hours === null ? <Muted>{byDays(hours)}</Muted> : null}
     </Stack>
   );
 }

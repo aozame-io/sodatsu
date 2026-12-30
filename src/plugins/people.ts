@@ -21,6 +21,7 @@ export const people = definePlugin<Data>({
   title: '人と AI',
   icon: UsersIcon,
   group: '人と AI',
+  follows: 'all',
   async collect({ repo }) {
     const merged = mergedOf(await repo.pulls());
     const commits = await repo.commits();

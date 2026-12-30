@@ -28,6 +28,7 @@ export const rework = definePlugin<Data>({
   title: 'やり直し',
   icon: RepeatIcon,
   group: 'CI と品質',
+  follows: 'all',
   async collect({ repo }) {
     const merged = mergedOf(await repo.pulls());
     return {

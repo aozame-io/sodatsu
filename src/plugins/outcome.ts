@@ -34,6 +34,7 @@ export const outcome = definePlugin<Data>({
   title: 'アウトカム',
   icon: StarIcon,
   group: 'Issue と反応',
+  follows: 'all',
   async collect({ repo, period }) {
     const { npm } = repo.options;
     const issues = await repo.issues();

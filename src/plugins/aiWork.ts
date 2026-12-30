@@ -190,6 +190,7 @@ export const aiWork = (labels: AiLabels = {}): Plugin<Row[]> =>
     title: 'AI の作業',
     icon: SparklesIcon,
     group: '人と AI',
+    follows: 'all',
     lead: '時間は、測って記録したものだけ。記録の無い PR を、コミットの間隔からの推定で埋めることはしない。',
     collect: ({ repo, period }) => rowsOf(repo, period, labels),
     panels(rows) {
@@ -259,6 +260,7 @@ export const aiModels = (labels: AiLabels = {}): Plugin<Row[]> =>
     title: 'AI のモデルごと',
     icon: ComponentIcon,
     group: '人と AI',
+    follows: 'all',
     lead: 'モデルの良し悪しの表ではない。使った時期も、任せた仕事も違う。',
     collect: ({ repo, period }) => rowsOf(repo, period, labels),
     panels(rows) {

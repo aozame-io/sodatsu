@@ -66,6 +66,7 @@ export const issues = definePlugin<Data>({
   title: 'Issue とマイルストーン',
   icon: BugIcon,
   group: 'Issue と反応',
+  follows: 'all',
   lead: 'Issue と PR のつながりは、PR の本文の「Closes #12」などで見る。画面の横の欄や、コミットの文だけでつないだものは分からない。',
   async collect({ repo }) {
     const allIssues = await repo.data.issues();

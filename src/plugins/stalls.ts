@@ -95,6 +95,7 @@ export const stalls = definePlugin<Data>({
   title: 'マージの停滞',
   icon: PauseIcon,
   group: '速さ',
+  follows: 'all',
   lead: 'PR が開いてから入るまでの時間を、CI の記録から分かる状態に分ける。レビュー待ちとマージ待ちは、記録だけでは分けられない。',
   async collect({ repo, period }) {
     const [pulls, runs, mainRuns, red] = [

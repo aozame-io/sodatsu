@@ -2,7 +2,8 @@ import type { Finding } from '../plugin.ts';
 /** 変わった所だけの、短い知らせの文面。送ることはしない。どこへどう送るかは、使う側が決める。 */
 import type { Page, Report } from '../report.ts';
 import { stamp } from '../time.ts';
-import { MARK, titleOf } from './html.ts';
+import { MARK } from './changes.ts';
+import { titleOf } from './html.ts';
 
 export type Digest = {
   /** レポートを置いた場所。書くと、文面の最後に付く */

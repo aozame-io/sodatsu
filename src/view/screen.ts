@@ -24,8 +24,8 @@ export type Screen = Counted & {
   choices: Choices & { windows: readonly number[] };
   /** 種類ごとの、一発で通った割合。全期間 */
   viewpoints: { name: string; value: number | null; count: number }[];
-  /** 画面の数字に無い「変わった所」。自作のプラグインのものも入る。group は、言ったプラグインの分類 */
-  findings: (Finding & { group: string })[];
+  /** 期間（Term の key）ごとの、画面の数字に無い「変わった所」。自作のプラグインのものも入る。group は、言ったプラグインの分類 */
+  findings: Record<string, (Finding & { group: string })[]>;
   /** 入った PR が開いていた時間の内訳（%）。大きい順。「マージの停滞」の節の表と同じ数字 */
   spent: { state: string; share: number }[];
   /** 読むときの注意の数 */
@@ -76,25 +76,27 @@ function spentOf(sections: readonly Pick<Section, 'plugin' | 'panels'>[]): Scree
     .toSorted((a, b) => b.share - a.share);
 }
 
+/** 画面で選べる長さ */
+export const windowsOf = (
+  { bucket, now }: Period,
+  view: Pick<View, 'hours'>,
+  choices: Choices,
+): number[] =>
+  [...new Set([...reaching(WINDOWS[bucket], choices.since, now), choices.hours, view.hours])]
+    .filter((hours) => hours >= choices.min)
+    .toSorted((a, b) => a - b);
+
 export function screenOf(
   rows: Rows,
   period: Period,
   view: View,
   choices: Choices,
-  findings: readonly Finding[],
+  findings: Readonly<Record<string, readonly Finding[]>>,
   sections: readonly Pick<Section, 'plugin' | 'group' | 'panels'>[],
   notes: number,
   members: Screen['members'] = [],
 ): Screen {
-  const windows = [
-    ...new Set([
-      ...reaching(WINDOWS[period.bucket], choices.since, rows.now),
-      choices.hours,
-      view.hours,
-    ]),
-  ]
-    .filter((hours) => hours >= choices.min)
-    .toSorted((a, b) => a - b);
+  const windows = windowsOf(period, view, choices);
   const own = METRICS.map((metric) => titleOf(metric, rows.branch));
   return {
     repo: rows.repo,
@@ -111,15 +113,20 @@ export function screenOf(
     viewpoints: [...Map.groupBy(rows.pulls, (pr) => pr.viewpoint)]
       .map(([name, pulls]) => ({ name, ...share(pulls.map((pr) => pr.firstPass)) }))
       .toSorted((a, b) => (a.value ?? 0) - (b.value ?? 0)),
-    findings: findings
-      .filter(
-        ({ tone, text }) =>
-          tone !== 'thin' && !own.some((title) => text.startsWith(`${title}が、`)),
-      )
-      .map((finding) => ({
-        ...finding,
-        group: sections.find(({ plugin }) => plugin === finding.plugin)?.group ?? OTHER,
-      })),
+    findings: Object.fromEntries(
+      Object.entries(findings).map(([key, list]) => [
+        key,
+        list
+          .filter(
+            ({ tone, text }) =>
+              tone !== 'thin' && !own.some((title) => text.startsWith(`${title}が、`)),
+          )
+          .map((finding) => ({
+            ...finding,
+            group: sections.find(({ plugin }) => plugin === finding.plugin)?.group ?? OTHER,
+          })),
+      ]),
+    ),
     spent: spentOf(sections),
     notes,
     rows: choices.rows ? rows : null,

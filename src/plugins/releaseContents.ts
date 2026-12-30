@@ -83,6 +83,7 @@ export const releaseContents = definePlugin<Data>({
   title: 'リリースの中身',
   icon: TagIcon,
   group: 'リリース',
+  follows: 'all',
   lead: 'PR は、マージの後で最初に出たリリースに入れる。版の系列が 2 つ以上あっても、時刻だけで分ける。',
   async collect({ repo, period }) {
     const { source, unread, list: releases } = await readReleases(repo);

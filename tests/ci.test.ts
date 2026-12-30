@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { checksOf, linksOf } from '../src/github/links.ts';
 import type { Pull } from '../src/github/pulls.ts';
 import { lastOf, redSpans } from '../src/github/runs.ts';
-import { idleOf, spread } from '../src/plugins/ciTime.ts';
+import { idleOf, spread } from '../src/plugins/ciJobs.ts';
 
 describe('CI', () => {
   const run = (

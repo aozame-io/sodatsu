@@ -76,6 +76,7 @@ export const direct = definePlugin<Data>({
   title: 'PR を使わずに入れた変更',
   icon: LogInIcon,
   group: 'レビューと PR',
+  follows: 'term',
   lead: 'PR を通すほうが良い、という数字ではない。PR の数字に入っていない分が、どれだけあるかを見る。',
   async collect({ repo }) {
     const pulls = await repo.pulls();

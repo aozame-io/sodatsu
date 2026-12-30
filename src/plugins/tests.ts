@@ -32,6 +32,7 @@ export const tests = definePlugin<Data>({
   title: 'テストとカバレッジ',
   icon: FlaskIcon,
   group: 'CI と品質',
+  follows: 'term',
   lead: 'カバレッジは、テストが通った行の割合。高くても、結果を正しく確かめているとは限らない。',
   async collect({ repo, period }) {
     const allResults = await repo.data.results();
@@ -63,9 +64,10 @@ export const tests = definePlugin<Data>({
         ),
       flaky: flakyOf(all),
       slow: slowOf(recent.length > 0 ? recent : ran),
+      slowIn: recent.length > 0 ? `直近${period.label}` : '全期間',
     };
   },
-  panels({ main, read, runs, coverage, flaky, slow }, { repo, period }) {
+  panels({ main, read, runs, coverage, flaky, slow, slowIn }, { repo, period }) {
     if (read === 0) return [];
     const where = main ? `${repo.branch} の` : '全部のブランチの';
     const panels: Panel[] = [];
@@ -163,7 +165,7 @@ export const tests = definePlugin<Data>({
     if (slow.length > 0)
       panels.push({
         type: 'table',
-        title: '時間のかかるテスト',
+        title: `時間のかかるテスト（${slowIn}）`,
         head: ['テスト', '中央値（秒）', '走った回数'],
         rows: slow.map(({ name, seconds, runs: count }) => [
           name,

@@ -2,7 +2,8 @@ import type { Cell, Finding, Panel } from '../plugin.ts';
 /** 同じ数字の文章。CI の Summary やチャットに貼る。 */
 import type { Page, Report } from '../report.ts';
 import { stamp } from '../time.ts';
-import { byRepo, MARK, readingOf, titleOf } from './html.ts';
+import { byRepo, MARK } from './changes.ts';
+import { readingOf, titleOf } from './html.ts';
 
 const cell = (value: Cell, unit = ''): string => {
   if (value === null) return '—';
