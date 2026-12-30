@@ -1,14 +1,14 @@
-/** PR の状態（pulls）と、Issue の状態（issue-states） */
+/** PR の状態（pulls） */
 import { describe, expect, test } from 'bun:test';
 
 import type { ReviewData } from '../src/data/types.ts';
-import { issueStates, pulls, type Run } from '../src/index.ts';
+import { pulls, type Run } from '../src/index.ts';
 import { periodOf } from '../src/period.ts';
 import { grid } from '../src/plugins/shared.ts';
 import { ciOf, type Signs, verdictOf, waitOf } from '../src/plugins/waiting.ts';
 import { DAY, HOUR } from '../src/time.ts';
 import { ago, type FakePull, NOW } from './fakeGitHub.ts';
-import { page, panelsOf, rows, stat } from './page.ts';
+import { page, panelsOf, rows, stat, table } from './page.ts';
 
 const run = (sha: string, workflow: string, conclusion: string) =>
   ({ sha, workflow, conclusion }) as Run;
@@ -129,80 +129,52 @@ test('PR の状態: 開いているものだけを、長く動いていない順
   expect(texts.join('')).toContain('の時点の状態');
 });
 
-describe('Issue の状態', () => {
-  const person = (login: string, type = 'User') => ({ login, type });
-  const issue = (number: number, opened: number, closed: number | null, more = {}) => ({
-    number,
-    state: closed === null ? 'open' : 'closed',
-    created_at: ago(opened),
-    updated_at: ago(closed ?? opened),
-    closed_at: closed === null ? null : ago(closed),
-    user: person('aki'),
-    comments: 0,
-    labels: [],
-    ...more,
-  });
-  const said = (id: number, number: number, login: string, at: number, type = 'User') => ({
-    id,
-    user: person(login, type),
-    created_at: ago(at),
-    issue_url: `https://api.github.com/repos/acme/web/issues/${number}`,
-  });
-  const read = () =>
-    page(
-      { pulls: [{ title: 'a', opened: 40, body: 'Closes #12' }] },
-      issueStates,
-      {
-        issues: [
-          issue(11, 48, 12, { state_reason: 'completed' }),
-          issue(12, 40, null, { labels: [{ name: 'bug' }], comments: 2 }),
-          issue(13, 10, null, { comments: 2 }),
-          issue(14, 9, null, { comments: 3 }),
-          issue(15, 8, 6, { state_reason: 'not_planned' }),
-        ],
-        // 12 は本人とボットだけ、13 は 4 時間後に返事、14 は 1 つしか読めていない
-        'issues/comments': [
-          said(1, 12, 'aki', 39),
-          said(2, 12, 'helper[bot]', 38, 'Bot'),
-          said(3, 13, 'ben', 6),
-          said(4, 13, 'ben', 5),
-          said(5, 14, 'aki', 8),
-        ],
-      },
-      { bucket: 'hour' },
-    );
-
-  test('返事が無いのは、ほかの人が書いていないと言い切れるものだけ', async () => {
-    const got = await read();
-    expect(stat(got, '開いている Issue')).toBe(3);
-    expect(stat(got, '返事の無い Issue')).toBe(1);
-    expect(rows(got, '返事の無い Issue')).toEqual([['#12', '40時間', '40時間', 1]]);
-    expect(stat(got, '最初の返事まで')).toBe(4);
-  });
-
-  test('開いた数と閉じた数、閉じるまでの時間、ラベル', async () => {
-    const got = await read();
-    expect(stat(got, '開いた Issue')).toBe(3);
-    expect(stat(got, '閉じた Issue')).toBe(2);
-    expect(stat(got, '閉じるまでの時間')).toBe(0.8);
-    const labels = panelsOf(got).find((p) => p.type === 'bars' && p.title.includes('ラベル'));
-    expect(labels).toMatchObject({
-      points: [
-        { label: 'ラベル無し', value: 2 },
-        { label: 'bug', value: 1 },
+test('PR の表: 全部の PR、開いているもの、動き', async () => {
+  const got = await page(
+    {
+      pulls: [
+        { title: 'a', opened: 48, merged: 24, labels: ['bug', 'ui'] },
+        { title: 'b', opened: 36, body: 'Closes #9', mergeable: 'dirty' },
       ],
-    });
-    // 棒を全部足すと、件数に戻る
-    const bars = panelsOf(got).flatMap((p) =>
-      p.type === 'bars' && p.title.includes('ごとの、開いた') ? [p.points] : [],
-    )[0];
-    expect(bars?.reduce((n, { value }) => n + value, 0)).toBe(5);
-  });
+    },
+    pulls,
+    {
+      'pulls/1/reviews': [
+        { id: 1, state: 'APPROVED', user: { login: 'ben', type: 'User' }, submitted_at: ago(25) },
+      ],
+    },
+  );
+  expect(table(got, 'pulls')).toMatchObject([
+    { number: 1, state: '入った', wait: 1440, labels: 'bug、ui', reviewed: true },
+    { number: 2, state: '開いている', wait: null, merged: null, reviewed: false },
+  ]);
+  expect(table(got, 'open-pulls')).toMatchObject([
+    {
+      number: 2,
+      wait: 'コンフリクト',
+      age: 1.5,
+      closes: 1,
+      url: 'https://github.com/acme/web/pull/2',
+    },
+  ]);
+  expect(table(got, 'pull-moves').map(({ number, what }) => [number, what])).toEqual([
+    [1, '開いた'],
+    [1, 'マージした'],
+    [2, '開いた'],
+  ]);
+  // 人ごとに数えられる列は入れない
+  expect(JSON.stringify(got.tables)).not.toContain('someone');
+});
 
-  test('Issue が無ければ、何も出さない', async () => {
-    const got = await page({ pulls: [{ title: 'a', opened: 4 }] }, issueStates, { issues: [] });
-    expect(got.sections).toEqual([]);
-  });
+test('表は、公開のレポートに入れない', async () => {
+  const got = await page(
+    { pulls: [{ title: '秘密', opened: 5 }] },
+    pulls,
+    {},
+    { audience: 'public' },
+  );
+  expect(got.sections).toHaveLength(1);
+  expect(got.tables).toEqual([]);
 });
 
 test('開いて 1 日に届かない PR だけなら、長さを 0日ではなく時間で出す', async () => {

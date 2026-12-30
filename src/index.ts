@@ -52,7 +52,6 @@ export {
   outcome,
   output,
   people,
-  pullTable,
   pulls,
   releaseContents,
   requests,
