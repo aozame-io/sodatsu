@@ -56,7 +56,7 @@ export const outcome = definePlugin<Data>({
         type: 'stat',
         label: `${data.npm} のダウンロード`,
         value: data.downloads,
-        hint: 'npm が数え終えた日まで。長くて 540 日',
+        hint: 'npm が数え終えた日まで。長くて 540 日。CI や写しを置くサーバーの取得も入るので、使っている人の数ではない',
       });
     return panels;
   },

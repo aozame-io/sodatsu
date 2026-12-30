@@ -143,6 +143,13 @@ describe('速さ', () => {
     expect(stat(ran.page, '次の')).toBeUndefined();
   });
 
+  test('急に増えたら、前の回から出した見込みを出さない', async () => {
+    const daily = Array.from({ length: 6 }, (_, day) => pull(day * 24 + 25));
+    const { page } = await run({ pulls: [...daily, ...Array.from({ length: 9 }, () => pull(3))] });
+    expect(stat(page, '直近')).toBe(9);
+    expect(stat(page, '次の')).toBeUndefined();
+  });
+
   test('最初の PR より前にかかる期間は、少ない回として数えない', async () => {
     const { page } = await run({ pulls: [pull(1), pull(30), pull(60)] });
     expect(table(page, '24時間ずつの速さ')?.map(([, count]) => count)).toEqual([1, 1]);

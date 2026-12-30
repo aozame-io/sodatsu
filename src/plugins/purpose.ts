@@ -4,7 +4,7 @@ import { type Category, categoryOf, defaultCategories, GENERATED, TESTS } from '
 
 export const REST = 'その他';
 const FEATURE = '新しい機能';
-const FIX = '直し';
+export const FIX = '直し';
 const CARE = '保守と改善';
 const DOC = 'ドキュメント';
 export const PURPOSES = [FEATURE, FIX, CARE, DOC];
