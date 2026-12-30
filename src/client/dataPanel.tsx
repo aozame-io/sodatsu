@@ -46,7 +46,10 @@ export function DataPanel({ query, panel, filters, onNarrow }: Props) {
       const hasTime = query.time !== null && (query.time ?? now.from.time) !== undefined;
       return {
         answer: now,
-        ...(hasTime ? { before: ask({ ...term, last: term.prev }) } : {}),
+        // グラフに重ねるのは、query の compare で選んだときだけ
+        ...(hasTime && (look === 'number' || look === 'table')
+          ? { before: ask({ ...term, last: term.prev }) }
+          : {}),
         source: { table: now.from },
       };
     } catch (error) {
