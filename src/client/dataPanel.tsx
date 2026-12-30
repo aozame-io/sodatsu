@@ -8,10 +8,12 @@ import type { Filter, Query } from '../bi/query.ts';
 import { apart } from '../bi/shape.ts';
 import type { Table } from '../bi/table.ts';
 import { messageOf } from '../errors.ts';
+import { split } from '../view/narrow.ts';
 import type { PanelPlace } from '../view/view.ts';
 import { useApp } from './context.ts';
 import { Drill } from './drill.tsx';
 import { Look } from './looks.tsx';
+import { Missed } from './missed.tsx';
 import { type Opened, openedOf } from './opened.ts';
 import { SaveMenu } from './saveMenu.tsx';
 
@@ -55,6 +57,7 @@ export function DataPanel({ query, panel, filters, onNarrow }: Props) {
   ];
   return (
     <Stack gap="s">
+      <Missed filters={split(now.from, filters).misses} />
       <div ref={box}>
         <Look
           {...got}

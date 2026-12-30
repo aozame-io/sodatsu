@@ -86,6 +86,11 @@ export const windowsOf = (
     .filter((hours) => hours >= choices.min)
     .toSorted((a, b) => a - b);
 
+export const viewpointsOf = (rows: Rows): Screen['viewpoints'] =>
+  [...Map.groupBy(rows.pulls, (pr) => pr.viewpoint)]
+    .map(([name, pulls]) => ({ name, ...share(pulls.map((pr) => pr.firstPass)) }))
+    .toSorted((a, b) => (a.value ?? 0) - (b.value ?? 0));
+
 export function screenOf(
   rows: Rows,
   period: Period,
@@ -111,9 +116,7 @@ export function screenOf(
     numbers: Object.fromEntries(
       windows.map((hours) => [hours, numbersOf(rows, termOf(rows.now, hours))]),
     ),
-    viewpoints: [...Map.groupBy(rows.pulls, (pr) => pr.viewpoint)]
-      .map(([name, pulls]) => ({ name, ...share(pulls.map((pr) => pr.firstPass)) }))
-      .toSorted((a, b) => (a.value ?? 0) - (b.value ?? 0)),
+    viewpoints: viewpointsOf(rows),
     findings: Object.fromEntries(
       Object.entries(findings).map(([key, list]) => [
         key,

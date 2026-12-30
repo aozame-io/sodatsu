@@ -1,10 +1,10 @@
 /** 選んだ期間の数字を、画面の中で数える。長さで選ぶ期間の数字は、書き出すときに入れてある。 */
-import { rowsIn } from '../view/merge.ts';
-import { numbersOf } from '../view/metrics.ts';
-import type { Rows } from '../view/rows.ts';
-import type { Screen } from '../view/screen.ts';
-import { spentIn, tailIn } from '../view/spent.ts';
-import type { Term } from '../view/term.ts';
+import { rowsIn } from './merge.ts';
+import { numbersOf } from './metrics.ts';
+import type { Rows } from './rows.ts';
+import type { Screen } from './screen.ts';
+import { spentIn, tailIn } from './spent.ts';
+import type { Term } from './term.ts';
 
 const counted = <T extends Screen>(screen: T, rows: Rows, term: Term): T => ({
   ...screen,

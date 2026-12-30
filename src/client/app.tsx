@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { rec } from '../json.ts';
 import { readPanels } from '../view/boards.ts';
+import { countIn } from '../view/count.ts';
 import { clock, date } from '../view/metrics.ts';
 import type { PullRow } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
@@ -36,7 +37,6 @@ import { LiveCard } from './live.tsx';
 import { PullDrawer } from './parts.tsx';
 import { RepoDigest } from './repoDigest.tsx';
 import { contentsOf } from './sections.ts';
-import { countIn } from './term.ts';
 import { TermPicker } from './termPicker.tsx';
 import { TimelineView } from './timeline.tsx';
 import { Whole } from './whole.tsx';
