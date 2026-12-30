@@ -6,7 +6,6 @@ import {
   boardsText,
   changePanel,
   copyPanel,
-  FIRST,
   freeName,
   keyed,
   NONE,
@@ -16,8 +15,8 @@ import {
   removeBoard,
   returnBoard,
   returnPanel,
-  readyFor,
 } from '../src/view/boards.ts';
+import { FIRST, readyFor } from '../src/view/ready.ts';
 import { screenOf } from '../src/view/screen.ts';
 import { keyOf, panelsOf, readView, type View, viewText } from '../src/view/view.ts';
 import { choices, period, rowsOf } from './rows.ts';
@@ -132,13 +131,23 @@ test.each([
   ['公開向け', { ...choices, rows: false }],
   ['まとめ', { ...choices, many: true }],
 ])('付いてくるボードは、%s のページで出せるパネルだけになる', (_, able) => {
-  const ready = readyFor(able);
+  const ready = readyFor(able, []);
   expect(ready.length).toBeGreaterThan(0);
   ready.forEach(({ panels }) => {
     const ids = panels.map(({ id }) => id);
     expect(ids.filter((id) => !panelsOf(able).includes(id))).toEqual([]);
     expect(new Set(ids).size).toBe(ids.length);
   });
+});
+
+test('表から作るパネルは、その表に行があるときだけ、付いてくるボードに出る', () => {
+  const idsOf = (rows: string[][], able = choices): string[] =>
+    readyFor(able, [{ id: 'open-pulls', title: '', about: '', columns: [], rows }])
+      .flatMap(({ panels }) => panels.map(({ id }) => id))
+      .filter((id) => id.startsWith('data:'));
+  expect(idsOf([['レビュー']])).toEqual(['data:open-pulls']);
+  expect(idsOf([])).toEqual([]);
+  expect(idsOf([['レビュー']], { ...choices, rows: false })).toEqual([]);
 });
 
 describe('設定に書くパネル', () => {

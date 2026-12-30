@@ -28,15 +28,12 @@ import type { Filter } from '../bi/query.ts';
 import {
   addBoard,
   type Board,
-  FIRST,
-  isReady,
   NAME_LIMIT,
   putBoard,
-  type Ready,
-  readyFor,
   removeBoard,
   returnBoard,
 } from '../view/boards.ts';
+import { FIRST, isReady, type Ready, readyFor } from '../view/ready.ts';
 import { type View, viewText } from '../view/view.ts';
 import { BoardBody } from './boardBody.tsx';
 import { useApp } from './context.ts';
@@ -65,7 +62,7 @@ export function BoardView({ hash }: { hash: string }) {
     panels: view.panels,
     ...(view.filters === undefined ? {} : { filters: view.filters }),
   };
-  const ready = readyFor(screen.choices);
+  const ready = readyFor(screen.choices, screen.tables);
   const all: (Board & { about?: string })[] = [
     first,
     ...ready.map((one) => ({
