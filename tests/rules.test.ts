@@ -92,6 +92,7 @@ describe('変わった所', () => {
     expect(change({ ...base, last: side(70), prev: side(80) }, '7日')?.tone).toBe('bad');
     expect(change({ ...base, last: side(90), prev: side(80) }, '7日')).toEqual({
       tone: 'good',
+      compared: true,
       text: '割合が、80%から90%に上がった（直近7日 20 本、その前 20 本）。',
     });
   });

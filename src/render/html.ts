@@ -191,7 +191,7 @@ const placeIn =
 function findingsOf(page: Page, all: readonly Page[], links: Links): ComponentChild {
   const { groups, rest } = byRepo(page, all);
   let body: ComponentChild = listOf(page.findings, placeIn(page.sections));
-  if (page.findings.length === 0) body = h(Muted, null, '大きく変わった数字は無い。');
+  if (page.findings.length === 0) body = h(Muted, null, page.lack || '大きく変わった数字は無い。');
   else if (page.repo === null)
     body = [
       ...groups.flatMap(({ repo, findings }) => {
@@ -202,6 +202,7 @@ function findingsOf(page: Page, all: readonly Page[], links: Links): ComponentCh
       }),
       rest === '' ? null : h(Muted, null, rest),
     ];
+  else if (page.lack !== '') body = [h(Muted, null, page.lack), body];
   return h(
     Stack,
     { gap: 'm' },

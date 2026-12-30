@@ -5,6 +5,7 @@ import {
   BUCKET_MS,
   floor,
   short,
+  stamp,
   steps,
   WINDOW_LABEL,
   WINDOW_MS,
@@ -41,6 +42,18 @@ export function periodOf(now: number, tz: number, bucket: Bucket): Period {
 
 export const inside = (at: number | null, [from, to]: Span): boolean =>
   at !== null && at > from && at <= to;
+
+/** データの始まりの時刻として見せる細かさ。公開のレポートに、PR の時刻そのものは入れない */
+export const startOf = (first: number, tz: number): number => floor(first, 'hour', tz);
+
+/** その前の期間の、これより多くが欠けていたら比べない */
+const MISSING = 0.1;
+/** その前の期間に、データの始まりより前がどれだけ入るかを見て、比べられないならその訳。比べられるなら空 */
+export function lackOf(prev: Span, first: number, tz: number, before: string): string {
+  if (first - prev[0] <= (prev[1] - prev[0]) * MISSING) return '';
+  const [, month, day] = stamp(first, tz).slice(0, 10).split('-').map(Number);
+  return `PR は ${month}/${day} からで、${before}のデータがそろっていないので、まだ比べられない。`;
+}
 
 export type Point = { label: string; value: number };
 /** 時刻のあるものを、グラフの区切りごとに分ける。何も無かった区切りも、空のまま並べる */

@@ -44,6 +44,6 @@ export const rowsOf = (more: Partial<Rows>): Rows => ({
 });
 
 export const period = periodOf(NOW, 0, 'hour');
-export const choices = choicesOf(period, true, ['output']);
+export const choices = choicesOf(period, true, ['output'], NOW - 6 * 24 * HOUR);
 export const screen = (rows: Rows) =>
   screenOf(rows, period, readView({}, choices), choices, [], [], 0);

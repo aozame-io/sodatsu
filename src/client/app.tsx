@@ -22,6 +22,7 @@ import { rec } from '../json.ts';
 import { clock, date } from '../view/metrics.ts';
 import type { PullRow } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
+import { type Days, readDays, termOf, termOfDays } from '../view/term.ts';
 import { type PageId, readView, type View } from '../view/view.ts';
 import { BoardView } from './board.tsx';
 import { AppContext, type Links, shortName } from './context.ts';
@@ -32,6 +33,7 @@ import { Head } from './head.tsx';
 import { PullDrawer } from './parts.tsx';
 import { RepoDigest } from './repoDigest.tsx';
 import { contentsOf } from './sections.ts';
+import { countIn } from './term.ts';
 import { TimelineView } from './timeline.tsx';
 import { Whole } from './whole.tsx';
 
@@ -81,13 +83,27 @@ const WORDS = [ja, chartsJa, dashboardJa];
 /** サイドバーの幅と開閉を残す名前。同じレポートのページでそろえ、同じ場所に置いたほかのレポートとは分ける */
 const LAYOUT = `sodatsu:${pages.repos.length === 0 ? repo : pages.repos.map(({ name }) => name).join(' ')}`;
 const KEY = `sodatsu:view:${repo ?? pages.repos.map(({ name }) => name).join(' ')}`;
+/** 日で決めた期間は、開いているタブの間だけ残す。次の日に開いて、古い期間のままだと気づきにくいため */
+const DAYS = `${LAYOUT}:days`;
+function keptDays(): Days | null {
+  try {
+    return screen.rows === null
+      ? null
+      : readDays(JSON.parse(sessionStorage.getItem(DAYS) ?? 'null'), screen);
+  } catch {
+    return null;
+  }
+}
 function kept(): View {
   try {
     const text = localStorage.getItem(KEY);
     if (text === null) return screen.view;
     // 見る人の立場（role）を選べたころに残した形も、並べたパネルごと読む
     const { role: _, ...view } = rec(JSON.parse(text));
-    return readView(view, screen.choices);
+    // 選べなくなった長さが残っていても、並べたパネルは捨てない
+    const { hours, ...rest } = view;
+    const able = screen.choices.windows.some((one) => one === hours);
+    return readView(able ? view : { ...rest, hours: screen.view.hours }, screen.choices);
   } catch {
     // 残せない所で開いているか、残した形が、いまのレポートに合わない
     return screen.view;
@@ -128,6 +144,7 @@ export function App() {
   const [hash, setHash] = useState(location.hash);
   const [theme, setTheme] = useState(themeNow);
   const [view, setView] = useState(kept);
+  const [days, setDays] = useState(keptDays);
   const [pull, setPull] = useState<PullRow | null>(null);
   useEffect(() => {
     const go = (): void => {
@@ -142,13 +159,28 @@ export function App() {
       watch.disconnect();
     };
   }, []);
-  const app = useMemo(
-    () => ({
-      screen,
+  const app = useMemo(() => {
+    const term =
+      days === null ? termOf(screen.now, view.hours) : termOfDays(days, screen.now, screen.tz);
+    const pickDays = (next: Days | null): void => {
+      setDays(next);
+      try {
+        if (next === null) sessionStorage.removeItem(DAYS);
+        else sessionStorage.setItem(DAYS, JSON.stringify(next));
+      } catch {
+        // 残せない所で開いている。その場では使える
+      }
+    };
+    return {
+      screen: countIn(screen, term),
+      term,
+      days,
+      pickDays,
       links: pages,
       view,
       saveView: (next: View) => {
         setView(next);
+        if (next.hours !== view.hours) pickDays(null);
         try {
           localStorage.setItem(KEY, JSON.stringify(next));
         } catch {
@@ -159,9 +191,8 @@ export function App() {
         setPull(next);
         showPull();
       },
-    }),
-    [view],
-  );
+    };
+  }, [view, days]);
   const page =
     (isSection(hash) && view.pages.includes('report')
       ? 'report'

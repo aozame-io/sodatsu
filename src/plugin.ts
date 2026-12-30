@@ -53,6 +53,8 @@ export const OTHER = 'そのほか';
 export type Finding = {
   text: string;
   tone: 'good' | 'bad' | 'neutral' | 'thin';
+  /** 直近とその前を比べて言ったもの。その前のデータがそろっていなければ、レポートに出さない */
+  compared?: true;
   /** 言ったプラグインの名前。書かなくてよい。レポートを作るときに付く */
   plugin?: string;
 };

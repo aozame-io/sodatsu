@@ -22,7 +22,7 @@ export const pluginOf = (id: PanelId): string | null =>
   id.startsWith('report:') ? id.slice(7) : null;
 const TITLES: Readonly<Record<string, string>> = {
   changes: '変わった所',
-  falls: '直近で落ちた PR',
+  falls: '期間の中で落ちた PR',
   viewpoints: '種類ごとの、一発で通った割合',
 };
 export function titleOf(id: PanelId, branch: string): string {

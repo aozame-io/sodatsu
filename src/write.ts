@@ -37,6 +37,7 @@ const plain = (page: Page) => ({
   repo: page.repo,
   findings: page.findings,
   notes: page.notes,
+  lack: page.lack,
   sections: page.sections.map(({ plugin, title, failed, panels }) => ({
     plugin,
     title,
