@@ -38,12 +38,22 @@ type Data = {
   pass: { judged: number; passed: number; hidden: number };
 };
 
-/** 最初に落ちたジョブの、落ちた手順。落ちた手順が残っていなければ、ジョブの名前 */
+/**
+ * 最初に落ちたジョブの、落ちた手順。落ちた手順が残っていなければ、ジョブの名前。
+ * 時間切れなどで打ち切られたジョブは、落ちた手順が残らない。その後に始まったジョブだけが落ちていれば、
+ * それは「全部通ったか」を見るジョブなので、打ち切られたジョブの名前にする
+ */
 export function stepOf({ jobs }: FirstTry): string {
   const failed = jobs
     .filter((job) => job.conclusion === 'failure')
     .toSorted((a, b) => a.end - b.end);
-  const job = failed.find(({ failedStep }) => failedStep !== null) ?? failed[0];
+  const [first] = failed;
+  const stopped = jobs
+    .filter((job) => job.conclusion === 'cancelled' || job.conclusion === 'timed_out')
+    .toSorted((a, b) => a.end - b.end)
+    .find((job) => first === undefined || job.end <= first.start);
+  if (stopped !== undefined) return `${stopped.name}（打ち切り）`;
+  const job = failed.find(({ failedStep }) => failedStep !== null) ?? first;
   return job?.failedStep ?? job?.name ?? '手順が分からない';
 }
 

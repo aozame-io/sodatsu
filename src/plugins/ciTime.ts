@@ -2,7 +2,7 @@ import { ClockIcon } from '@najimu/icons/preact';
 
 import { type Change, changes } from '../findings.ts';
 import type { Repo } from '../github/repo.ts';
-import type { Job, Run } from '../github/runs.ts';
+import { type Job, lastOf, type Run } from '../github/runs.ts';
 import { median, percent, quantile, round1, sum } from '../math.ts';
 import { inside, type Period, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
@@ -69,7 +69,7 @@ async function detailOf(repo: Repo, runs: readonly Run[], span: Span): Promise<D
   const jobs = await repo.jobs(chosen);
   return chosen.map((run, i) => {
     const ran = (jobs[i] ?? []).filter((job) => job.conclusion === 'success');
-    const end = Math.max(...ran.map((job) => job.end));
+    const end = lastOf(ran)?.end;
     return {
       idle: idleOf(run.start, run.end, ran) / 1000,
       jobs: ran.map((job) => ({
