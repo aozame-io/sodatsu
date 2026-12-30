@@ -1,5 +1,6 @@
 /** 画面の形。設定ファイルの view と、見る人が画面の上で変えたものは、どちらもこれ。 */
-import { type Filter, readFilters } from '../bi/query.ts';
+import type { Filter } from '../bi/query.ts';
+import { readFilters } from '../bi/readQuery.ts';
 import { LIMITS, type Limits } from '../findings.ts';
 import { rec } from '../json.ts';
 import { type Asked, isOwn, type OwnId, readAsked } from './asked.ts';

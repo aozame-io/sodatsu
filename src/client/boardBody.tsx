@@ -20,10 +20,12 @@ import {
 } from '@najimu/ui/preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
+import { narrowed } from '../bi/filter.ts';
 import type { Filter } from '../bi/query.ts';
 import { changePanel, copyPanel, keyed, returnPanel } from '../view/boards.ts';
 import { spanName } from '../view/term.ts';
 import { keyOf, type PanelPlace, panelsOf } from '../view/view.ts';
+import { BoardFilters } from './boardFilters.tsx';
 import { shortName, useApp } from './context.ts';
 import { Panel } from './panel.tsx';
 import { aboutOf, isMetric, nameFor, placeOf, pluginOf, titleOf } from './panelNames.tsx';
@@ -36,6 +38,7 @@ type Props = {
   filters: readonly Filter[];
   editing: boolean;
   onChange: (panels: readonly PanelPlace[]) => void;
+  onFilters: (filters: Filter[]) => void;
 };
 
 /** 題名の下に、このパネルだけの期間とリポジトリを書く。ページの期間と違うことに気づけるように */
@@ -50,7 +53,7 @@ function aboutScope(
   return parts.length === 0 ? {} : { description: parts.join('、') };
 }
 
-export function BoardBody({ name, panels, filters, editing, onChange }: Props) {
+export function BoardBody({ name, panels, filters, editing, onChange, onFilters }: Props) {
   const { screen, links } = useApp();
   const toast = useToast();
   const [isAdding, setIsAdding] = useState(false);
@@ -163,6 +166,11 @@ export function BoardBody({ name, panels, filters, editing, onChange }: Props) {
           </Notice>
         </>
       ) : null}
+      <BoardFilters
+        queries={panels.flatMap(({ query }) => query ?? [])}
+        filters={filters}
+        onChange={onFilters}
+      />
       <div ref={box} class="board">
         <Dashboard
           label={name}
@@ -195,7 +203,11 @@ export function BoardBody({ name, panels, filters, editing, onChange }: Props) {
                   </Button>
                 </Stack>
               ) : null}
-              <Panel panel={panel} filters={filters} />
+              <Panel
+                panel={panel}
+                filters={filters}
+                onNarrow={(more) => onFilters(narrowed(filters, more))}
+              />
             </Stack>
           )}
         </Dashboard>

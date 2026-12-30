@@ -29,7 +29,9 @@ export function sheetOf(answer: Answer, tz: number, name: string): Sheet {
 
 /** 答えに使った、元の行。同じ行が 2 つのまとまりに入ることもあるので、1 回だけ書く */
 export const usedRows = ({ series }: Answer): number[] =>
-  [...new Set(series.flatMap(({ rows }) => rows.flat()))].toSorted((a, b) => a - b);
+  [...new Set(series.flatMap(({ rows, before }) => (before === true ? [] : rows.flat())))].toSorted(
+    (a, b) => a - b,
+  );
 
 export const rawSheet = (
   { columns, rows }: Pick<Table, 'columns' | 'rows'>,

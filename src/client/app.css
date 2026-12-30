@@ -66,3 +66,17 @@
     break-inside: avoid;
   }
 }
+
+/* 絞り込みの欄と、列を足すボタンを 1 行に並べる */
+.narrowing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--najimu-space-s);
+  align-items: start;
+}
+
+/* 元の行の題名。ほかの列に押されて、1 行が数文字になるのを防ぐ */
+.name {
+  display: inline-block;
+  min-inline-size: 16em;
+}

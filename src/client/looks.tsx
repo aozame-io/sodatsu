@@ -53,8 +53,13 @@ export function Look({
       </Notice>
     );
   const adds = canAdd(query);
+  // 問い合わせで決めた並び順と上限を、描くときに変えない
+  const placing = {
+    order: query.order === undefined ? kind.order : undefined,
+    top: query.limit === undefined ? kind.top : undefined,
+  };
   // 前の期間も一緒に並べ替えて、名前と数字がずれないようにする
-  const { now: shown, before } = apart(arranged(all, kind, adds));
+  const { now: shown, before } = apart(arranged(all, placing, adds));
   if (shown.groups.length === 0 && answer.by !== null) return <Muted>まだ数字が無い</Muted>;
   const left = adds || isTime(answer) ? 0 : answer.groups.length - shown.groups.length;
   const Drawn = DRAWN[look];

@@ -52,6 +52,9 @@ const answerOf = ({ names, series, unit = '本' }: Given): Answer => ({
     values,
     rows: values.map((_, i) => [i]),
   })),
+  count: names.length,
+  from: table,
+  notes: [],
 });
 const kinds = answerOf({ names: ['x', 'y', 'z'], series: { 全体: [1, 5, 3] } });
 const draw = (look: LookId, answer: Answer, query = COUNT, style = {}): string =>
@@ -102,6 +105,15 @@ test('ならした線と傾き', () => {
   expect(averageOf([1, 3, null, 5], 2)).toEqual([null, 2, 3, 5]);
   expect(trendOf([1, 2, 3, 4])).toBeNull();
   expect(trendOf([1, 2, null, 4, 5, 6])).toEqual([1, 2, 3, 4, 5, 6]);
+});
+
+test('並び順や上限を問い合わせで決めていれば、描くときに変えない', () => {
+  const names = (query: object): string[] =>
+    [...draw('rank', kinds, { ...COUNT, ...query }).matchAll(/>([xyz])</gu)].map(
+      ([, name]) => name ?? '',
+    );
+  expect(names({})).toEqual(['y', 'z', 'x']);
+  expect(names({ order: 'small' })).toEqual(['x', 'y', 'z']);
 });
 
 test('長さは時間や日で書き、目盛りも切りよくする', () => {

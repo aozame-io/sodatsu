@@ -9,6 +9,8 @@ export type Counted = {
   /** 2 つ目からの数える項目 */
   more?: readonly { how: string }[];
   after?: string;
+  order?: string;
+  limit?: number;
 };
 /** 足して意味がある数字か。中央値や割合は、足しても全体の数字にならない */
 export const canAdd = ({ measure, more = [], after }: Counted): boolean =>

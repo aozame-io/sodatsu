@@ -223,8 +223,9 @@ export const gaugeMax = ({ unit }: Pick<Answer, 'unit'>, { max, goal }: LookStyl
 /** この見せ方で数える形にする。外した分け方は、問い合わせの側に残っているので、グラフを替えると戻る */
 export function askedFor(look: LookId, query: Query): Query {
   const { drops } = lookOf(look);
-  const { by: _, ...one } = query;
+  // 累計や、その前との差は、分けた組の間の計算なので、分けないなら使えない
+  const { by: _, after: __, compare: ___, ...one } = query;
   if (drops === 'by') return one;
-  const { split: __, ...whole } = one;
+  const { split: ____, more: _____, ...whole } = one;
   return drops === 'both' ? whole : query;
 }

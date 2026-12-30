@@ -21,6 +21,7 @@ import { type PanelId, type PanelPlace, TITLE_LIMIT } from '../view/view.ts';
 import { shortName, useApp } from './context.ts';
 import { PanelLook } from './panelLook.tsx';
 import { metricFor, pluginOf, reposOf, titleOf } from './panelNames.tsx';
+import { QueryEditor } from './queryEditor.tsx';
 import { useNarrow } from './useNarrow.ts';
 
 const WIDTHS = [
@@ -122,6 +123,14 @@ export function PanelSettings({ panel, onChange, onRemove, onClose }: Props) {
               />
             )}
           </FormField>
+        )}
+        {panel.query === undefined ? null : (
+          <QueryEditor
+            tables={screen.tables}
+            query={panel.query}
+            tz={screen.tz}
+            onChange={(query) => onChange({ query })}
+          />
         )}
         {canPick ? (
           <FormField label="リポジトリ">
