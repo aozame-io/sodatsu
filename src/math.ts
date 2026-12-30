@@ -14,6 +14,9 @@ export const median = (values: readonly number[]): number | null => quantile(val
 export const sum = (values: readonly number[]): number => values.reduce((s, x) => s + x, 0);
 export const round1 = (value: number | null): number | null =>
   value === null ? null : Math.round(value * 10) / 10;
+/** 時間の長さ。1 時間より短ければ、分に直しても崩れないように細かく残す */
+export const roundHours = (value: number | null): number | null =>
+  value !== null && Math.abs(value) < 1 ? Math.round(value * 1000) / 1000 : round1(value);
 /** 割合（%、小数 1 桁）。分母が 0 なら null */
 export const percent = (part: number, whole: number): number | null =>
   whole === 0 ? null : round1((part / whole) * 100);

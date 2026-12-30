@@ -4,7 +4,7 @@ import { TagIcon } from '@najimu/icons/preact';
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
 import { rec, str } from '../json.ts';
-import { median, numbers, percent, round1, sum } from '../math.ts';
+import { median, numbers, percent, round1, sum, roundHours } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { DAY, HOUR } from '../time.ts';
 import { dayOf, lines, type Merged, mergedOf, mid, tellsKind, UNTOLD } from './shared.ts';
@@ -150,7 +150,7 @@ export const releaseContents = definePlugin<Data>({
       {
         type: 'stat',
         label: 'リリースの間隔',
-        value: round1(median(steps)),
+        value: (inHours ? roundHours : round1)(median(steps)),
         unit: inHours ? '時間' : '日',
         hint: '中央値',
       },
