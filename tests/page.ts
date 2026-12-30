@@ -4,6 +4,7 @@ import { expect } from 'bun:test';
 import type { Api, Graph } from '../src/github/client.ts';
 import { build, type Config, type Page, type Panel, type Plugin } from '../src/index.ts';
 import { fakeGitHub, type FakeRepo, NOW } from './fakeGitHub.ts';
+import { must } from './must.ts';
 import { temp } from './temp.ts';
 
 /** extra は、にせの GitHub に無い道の答え */
@@ -38,4 +39,11 @@ export function stat(got: Page, label: string): string | number | null | undefin
 export function rows(got: Page, title: string): readonly (readonly (string | number | null)[])[] {
   const found = panelsOf(got).find((p) => p.type === 'table' && p.title.startsWith(title));
   return found?.type === 'table' ? found.rows : [];
+}
+/** 表の行を、列の id を名前にして読む */
+export function table(got: Page, id: string): Record<string, unknown>[] {
+  const found = must(got.tables.find((one) => one.id === id));
+  return found.rows.map((row) =>
+    Object.fromEntries(found.columns.map((column, i) => [column.id, row[i]])),
+  );
 }

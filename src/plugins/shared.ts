@@ -58,7 +58,8 @@ export const UNTOLD =
 export type Merged = Pull & { merged: number };
 export const mergedOf = (pulls: readonly Pull[]): Merged[] =>
   pulls.filter((pr): pr is Merged => pr.merged !== null);
-export const lines = (pr: Pull): number => pr.netAdditions + pr.netDeletions;
+export const lines = (pr: Pick<Pull, 'netAdditions' | 'netDeletions'>): number =>
+  pr.netAdditions + pr.netDeletions;
 /** 開いてからマージまでの分 */
 export const wait = (pr: Merged): number => minutes(pr.created, pr.merged);
 

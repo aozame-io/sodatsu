@@ -7,23 +7,28 @@ import { inside, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { DAY, short } from '../time.ts';
 import { closesOf } from './issues.ts';
+import { issueTables, NO_LABEL } from './issueTables.ts';
 import { grid, perRepo, spanCell } from './shared.ts';
 
 /** これだけ動きが無ければ、止まっているとみなす（日） */
 const STILL = 30;
 /** 表とラベルに並べる数 */
 const TOP = 15;
-const NO_LABEL = 'ラベル無し';
 
 export type IssueRow = {
   number: number;
+  title: string;
+  url: string;
   created: number;
   closed: number | null;
   /** 最後に変わった時刻。ラベルやコメントでも動く */
   updated: number;
   labels: string[];
-  /** やらないと決めて閉じた。ほかと同じものだったときも入る */
-  dropped: boolean;
+  /** GitHub の、閉じた訳。completed・not_planned・duplicate など */
+  reason: string | null;
+  comments: number;
+  /** 担当の人が決まっている */
+  assigned: boolean;
   /** 立てた人でもボットでもない人が、最初に書いた時刻。まだなら null */
   replied: number | null;
   /** 会話を全部は読めていないので、返事が無いとは言えない */
@@ -95,11 +100,15 @@ export const issueStates = definePlugin<IssueRow[]>({
       );
       return {
         number: issue.number,
+        title: issue.title,
+        url: `https://github.com/${repo.name}/issues/${issue.number}`,
         created: issue.createdAt,
         closed: issue.closedAt,
         updated: issue.updatedAt,
         labels: issue.labels,
-        dropped: issue.stateReason === 'not_planned' || issue.stateReason === 'duplicate',
+        reason: issue.stateReason,
+        comments: issue.comments,
+        assigned: issue.assignees.length > 0,
         replied: others.length === 0 ? null : Math.min(...others.map(({ createdAt }) => createdAt)),
         partly: talk.length < issue.comments,
         pulls: closing.get(issue.number)?.length ?? 0,
@@ -119,7 +128,10 @@ export const issueStates = definePlugin<IssueRow[]>({
         value: times.filter((at) => inside(at, span)).length,
       }));
     const closed = closedIn(rows, last);
-    const dropped = rows.filter((row) => row.dropped && inside(row.closed, last)).length;
+    const dropped = rows.filter(
+      ({ reason, closed: at }) =>
+        (reason === 'not_planned' || reason === 'duplicate') && inside(at, last),
+    ).length;
     const panels: Panel[] = [
       {
         type: 'stat',
@@ -256,6 +268,7 @@ export const issueStates = definePlugin<IssueRow[]>({
             },
           ),
         ],
+  tables: (rows, { period }) => (rows.length === 0 ? [] : issueTables(rows, period.now)),
   findings(rows, { period }) {
     const side = (span: Span) => {
       const closed = closedIn(rows, span);
