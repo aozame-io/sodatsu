@@ -149,6 +149,7 @@ export const ボードを作る: Story = {
           open={{ name: '状況', panels: [panel] }}
           taken={['新しいボード']}
           onMake={close}
+          onTake={close}
           onClose={close}
         />
       )}

@@ -1,18 +1,23 @@
 /** 新しいボードを作る。名前と、始まりの形を決める。 */
+import { UploadIcon } from '@najimu/icons/preact';
 import {
   Button,
   ChoiceCard,
   Dialog,
   DialogActions,
   Fieldset,
+  FileButton,
   FormField,
+  Notice,
   Stack,
   TextField,
 } from '@najimu/ui/preact';
 import { useState } from 'preact/hooks';
 
-import { type Board, freeName, NAME_LIMIT } from '../view/boards.ts';
+import { messageOf } from '../errors.ts';
+import { type Board, freeName, freshId, NAME_LIMIT } from '../view/boards.ts';
 import { readyFor } from '../view/ready.ts';
+import { readShared, type Received } from '../view/sharing.ts';
 import type { PanelPlace } from '../view/view.ts';
 import { useApp } from './context.ts';
 
@@ -21,9 +26,11 @@ type Props = {
   open: { name: string; panels: PanelPlace[] };
   taken: readonly string[];
   onMake: (board: Board) => void;
+  /** 渡されたファイルのボードを足す */
+  onTake: (received: Received) => void;
   onClose: () => void;
 };
-export function NewBoard({ open, taken, onMake, onClose }: Props) {
+export function NewBoard({ open, taken, onMake, onTake, onClose }: Props) {
   const { screen } = useApp();
   const starts = [
     { id: 'empty', name: '新しいボード', about: '自分でパネルを足していく', panels: [] },
@@ -38,6 +45,15 @@ export function NewBoard({ open, taken, onMake, onClose }: Props) {
   const [chosen, setChosen] = useState('empty');
   // 名前を書くまでは、選んだ形の名前にしておく
   const [typed, setTyped] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const read = async (file: File | undefined): Promise<void> => {
+    if (file === undefined) return;
+    try {
+      onTake(readShared(await file.text(), screen.choices));
+    } catch (error) {
+      setProblem(messageOf(error));
+    }
+  };
   const start = starts.find(({ id }) => id === chosen);
   const name = typed ?? freeName(start?.name ?? '', taken);
   const wrong = name.trim() === '' || name.length > NAME_LIMIT;
@@ -48,8 +64,7 @@ export function NewBoard({ open, taken, onMake, onClose }: Props) {
           event.preventDefault();
           if (wrong) return;
           onMake({
-            // crypto.randomUUID は、ファイルを直に開いたときに使えないことがある
-            id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+            id: freshId(),
             name: name.trim(),
             panels: start?.panels ?? [],
           });
@@ -81,6 +96,17 @@ export function NewBoard({ open, taken, onMake, onClose }: Props) {
               />
             )}
           </FormField>
+          <Stack gap="s" align="start">
+            <FileButton
+              emphasis="quiet"
+              accept=".json,application/json"
+              onFiles={([file]) => void read(file)}
+              onRefuse={() => setProblem('ボードのファイル（.json）を選ぶ')}
+            >
+              <UploadIcon /> 渡されたファイルから足す
+            </FileButton>
+            {problem === null ? null : <Notice tone="danger">{problem}</Notice>}
+          </Stack>
         </Stack>
         <DialogActions>
           <Button onClick={onClose}>やめる</Button>
