@@ -181,6 +181,7 @@ export const ciFalls = definePlugin<Data>({
         value: waits(falls),
         unit: '分',
         hint: `中央値。通った ${falls.length - count('never')} 回で測る`,
+        headline: true,
       },
     ];
     // 途中で切ると、やり直した PR を数え落とす

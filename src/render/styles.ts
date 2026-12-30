@@ -10,6 +10,8 @@ body{margin:0}
 /* 触れる画面では、左の一覧と右の目次がある */
 .js #report,.js .plain{display:none}
 .num{font-variant-numeric:tabular-nums;text-align:end}
+/* 印刷では、たたんだ節も読めるようにする */
+@media print{[data-section]>details::details-content{block-size:auto;content-visibility:visible}}
 @media print{.najimu-card,.najimu-stat{break-inside:avoid}}`;
 const UI = '@najimu/ui/styles.css';
 const ALL_CHARTS = '@najimu/charts/styles.css';

@@ -16,6 +16,8 @@ export type Panel =
       hint?: string;
       /** その前の期間の値。渡すと、直近の value との差を矢印で出す。better は、どちらに動くと良いか */
       compare?: { prev: number | null; better?: 'up' | 'down' };
+      /** 節をたたんだときに、見出しに出す数字。どれにも付けなければ、最初の stat */
+      headline?: true;
     }
   | {
       type: 'line' | 'bars';
