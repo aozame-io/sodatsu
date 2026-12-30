@@ -1,6 +1,6 @@
 /**
  * 作り物のデータでレポートを書き出す。PR のプレビュー（.github/workflows/preview.yml）と、手元で画面を見るときに使う。
- * GitHub は読まない。時刻も決めてあるので、同じコードなら同じ数字になり、PR と main を見くらべられる。
+ * GitHub も、パッケージの置き場も読まない。時刻も決めてあるので、同じコードなら同じ数字になり、PR と main を見くらべられる。
  *
  *   bun scripts/demo.ts <フォルダ>
  *
@@ -14,6 +14,7 @@ import { build, type Config, standard } from '../src/index.ts';
 import { write } from '../src/write.ts';
 import { ago, fakeGitHub, type FakePull, type FakeRepo, NOW } from '../tests/fakeGitHub.ts';
 import { must } from '../tests/must.ts';
+import { demoAsk } from './demoAsk.ts';
 import { demoClone } from './demoClone.ts';
 import { demoDeploys, demoLog, demoUptime } from './demoWatch.ts';
 
@@ -154,7 +155,7 @@ async function make(out: string, repos: readonly string[], config: Partial<Confi
     );
     const report = await build(
       { repos: own, tz: 9, ...config },
-      { api, now: NOW, cache, download: demoLog },
+      { api, now: NOW, cache, download: demoLog, ask: demoAsk },
     );
     // 落ちた指標があっても、画面には出る。気づけるように止める
     if (report.failures.length > 0)

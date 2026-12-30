@@ -1,5 +1,6 @@
 /** ファイルと成果物の節が、ボードに渡す表。 */
 import type { Table } from '../bi/table.ts';
+import type { Advisory } from '../data/packages.ts';
 import type { FileChangeData, TreeFileData } from '../data/types.ts';
 import { heaviest, kilo, type Total } from './fileParts.ts';
 import type { Dependency } from './manifests.ts';
@@ -131,4 +132,69 @@ export const buildsTable = (
     { id: 'size', title: '大きさ', type: 'number', unit: 'KB' },
   ],
   rows: all.map(({ at, from, name, bytes }) => [at, from, name, kilo(bytes)]),
+});
+
+export const packagesTable = (
+  aged: readonly {
+    name: string;
+    tool: string;
+    use: string;
+    version: string;
+    latest: string | null;
+    gap: string | null;
+    stopped: boolean;
+  }[],
+): Table => ({
+  id: 'package-versions',
+  title: 'パッケージの新しさ',
+  about: '直接使うパッケージのうち、新しい版を調べられたもの 1 つが 1 行。',
+  columns: [
+    { id: 'name', title: 'パッケージ', type: 'text' },
+    { id: 'tool', title: '道具', type: 'text' },
+    { id: 'use', title: '使い道', type: 'text' },
+    { id: 'version', title: 'いま', type: 'text' },
+    { id: 'latest', title: '新しい版', type: 'text' },
+    { id: 'gap', title: '違い', type: 'text' },
+    { id: 'stopped', title: '非推奨', type: 'flag' },
+  ],
+  rows: aged.map(({ name, tool, use, version, latest, gap, stopped }) => [
+    name,
+    tool,
+    use,
+    version,
+    latest,
+    gap ?? '新しい',
+    stopped,
+  ]),
+});
+
+export const advisoriesTable = (
+  found: readonly (Advisory & { direct: string | null })[],
+): Table => ({
+  id: 'advisories',
+  title: 'パッケージの弱点',
+  about: 'いま入っているパッケージの、公開されている弱点 1 つが 1 行。聞けなかったものは入らない。',
+  link: 'url',
+  columns: [
+    { id: 'name', title: 'パッケージ', type: 'text' },
+    { id: 'tool', title: '道具', type: 'text' },
+    { id: 'version', title: 'いま', type: 'text' },
+    { id: 'fixed', title: '直った版', type: 'text' },
+    { id: 'level', title: '重さ', type: 'text' },
+    { id: 'use', title: '使い道', type: 'text' },
+    { id: 'summary', title: '中身', type: 'text' },
+    { id: 'id', title: '番号', type: 'text' },
+    { id: 'url', title: 'URL', type: 'text' },
+  ],
+  rows: found.map(({ installed, fixed, level, direct, summary, id }) => [
+    installed.name,
+    installed.tool,
+    installed.version,
+    fixed,
+    level,
+    direct ?? '間接',
+    summary,
+    id,
+    `https://osv.dev/vulnerability/${encodeURIComponent(id)}`,
+  ]),
 });

@@ -34,6 +34,13 @@ const manifest = (day: number): string => {
     );
   return `${JSON.stringify({ name: 'shop', dependencies: of(false), devDependencies: of(true) }, null, 2)}\n`;
 };
+/** 入る版。msw は、弱点のある cookie を連れてくる */
+const lock = (day: number): string => {
+  const have = PACKAGES.slice(0, 2 + Math.floor(day / 4)).map((name) => [name, '1.0.0']);
+  const all = day < 24 ? have : [...have, ['cookie', '0.4.2']];
+  const rows = all.map(([name, version]) => `    "${name}": ["${name}@${version}", "", {}, ""],`);
+  return `{\n  "lockfileVersion": 1,\n  "packages": {\n${rows.join('\n\n')}\n  }\n}\n`;
+};
 const lines = (path: string, count: number): string =>
   Array.from({ length: count }, (_, i) => `// ${path} の ${i + 1} 行目\n`).join('');
 const blob = (path: string, text: string): string =>
@@ -51,7 +58,7 @@ export async function demoClone(dir: string, now: number, days: number): Promise
       ...changed.map(([path, from, every, grow]) =>
         blob(path, lines(path, grow * ((day - from) / every + 1))),
       ),
-      ...(day % 4 === 0 ? [blob('package.json', manifest(day))] : []),
+      ...(day % 4 === 0 ? [blob('package.json', manifest(day)), blob('bun.lock', lock(day))] : []),
       '\n',
     ].join('');
   });

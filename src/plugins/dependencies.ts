@@ -46,7 +46,7 @@ export const dependencies = definePlugin<Data>({
   icon: LayersIcon,
   group: '量と大きさ',
   follows: 'all',
-  lead: '数だけを見る。古さや、危ないところがあるかは見ていない。',
+  lead: '数だけを見る。新しい版があるかは「古いパッケージ」に出る。',
   async collect({ repo, period }) {
     const { data } = repo;
     const history = await data.fileHistory();
