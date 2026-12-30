@@ -65,6 +65,7 @@ export const jobOf = (row: Json): JobData[] => {
   const failed = list(row['steps']).find((step) => str(step, 'conclusion') === 'failure');
   return [
     {
+      id: num(row, 'id'),
       name: str(row, 'name'),
       queued,
       start,

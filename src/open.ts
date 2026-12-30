@@ -89,6 +89,13 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   const names = plugins.map(({ name }) => name);
   const twice = names.find((name, i) => names.indexOf(name) !== i);
   if (twice !== undefined) throw new UsageError(`プラグインの名前「${twice}」が 2 つある`);
+  const secret = plugins.find(
+    ({ name, internal }) => internal === true && config.publish?.includes(name) === true,
+  );
+  if (secret !== undefined)
+    throw new UsageError(
+      `publish の「${secret.name}」は、内側向けのレポートだけに出すもの。公開のレポートには出せない`,
+    );
   const unknown = (config.publish ?? []).find((name) => !names.includes(name));
   if (unknown !== undefined)
     throw new UsageError(`publish の「${unknown}」という名前のプラグインが無い`);
@@ -121,7 +128,11 @@ export async function open(config: Config, options: BuildOptions): Promise<Opene
   const audience = config.audience === 'internal' ? 'internal' : 'public';
   const wanted = check(config, config.plugins ?? standard());
   const api = options.api ?? (await connect({ wait: options.wait ?? false }));
-  const download = options.download ?? (await connectDownload({ wait: options.wait ?? false }));
+  const download =
+    options.download ??
+    (options.api === undefined
+      ? await connectDownload({ wait: options.wait ?? false })
+      : undefined);
   const graph = options.graph ?? (options.api === undefined ? await connectGraph() : undefined);
   const at = (error: RateLimitError): string => stamp(error.at, config.tz ?? 0);
   const read = {
@@ -129,7 +140,7 @@ export async function open(config: Config, options: BuildOptions): Promise<Opene
     maxPulls: config.maxPulls ?? 5000,
     ...(config.maxRows === undefined ? {} : { maxRows: config.maxRows }),
     cache: options.cache,
-    download,
+    ...(download === undefined ? {} : { download }),
     ...(graph === undefined ? {} : { graph }),
   };
 

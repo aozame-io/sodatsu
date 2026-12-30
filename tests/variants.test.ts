@@ -53,13 +53,15 @@ test('長さに合わせると言う指標のパネルは、ほかの長さの�
   const page = must(report.pages[0]);
   const { panels } = must(page.variants.find(({ hours }) => hours === 14 * 24));
   const old = Object.entries(panels).filter(
-    ([name, list]) => name !== 'ci-time' && JSON.stringify(list).includes('直近7日'),
+    ([name, list]) =>
+      !['ci-time', 'ci-workflows'].includes(name) && JSON.stringify(list).includes('直近7日'),
   );
   expect(old.map(([name]) => name)).toEqual([]);
   // ジョブだけは、回数を絞って読んだ 7 日の分だと書き、前と比べない
   const idle = must(valueIn(page, 14 * 24, 'ci-time', 'うち、何も動いていない時間'));
   expect(idle.hint).toContain('直近7日から選んだ');
   expect(idle.compare).toBeUndefined();
+  expect(JSON.stringify(panels['ci-workflows'])).toContain('ジョブごと、直近7日から選んだ');
 });
 
 test('変わった所も、長さごとに言う。その前がそろわない長さでは、比べない', async () => {
