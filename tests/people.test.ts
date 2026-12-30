@@ -57,10 +57,10 @@ test('まとめの表は、ラベルの無いリポジトリの人の数を 0 �
     const panel = report.overview?.sections.find((s) => s.plugin === plugin)?.panels[0];
     return panel?.type === 'table' ? panel.rows : [];
   };
-  expect(rows('people').map((row) => row.slice(0, 5))).toEqual([
-    ['acme/web', 1, 3, 0, 0],
-    ['acme/api', null, 0, 4, 0],
-    ['全体', 1, 3, 4, 0],
+  expect(rows('people').map((row) => row.slice(0, 4))).toEqual([
+    ['acme/web', 1, 3, 0],
+    ['acme/api', null, 0, 4],
+    ['全体', 1, 3, 4],
   ]);
   expect(rows('velocity').find(([name]) => name === 'acme/api')?.[3]).toBe('25（4）');
 });

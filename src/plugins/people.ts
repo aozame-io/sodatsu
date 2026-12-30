@@ -92,20 +92,14 @@ export const people = definePlugin<Data>({
   overview: (all) => [
     perRepo(
       '全期間',
-      [
-        '人がマージ',
-        'ボットや AI がマージ',
-        '人のアカウント（人か AI か不明）',
-        '記録が無い',
-        'AI の名前があるコミット（%）',
-      ],
+      // 5 列以上にすると、PC の幅でも横に動かさないと読めない
+      ['人がマージ', 'ボットや AI がマージ', '分からない', 'AI のコミット（%）'],
       all,
       (data) => [
         // ラベルを決めていないリポジトリだけなら、人は 0 本ではなく、分からない
         data.some(({ labelled }) => labelled) ? count(data, 'person') : null,
         count(data, 'agent'),
-        count(data, 'account'),
-        count(data, 'unknown'),
+        count(data, 'account') + count(data, 'unknown'),
         [named(data.flatMap((d) => d.models)), data.flatMap((d) => d.models).length],
       ],
     ),
