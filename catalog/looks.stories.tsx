@@ -24,7 +24,7 @@ function Drawn({ look, query, style, table = PULLS_TABLE, days = 28 }: Props) {
   );
 }
 
-/** ボードのパネルで選べる、16 の見せ方。答えに合わないときは、描かずに理由を言う。 */
+/** ボードのパネルで選べる、18 の見せ方。答えに合わないときは、描かずに理由を言う。 */
 const meta = { title: 'ボード/グラフと表', component: Drawn } satisfies Meta<typeof Drawn>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -74,6 +74,20 @@ export const 色の濃さ: Story = {
 };
 export const 散らばり: Story = {
   args: { look: 'histogram', query: { table, measure: count }, style: { x: 'lines' } },
+};
+export const 箱ひげ図: Story = {
+  args: { look: 'box', query: byKind, style: { x: 'wait', log: true } },
+};
+export const 増減の内訳: Story = { args: { look: 'waterfall', query: byKind, days: 14 } };
+export const 棒に平均の線: Story = {
+  args: { look: 'bar', query: { ...byDay, every: 'day' }, style: { average: 7 } },
+};
+export const 積み上げに合計の線: Story = {
+  args: {
+    look: 'stacked',
+    query: { ...byDay, every: 'day', split: 'kind' },
+    style: { average: 7 },
+  },
 };
 export const 散布図: Story = {
   args: { look: 'scatter', query: { table, measure: count }, style: { x: 'lines', y: 'wait' } },

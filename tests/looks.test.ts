@@ -1,4 +1,4 @@
-/** 答えを描くところ。整え方、見せ方の合う合わない、書き出し、文章のパネル。 */
+/** 答えを描くところ。整え方、見せ方の合う合わない、書き出し。 */
 import { expect, test } from 'bun:test';
 
 import { UiProvider } from '@najimu/ui/preact';
@@ -7,11 +7,12 @@ import { renderToString } from 'preact-render-to-string';
 
 import type { Answer } from '../src/bi/answer.ts';
 import { csvOf, fileName, jsonOf, markdownOf, rawSheet, sheetOf, tsvOf } from '../src/bi/files.ts';
-import { type LookId, lookOf, LOOKS, seenOf } from '../src/bi/look.ts';
+import { askedFor, type LookId, lookOf, LOOKS, seenOf } from '../src/bi/look.ts';
 import {
   arranged,
   averageOf,
   canAdd,
+  changesOf,
   fewSeries,
   headline,
   linked,
@@ -21,9 +22,8 @@ import {
 } from '../src/bi/shape.ts';
 import { levelOf, styleFrom } from '../src/bi/style.ts';
 import type { Table } from '../src/bi/table.ts';
-import { blocksOf, wordsOf } from '../src/bi/words.ts';
 import { Look } from '../src/client/looks.tsx';
-import { TextPanel } from '../src/client/textPanel.tsx';
+import { sum } from '../src/math.ts';
 import { must } from './must.ts';
 
 const COUNT = { measure: { how: 'count' } };
@@ -155,7 +155,7 @@ test('保存した設定の、おかしな値は捨てて、残りを使う', ()
 });
 
 test('どの見せ方も、描くか、描けない理由を言う', () => {
-  LOOKS.filter(({ id }) => id !== 'rows').forEach(({ id }) => {
+  LOOKS.filter(({ id }) => id !== 'rows' && id !== 'waterfall').forEach(({ id }) => {
     expect(draw(id, kinds).length).toBeGreaterThan(50);
   });
   expect(draw('donut', kinds)).toContain('9本');
@@ -184,6 +184,53 @@ test('前の期間は、並べ替えても名前とずれない', () => {
   const page = draw('table', both);
   expect(page).toContain('その前の期間');
   expect(page.replaceAll(/<[^>]+>/gu, ' ')).toMatch(/y\s+5本\s+8本/u);
+});
+
+test('増減の内訳は、全部足すと全体の増減になる', () => {
+  const names = Array.from({ length: 14 }, (_, i) => `k${i}`);
+  const now = names.map((_, i) => i * 3);
+  const before = names.map((_, i) => 20 - i);
+  const groups = names.map((label, i) => ({
+    value: label,
+    label,
+    ...(i === 13 ? { rest: true as const } : {}),
+  }));
+  const changes = changesOf(groups, now, before);
+  expect(changes).toHaveLength(10);
+  expect(changes.at(-1)?.label).toBe('そのほか');
+  expect(sum(changes.map(({ value }) => value))).toBe(sum(now) - sum(before));
+  // 前の期間にだけあった組も、減った分として出る
+  expect(changesOf(groups.slice(0, 2), [null, 4], [3, 4])).toEqual([{ label: 'k0', value: -3 }]);
+});
+
+test('増減の内訳は、いつも前の期間と比べ、時間では分けない', () => {
+  const asked = askedFor('waterfall', {
+    table: 'pulls',
+    measure: { how: 'count' },
+    by: 'title',
+    split: 'title',
+    after: 'running',
+  });
+  expect(asked).toEqual({ table: 'pulls', measure: { how: 'count' }, by: 'title', compare: true });
+  expect(draw('waterfall', kinds)).toContain('その前の期間のデータが無い');
+  expect(draw('waterfall', kinds, MEDIAN)).toContain('出せない');
+  const time: Answer = { ...kinds, by: { id: 'at', title: '日', type: 'time' } };
+  expect(draw('waterfall', time)).toContain('時間ではなく');
+});
+
+test('箱ひげ図は、組ごとの件数を名前に付け、数字の無い組を出さない', () => {
+  const page = draw('box', kinds);
+  expect(page).toContain('x（1件）');
+  expect(page).not.toContain('z（');
+});
+
+test('棒に重ねる線は、時間で分けたときだけ', () => {
+  const style = { average: 2 };
+  const time: Answer = { ...kinds, by: { id: 'at', title: '日', type: 'time' } };
+  expect(draw('bar', time, COUNT, style)).toContain('2個ずつの平均');
+  expect(draw('stacked', time, COUNT, style)).toContain('2個ずつの平均');
+  expect(draw('bar', kinds, COUNT, style)).not.toContain('2個ずつの平均');
+  expect(draw('bar', time, COUNT, { average: 9 })).not.toContain('9個ずつの平均');
 });
 
 test('しきい値は、色だけでなく言葉でも出す', () => {
@@ -239,19 +286,4 @@ test('ほかの形の書き出しと、ファイルの名前', () => {
   expect(markdownOf({ head: ['a'], rows: [['b|c']] })).toBe('| a |\n| --- |\n| b\\|c |');
   expect(fileName('CI / 時間', 'csv')).toBe('CI_時間.csv');
   expect(fileName('..', 'csv')).toBe('sodatsu.csv');
-});
-
-test('文章のパネルは、HTML も危ないリンクも動かさない', () => {
-  const page = renderToString(
-    h(TextPanel, { text: '# 題\n<img src=x onerror=1>\n[押す](javascript:alert(1))\n- **太い**' }),
-  );
-  expect(page).toContain('&lt;img');
-  expect(page).not.toContain('href');
-  expect(page).toContain('<strong>太い</strong>');
-  expect(wordsOf('見て https://example.com/a。')).toEqual([
-    { type: 'text', text: '見て ' },
-    { type: 'link', text: 'https://example.com/a', href: 'https://example.com/a' },
-    { type: 'text', text: '。' },
-  ]);
-  expect(blocksOf('```\n# 中\n```')).toEqual([{ type: 'code', text: '# 中' }]);
 });

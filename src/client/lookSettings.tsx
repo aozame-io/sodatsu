@@ -2,6 +2,7 @@
 import { Choice, Choices, Muted, Stack, Switch } from '@najimu/ui/preact';
 
 import { type LookId, lookOf, LOOKS, seenOf } from '../bi/look.ts';
+import { isTime } from '../bi/shape.ts';
 import { AVERAGE_LIMIT, type LookStyle } from '../bi/style.ts';
 import { Levels } from './levelFields.tsx';
 import { Amount, Pick } from './lookFields.tsx';
@@ -24,6 +25,12 @@ export function LookSettings({ look, answer, query, source, style, onLook, onSty
     onStyle(Object.fromEntries(all));
   };
   const has = (key: keyof LookStyle): boolean => kind.uses.includes(key);
+  const mine = answer.series.filter(({ before }) => before !== true).length;
+  // 棒に重ねる線は、時間で分けたときだけ意味がある。積み上げには、合計の線を引く
+  const canLine =
+    look === 'bar' || look === 'stacked'
+      ? isTime(answer) && (look === 'stacked' || mine === 1)
+      : mine === 1;
   const columns = source?.table.columns ?? [];
   const numeric = columns
     .filter(({ type }) => type === 'number')
@@ -107,7 +114,7 @@ export function LookSettings({ look, answer, query, source, style, onLook, onSty
       {has('levels') ? (
         <Levels levels={style.levels ?? []} onChange={(levels) => change({ levels })} />
       ) : null}
-      {has('trend') && answer.series.length === 1 ? (
+      {has('trend') && canLine ? (
         <Switch
           checked={style.trend === true}
           onChange={(trend) => change({ trend: trend ? true : undefined })}
@@ -115,15 +122,24 @@ export function LookSettings({ look, answer, query, source, style, onLook, onSty
           傾きの線を重ねる
         </Switch>
       ) : null}
-      {has('average') && answer.series.length === 1 ? (
+      {has('average') && canLine ? (
         <Amount
           label="ならす（前の何個かとの平均）"
+          hint="グラフの点がこの数より少ないと、線は出ない"
           value={style.average}
           least={2}
           most={AVERAGE_LIMIT}
           whole
           onChange={(average) => change({ average })}
         />
+      ) : null}
+      {has('log') ? (
+        <Switch
+          checked={style.log === true}
+          onChange={(log) => change({ log: log ? true : undefined })}
+        >
+          目盛りを 1、10、100 と進める（差が大きいとき）
+        </Switch>
       ) : null}
       {has('min') ? (
         <Amount

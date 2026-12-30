@@ -45,21 +45,10 @@
 
 /* 紙には、行き先の一覧と、押すものを出さない。Najimu に印刷の形が入るまでの間 */
 @media print {
-  /* stylelint-disable selector-class-pattern -- Najimu の部品のクラスで、名前はこちらで決められない */
-  .najimu-appLayout-side,
-  .najimu-appLayout-aside,
-  .najimu-appLayout-bar,
-  .najimu-appLayout-tabs,
   .off-paper,
   [role="tablist"],
   .board summary {
     display: none;
-  }
-  /* stylelint-enable selector-class-pattern */
-
-  /* 線や棒の色は、背景の色で描いている */
-  .board {
-    print-color-adjust: exact;
   }
 
   .board [data-widget] {
