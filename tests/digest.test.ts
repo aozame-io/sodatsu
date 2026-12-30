@@ -13,6 +13,7 @@ const page = (findings: Page['findings'], repo: string | null = 'acme/web'): Pag
   lack: '',
   variants: [],
   screen: null,
+  tables: [],
 });
 const report = (top: Page, more: Partial<Report> = {}): Report => ({
   audience: 'public',

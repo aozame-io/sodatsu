@@ -33,6 +33,7 @@ export function titleOf(id: PanelId, branch: string): string {
   if (isMetric(id)) return nameOf(metricOf(id), branch);
   const plugin = pluginOf(id);
   if (plugin !== null) return titleOfSection(plugin);
+  if (id.startsWith('text:')) return '文章';
   return TITLES[id] ?? id;
 }
 

@@ -47,7 +47,7 @@ function useAge({ answer, gotAt }: Live): number | null {
 const ago = (age: number): string =>
   age < EVERY ? '1分以内' : `${Math.floor(age / EVERY).toLocaleString('ja-JP')}分前`;
 
-const mergedText = ({ merged }: LiveNow): string => (merged >= 100 ? '100+' : String(merged));
+const mergedText = ({ merged }: LiveNow): string => (merged >= 100 ? '100以上' : String(merged));
 /** CI を見たのが一部だけなら、そう言う */
 const partOf = ({ open, seen }: LiveNow): { hint?: string } =>
   seen < open ? { hint: `新しく動いた ${seen}本のうち` } : {};
@@ -71,7 +71,7 @@ function One({ now }: { now: LiveNow }) {
           tone={now.failing > 0 ? 'danger' : 'neutral'}
           {...part}
         />
-        <Stat label="24時間でマージ" value={`${mergedText(now)}本`} />
+        <Stat label="24時間でマージ" value={now.merged >= 100 ? '100本以上' : `${now.merged}本`} />
       </Grid>
       {busy.length === 0 ? null : (
         <List

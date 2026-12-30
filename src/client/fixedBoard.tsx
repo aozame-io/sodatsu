@@ -1,21 +1,24 @@
 /** 見るだけのボード。設定ファイルの並びと、付いてくる形を選んで見る。作ることも変えることもできない。 */
 import { Stack, TabPanel, Tabs } from '@najimu/ui/preact';
 
-import { FIRST, readyFor } from '../view/boards.ts';
+import type { Filter } from '../bi/query.ts';
+import { FIRST, type Ready, readyFor } from '../view/boards.ts';
 import { BoardBody } from './boardBody.tsx';
 import { useApp } from './context.ts';
 import { Head } from './head.tsx';
 import { TermPicker } from './termPicker.tsx';
 
+const NO_FILTERS: readonly Filter[] = [];
 const stay = (): void => undefined;
 
 export function FixedBoard({ hash }: { hash: string }) {
   const { screen, view } = useApp();
-  const first = {
+  const first: Ready = {
     id: FIRST,
     name: '状況',
     about: 'いま何が変わったかと、いつも見る数字。',
     panels: view.panels,
+    ...(view.filters === undefined ? {} : { filters: view.filters }),
   };
   const all = [first, ...readyFor(screen.choices)];
   const open = all.find(({ id }) => id === hash.split('/')[1]) ?? first;
@@ -34,7 +37,13 @@ export function FixedBoard({ hash }: { hash: string }) {
         }}
       />
       <TabPanel key={open.id} tabs="boards" selected={open.id}>
-        <BoardBody name={open.name} panels={open.panels} editing={false} onChange={stay} />
+        <BoardBody
+          name={open.name}
+          panels={open.panels}
+          filters={open.filters ?? NO_FILTERS}
+          editing={false}
+          onChange={stay}
+        />
       </TabPanel>
     </Stack>
   );
