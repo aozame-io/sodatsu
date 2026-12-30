@@ -15,6 +15,8 @@ export type Grouping = {
 };
 /** 刻みを細かくしすぎて、画面が固まらないように */
 const MOST_STEPS = 400;
+/** 整数の広がりがここまでなら、区切らずに 1 つずつ並べる */
+const MOST_WHOLE = 12;
 const NONE = 'なし';
 
 const plain = (value: number): string =>
@@ -136,7 +138,7 @@ function byNumber(all: readonly number[], given: number | undefined, unit = ''):
   const values = [...new Set(all)].toSorted((a, b) => a - b);
   const [min, max] = [values[0], values.at(-1)];
   if (min === undefined || max === undefined) return listed([], true);
-  if (given === undefined && values.length <= 12 && values.every(Number.isInteger))
+  if (given === undefined && max - min <= MOST_WHOLE && values.every(Number.isInteger))
     return listed(
       values.map((value) => ({ value, label: `${plain(value)}${unit}` })),
       true,

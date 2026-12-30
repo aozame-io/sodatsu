@@ -5,6 +5,7 @@ import {
   type Column as GridColumn,
   DataTable,
   Dialog,
+  DialogActions,
   Empty,
   Link,
   Muted,
@@ -24,8 +25,11 @@ import { filtersOf, type Opened } from './opened.ts';
 const MOST_ROWS = 200;
 
 /** 行の名前。行き先があれば、リンクにする */
-const nameOf = (text: string, href: Value | undefined) =>
-  typeof href === 'string' && /^https?:/u.test(href) ? <Link href={href}>{text}</Link> : text;
+const nameOf = (text: string, href: Value | undefined) => (
+  <span class="name">
+    {typeof href === 'string' && /^https?:/u.test(href) ? <Link href={href}>{text}</Link> : text}
+  </span>
+);
 
 type Row = { id: string; cells: readonly Value[] };
 type Props = {
@@ -102,6 +106,9 @@ export function Drill({ answer: { from, by }, opened: { rows, group }, onNarrow,
           empty={<Empty title="行が無い">この組に入る行は無い</Empty>}
         />
       </Stack>
+      <DialogActions>
+        <Button onClick={onClose}>閉じる</Button>
+      </DialogActions>
     </Dialog>
   );
 }
