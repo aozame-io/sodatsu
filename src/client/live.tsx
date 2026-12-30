@@ -71,7 +71,11 @@ function One({ now }: { now: LiveNow }) {
           tone={now.failing > 0 ? 'danger' : 'neutral'}
           {...part}
         />
-        <Stat label="24時間でマージ" value={now.merged >= 100 ? '100本以上' : `${now.merged}本`} />
+        <Stat
+          label="24時間でマージ"
+          value={`${now.merged}本`}
+          {...(now.merged >= 100 ? { hint: 'ここまでしか数えない' } : {})}
+        />
       </Grid>
       {busy.length === 0 ? null : (
         <List
