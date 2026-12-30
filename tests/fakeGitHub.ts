@@ -1,5 +1,6 @@
 /** 試験で使う、にせの GitHub。答えの形は REST に合わせる。 */
 import type { Api } from '../src/github/client.ts';
+import type { FakeRepo } from './fakeTypes.ts';
 import { must } from './must.ts';
 
 const HOUR = 3_600_000;
@@ -8,58 +9,7 @@ const SECOND = 1_000_000;
 export const NOW = Date.parse('2026-06-10T00:00:00Z');
 export const ago = (hours: number): string => new Date(NOW - hours * HOUR).toISOString();
 
-export type FakePull = {
-  title: string;
-  /** 何時間前に開き、何時間前にマージしたか */
-  opened: number;
-  merged?: number;
-  body?: string;
-  draft?: boolean;
-  labels?: string[];
-  /** ブランチの名前。省くと work。CI の回は work のまま */
-  branch?: string;
-  /** マージしたアカウントの種類。null は記録が無い。省くと User */
-  mergedBy?: 'User' | 'Bot' | null;
-  /** 出した人。省くと someone */
-  author?: string;
-  files?: { filename: string; additions: number; deletions: number }[];
-  message?: string;
-  /** PR の CI の結果。古い順 */
-  ci?: ('success' | 'failure')[];
-  main?: 'success' | 'failure';
-  /** PR の CI の時間（分）。既定は 6。やり直した回なら rerun */
-  minutes?: number;
-  rerun?: boolean;
-  /** コミットごとの、変えたファイル。null は、既定ブランチを取りこんだもの */
-  commits?: (string[] | null)[];
-  /** PR の CI を 1 回ずつ書く。書くと ci は使わない */
-  tries?: FakeTry[];
-  /** 開いている PR の、マージできるか。`dirty`、`blocked` など。省くと分からない */
-  mergeable?: string;
-  /** 一覧の行に足すもの。`requested_reviewers` など */
-  more?: Record<string, unknown>;
-};
-/** first は、やり直す前の 1 回目の結果。書くと、2 回目の回になる */
-export type FakeTry = {
-  commit: number;
-  conclusion: 'success' | 'failure';
-  first?: 'failure' | 'cancelled';
-  /** 落ちた手順 */
-  step?: string;
-  workflow?: string;
-  /** かかった分。既定は 6 */
-  minutes?: number;
-};
-export type FakeRepo = {
-  private?: boolean;
-  pulls?: FakePull[];
-  releases?: number[];
-  issues?: { number: number; created: number }[];
-  /** ほかの一覧の答えを、そのまま書く。`labels`、`issues/events`、`pulls/1/reviews` など */
-  more?: Record<string, object[]>;
-  /** 一覧でない答えを、そのまま書く。ページには分けない */
-  answers?: Record<string, unknown>;
-};
+export type * from './fakeTypes.ts';
 
 export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: string[] } {
   const calls: string[] = [];
@@ -122,6 +72,14 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
     if (at === 'contents/.github/workflows') return [{ path: '.github/workflows/ci.yml' }];
     if (at === 'actions/workflows')
       return { workflows: [{ id: 1, path: '.github/workflows/ci.yml', state: 'active' }] };
+    if (at === 'git/trees/main') return { tree: repo.tree ?? [] };
+    const blob = /^git\/blobs\/(.+)$/u.exec(at)?.[1];
+    if (blob !== undefined) return { content: btoa(repo.blobs?.[blob] ?? '') };
+    if (at === 'actions/artifacts')
+      return {
+        total_count: repo.artifacts?.length ?? 0,
+        artifacts: paged(repo.artifacts ?? [], url),
+      };
     if (at === '')
       return {
         private: repo.private ?? false,

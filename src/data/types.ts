@@ -5,6 +5,7 @@
 import type { AiWork } from './aiWork.ts';
 
 export type * from './ciTypes.ts';
+export type * from './fileTypes.ts';
 
 /** GitHub のアカウント。AI が人のアカウントで動いていれば、人になる */
 export type Account = { login: string; bot: boolean };
@@ -239,6 +240,8 @@ export const DATASETS = {
   releases: 'リリース',
   deployments: 'デプロイ',
   results: 'テスト結果とカバレッジ',
+  files: 'ファイル',
+  artifacts: 'CI の成果物の大きさ',
   tickets: '課題',
   incidents: '障害',
 } as const;
