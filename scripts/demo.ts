@@ -15,6 +15,7 @@ import { write } from '../src/write.ts';
 import { ago, fakeGitHub, type FakePull, type FakeRepo, NOW } from '../tests/fakeGitHub.ts';
 import { must } from '../tests/must.ts';
 import { demoClone } from './demoClone.ts';
+import { demoDeploys, demoLog, demoUptime } from './demoWatch.ts';
 
 type Kind = { mark: string; does: string; file: string; branch: string };
 
@@ -133,8 +134,9 @@ function repo(seed: number, count: number, days: number, broken: number): FakeRe
 
 /** ファイルの節も見せるもの。ほかは、クローンが無いときの形になる */
 const SHOP = 'demo/shop';
+const shop = repo(11, 90, 28, 0.35);
 const REPOS = {
-  [SHOP]: repo(11, 90, 28, 0.35),
+  [SHOP]: { ...shop, more: { ...shop.more, ...demoDeploys(NOW) } },
   'demo/api': repo(23, 60, 28, 0.2),
   'demo/docs': repo(37, 25, 28, 0.05),
 };
@@ -145,8 +147,15 @@ async function make(out: string, repos: readonly string[], config: Partial<Confi
     const { api } = fakeGitHub(REPOS);
     const clone = join(cache, 'clone');
     await demoClone(clone, NOW, 28);
-    const own = repos.map((name) => (name === SHOP ? { repo: name, clone } : name));
-    const report = await build({ repos: own, tz: 9, ...config }, { api, now: NOW, cache });
+    const uptime = join(cache, 'uptime.jsonl');
+    await demoUptime(uptime, NOW, 28);
+    const own = repos.map((name) =>
+      name === SHOP ? { repo: name, clone, files: { uptime } } : name,
+    );
+    const report = await build(
+      { repos: own, tz: 9, ...config },
+      { api, now: NOW, cache, download: demoLog },
+    );
     // 落ちた指標があっても、画面には出る。気づけるように止める
     if (report.failures.length > 0)
       throw new Error(report.failures.map((f) => `${f.plugin}: ${f.error}`).join('\n'));

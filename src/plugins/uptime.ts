@@ -6,7 +6,7 @@ import { type Outage, outagesOf } from '../data/uptime.ts';
 import { median, quantile } from '../math.ts';
 import { byBucket, inside, type Period, type Span } from '../period.ts';
 import { definePlugin, type Finding, type Panel } from '../plugin.ts';
-import { HOUR } from '../time.ts';
+import { HOUR, minutes } from '../time.ts';
 import { asOf, dayHour, perRepo, spanCell } from './shared.ts';
 
 /** 表に並べる、落ちていた区間の数 */
@@ -121,15 +121,7 @@ export const uptime = definePlugin<Data>({
       {
         type: 'table',
         title: `サイトごと、直近${period.label}`,
-        head: [
-          'サイト',
-          'いま',
-          '最後に確かめた',
-          '動いていた割合（%）',
-          '答えまでの中央値（ミリ秒）',
-          '95%点（ミリ秒）',
-          '回',
-        ],
+        head: ['サイト', 'いま', '最後に確かめた', '動いていた割合（%）', '答え（ミリ秒）', '回'],
         rows: sites.map((site) => {
           const own = last.filter((row) => row.site === site.name);
           return [
@@ -138,7 +130,6 @@ export const uptime = definePlugin<Data>({
             dayHour(site.last, period),
             okRate(own),
             speed(own, 0.5),
-            speed(own, 0.95),
             own.length,
           ];
         }),
@@ -156,6 +147,56 @@ export const uptime = definePlugin<Data>({
     if (recent.length > 0) panels.push(outagesTable(recent, period));
     return panels;
   },
+  tables: ({ rows, outages }, { period }) =>
+    rows.length === 0
+      ? []
+      : [
+          {
+            id: 'uptime',
+            title: 'サイトの稼働確認',
+            about: 'サイトを 1 回確かめた結果が 1 行。確かめていない間のことは入らない。',
+            time: 'at',
+            columns: [
+              { id: 'site', title: 'サイト', type: 'text' },
+              { id: 'at', title: '確かめた時刻', type: 'time' },
+              { id: 'ok', title: '動いていた', type: 'flag' },
+              { id: 'fell', title: '落ちていた', type: 'flag' },
+              { id: 'status', title: 'HTTP の番号', type: 'number' },
+              { id: 'ms', title: '答えが返るまで', type: 'number', unit: 'ミリ秒' },
+              { id: 'reason', title: '落ちた訳', type: 'text' },
+            ],
+            rows: rows.map(({ site, at, ok, status, ms, reason }) => [
+              site,
+              at,
+              ok,
+              !ok,
+              status,
+              ms,
+              reason,
+            ]),
+          },
+          {
+            id: 'outages',
+            title: 'サイトが落ちていた所',
+            about:
+              '続けて落ちていた区間が 1 行。続いているものの長さは、レポートを作った時点まで。',
+            time: 'from',
+            columns: [
+              { id: 'site', title: 'サイト', type: 'text' },
+              { id: 'from', title: '気づいた時刻', type: 'time' },
+              { id: 'to', title: '戻った時刻', type: 'time' },
+              { id: 'open', title: '続いている', type: 'flag' },
+              { id: 'minutes', title: '長さ', type: 'number', unit: '分' },
+            ],
+            rows: outages.map(({ site, from, to }) => [
+              site,
+              from,
+              to,
+              to === null,
+              minutes(from, to ?? period.now),
+            ]),
+          },
+        ],
   overview: (all, { period }) => {
     if (all.every(({ data }) => data.sites.length === 0)) return [];
     return [

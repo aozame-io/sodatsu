@@ -74,6 +74,30 @@ export const deployStatus = definePlugin<Data>({
       },
     ];
   },
+  tables: ({ places }) =>
+    places.length === 0
+      ? []
+      : [
+          {
+            id: 'deploys-now',
+            title: 'デプロイのいま',
+            about: '環境 1 つが 1 行。いちばん新しいデプロイの結果で、期間を選んでも変わらない。',
+            columns: [
+              { id: 'environment', title: '環境', type: 'text' },
+              { id: 'state', title: '最後の結果', type: 'text' },
+              { id: 'fell', title: '落ちた', type: 'flag' },
+              { id: 'passed', title: '最後に出せた', type: 'time' },
+              { id: 'sha', title: '出ているコミット', type: 'text' },
+            ],
+            rows: places.map((place) => [
+              place.name,
+              wordOf(place),
+              place.ok === false,
+              place.passed?.at ?? null,
+              place.passed?.sha ?? null,
+            ]),
+          },
+        ],
   findings: ({ places }) =>
     places.flatMap(({ name, ok }): Finding[] =>
       ok === false ? [{ text: `環境「${name}」の最後のデプロイが落ちた`, tone: 'bad' }] : [],

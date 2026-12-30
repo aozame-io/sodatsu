@@ -6,7 +6,7 @@ import { keysOf } from '../keys.ts';
 import { percent } from '../math.ts';
 import { inside, type Period } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
-import { asOf, dayHour, perRepo } from './shared.ts';
+import { asOf, dayHour, perRepo, runUrl } from './shared.ts';
 
 /** 表に並べる数 */
 const [TOP, RECENT] = [10, 20];
@@ -83,6 +83,10 @@ export const sameAs = (line: string): string =>
     .toLowerCase();
 
 type Row = {
+  run: number;
+  workflow: string;
+  job: string;
+  step: string | null;
   at: number;
   branch: string;
   main: boolean;
@@ -159,6 +163,10 @@ export const ciLogs = definePlugin<Data>({
     return {
       now: period.now,
       rows: all.map((one) => ({
+        run: one.run,
+        workflow: one.workflow,
+        job: one.job,
+        step: one.step,
         at: one.at,
         branch: one.branch,
         main: one.branch === repo.branch && !one.event.startsWith('pull_request'),
@@ -209,6 +217,37 @@ export const ciLogs = definePlugin<Data>({
       },
     ];
   },
+  tables: ({ rows }, { repo }) => [
+    {
+      id: 'ci-failures',
+      title: 'CI が落ちた訳',
+      about: '落ちた回が 1 行。新しい方から 60 回まで。訳は、ログから拾った行で分けた目安。',
+      time: 'at',
+      link: 'url',
+      columns: [
+        { id: 'workflow', title: 'ワークフロー', type: 'text' },
+        { id: 'job', title: 'ジョブ', type: 'text' },
+        { id: 'step', title: '手順', type: 'text' },
+        { id: 'cause', title: '訳', type: 'text' },
+        { id: 'line', title: 'ログの行', type: 'text' },
+        { id: 'branch', title: 'ブランチ', type: 'text' },
+        { id: 'main', title: '既定ブランチ', type: 'flag' },
+        { id: 'at', title: '落ちた時刻', type: 'time' },
+        { id: 'url', title: 'URL', type: 'text' },
+      ],
+      rows: rows.map((row) => [
+        row.workflow,
+        row.job,
+        row.step,
+        CAUSES[row.cause],
+        row.lines[0] ?? null,
+        row.branch,
+        row.main,
+        row.at,
+        runUrl(repo.name, row.run),
+      ]),
+    },
+  ],
   overview: (all) => {
     if (all.every(({ data }) => data.rows.length === 0)) return [];
     return [
