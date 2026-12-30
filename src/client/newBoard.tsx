@@ -11,7 +11,8 @@ import {
 } from '@najimu/ui/preact';
 import { useState } from 'preact/hooks';
 
-import { type Board, freeName, NAME_LIMIT, readyFor } from '../view/boards.ts';
+import { type Board, freeName, NAME_LIMIT } from '../view/boards.ts';
+import { readyFor } from '../view/ready.ts';
 import type { PanelPlace } from '../view/view.ts';
 import { useApp } from './context.ts';
 
@@ -26,7 +27,7 @@ export function NewBoard({ open, taken, onMake, onClose }: Props) {
   const { screen } = useApp();
   const starts = [
     { id: 'empty', name: '新しいボード', about: '自分でパネルを足していく', panels: [] },
-    ...readyFor(screen.choices),
+    ...readyFor(screen.choices, screen.tables),
     {
       id: 'copy',
       name: `${open.name}の写し`,

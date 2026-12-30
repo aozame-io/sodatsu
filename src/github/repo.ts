@@ -24,6 +24,18 @@ import { type Run, type Red, type Job, type FirstTry, toRun, redSpans, outcomeOf
 export type Issue = { number: number; created: number; outside: boolean };
 export type Size = { category: string; files: number; lines: number };
 
+/** 動いているかを確かめるサイト */
+export type Site = {
+  /** レポートに出る名前。公開のレポートにも出る */
+  name: string;
+  /** http か https の URL。レポートにも記録にも書かない */
+  url: string;
+  /** 正しい HTTP の番号。省くと 200 番台 */
+  status?: number;
+  /** 答えに入っているはずの文字。番号が 200 でも、中身がエラーの画面なのを見つける */
+  contains?: string;
+};
+
 /** リポジトリごとの設定 */
 export type RepoOptions = {
   /** `owner/name` */
@@ -51,6 +63,8 @@ export type RepoOptions = {
    * incidents を書くと、失敗率と復旧をこれで数える。incident（ラベル）とは一緒に使えない
    */
   files?: OutsideFiles;
+  /** `sodatsu ping` が確かめるサイト。結果は files の uptime に足す（省くと sodatsu-uptime.jsonl） */
+  sites?: readonly Site[];
   /**
    * 何をデプロイとみなすか。省くとリリース（'releases'）。environment は GitHub のデプロイの環境の名前、
    * workflow はデプロイのワークフローのファイル名（`deploy.yml`）

@@ -101,6 +101,8 @@ export const dayHour = (at: number, { tz }: Pick<Period, 'tz'>): string => short
 /** 「2026/12/30 12:05 の時点」 */
 export const asOf = (now: number, tz: number): string =>
   `${stamp(now, tz).slice(0, 16).replaceAll('-', '/').replace('T', ' ')} の時点`;
+export const runUrl = (repo: string, id: number): string =>
+  `https://github.com/${repo}/actions/runs/${id}`;
 export const dayOf = (at: number, tz: number): string =>
   stamp(at, tz).slice(0, 10).replaceAll('-', '/');
 

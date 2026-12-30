@@ -3,7 +3,9 @@ import { ActivityIcon } from '@najimu/icons/preact';
 
 import type { RunData } from '../data/types.ts';
 import { outcomeOf } from '../github/runs.ts';
+import { roundHours } from '../math.ts';
 import { definePlugin, type Finding, type Panel } from '../plugin.ts';
+import { HOUR } from '../time.ts';
 import { lengthText } from '../units.ts';
 import { asOf, dayHour } from './shared.ts';
 
@@ -136,14 +138,7 @@ export const ciStatus = definePlugin<Data>({
     panels.push({
       type: 'table',
       title: `ワークフローごとの、いまの状態（${asOf(now, period.tz)}）`,
-      head: [
-        'ワークフロー',
-        'いま',
-        '落ちたままの長さ',
-        '続けて落ちた回',
-        '最後に通った',
-        '最後に動いた',
-      ],
+      head: ['ワークフロー', 'いま', '落ちて', '続けて', '最後に通った', '最後に動いた'],
       rows: rows.map((row) => [
         row.name,
         wordOf(row),
@@ -155,6 +150,31 @@ export const ciStatus = definePlugin<Data>({
     });
     return panels;
   },
+  tables: ({ rows, now }) => [
+    {
+      id: 'ci-now',
+      title: 'いまの CI',
+      about: '既定ブランチのワークフロー 1 つが 1 行。レポートを作った時点の状態。',
+      columns: [
+        { id: 'workflow', title: 'ワークフロー', type: 'text' },
+        { id: 'state', title: 'いま', type: 'text' },
+        { id: 'fell', title: '落ちている', type: 'flag' },
+        { id: 'hours', title: '落ちたままの長さ', type: 'number', unit: '時間' },
+        { id: 'streak', title: '続けて落ちた回', type: 'number', unit: '回' },
+        { id: 'passed', title: '最後に通った', type: 'time' },
+        { id: 'ran', title: '最後に動いた', type: 'time' },
+      ],
+      rows: rows.map((row) => [
+        row.name,
+        row.stopped ? '止めてある' : row.state === 'failure' ? '落ちている' : '通っている',
+        row.state === 'failure' && !row.stopped,
+        row.since === null ? 0 : roundHours((now - row.since) / HOUR),
+        row.streak,
+        row.passed,
+        row.ran,
+      ]),
+    },
+  ],
   overview: (all, { period }) => {
     if (all.every(({ data }) => data.rows.length === 0)) return [];
     return [

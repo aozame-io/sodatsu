@@ -39,7 +39,8 @@ export function DataPanel({ query, panel, filters, onNarrow }: Props) {
         tz,
         since: first,
         filters,
-        beside: true,
+        // グラフに重ねるのは、query の compare で選んだときだけ
+        ...(look === 'number' || look === 'table' ? { beside: true as const } : {}),
         ...(repo === undefined ? {} : { repo }),
       });
       return { answer: now, source: { table: now.from } };

@@ -3,7 +3,7 @@ import { Stack, TabPanel, Tabs } from '@najimu/ui/preact';
 import { useState } from 'preact/hooks';
 
 import type { Filter } from '../bi/query.ts';
-import { FIRST, type Ready, readyFor } from '../view/boards.ts';
+import { FIRST, type Ready, readyFor } from '../view/ready.ts';
 import { BoardBody } from './boardBody.tsx';
 import { useApp } from './context.ts';
 import { Head } from './head.tsx';
@@ -23,7 +23,7 @@ export function FixedBoard({ hash }: { hash: string }) {
     panels: view.panels,
     ...(view.filters === undefined ? {} : { filters: view.filters }),
   };
-  const all = [first, ...readyFor(screen.choices)];
+  const all = [first, ...readyFor(screen.choices, screen.tables)];
   const open = all.find(({ id }) => id === hash.split('/')[1]) ?? first;
   return (
     <Stack gap="xl">

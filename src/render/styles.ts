@@ -10,6 +10,10 @@ body{margin:0}
 /* 触れる画面では、左の一覧と右の目次がある */
 .js #report,.js .plain{display:none}
 .num{font-variant-numeric:tabular-nums;text-align:end}
+.words{text-align:start}
+td.words{white-space:pre-line}
+td.words:not(.short){min-width:16em;overflow-wrap:anywhere}
+td.short{white-space:nowrap}
 /* 印刷では、たたんだ節も読めるようにする */
 @media print{[data-section]>details::details-content{block-size:auto;content-visibility:visible}}
 @media print{.najimu-card,.najimu-stat{break-inside:avoid}}`;
