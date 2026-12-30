@@ -1,17 +1,20 @@
 /** ボードに置くパネルの中身。 */
 import { BarList, Sparkline } from '@najimu/charts/preact';
 import { Link, List, Muted, Stack, Stat } from '@najimu/ui/preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 
 import { ENOUGH } from '../findings.ts';
 import { compare, compareAll } from '../view/compare.ts';
+import { rowsIn } from '../view/merge.ts';
 import { metricOf, type MetricId, put, show, titleOf as nameOf } from '../view/metrics.ts';
-import type { PanelId } from '../view/view.ts';
-import { useApp, useRepoName } from './context.ts';
+import { termOf } from '../view/term.ts';
+import type { PanelId, PanelPlace } from '../view/view.ts';
+import { AppContext, useApp, useRepoName } from './context.ts';
 import { byDays } from './paceWords.ts';
 import { chartOf, reposOf, isMetric, pluginOf } from './panelNames.tsx';
 import { HalfBars, PullList, ToneBadge } from './parts.tsx';
 import { copyOf } from './sections.ts';
+import { countIn } from './term.ts';
 
 function MetricPanel({ id }: { id: MetricId }) {
   const { screen, view, term } = useApp();
@@ -171,7 +174,7 @@ function Section({ plugin }: { plugin: string }) {
   );
 }
 
-export function Panel({ id }: { id: PanelId }) {
+function Body({ id }: { id: PanelId }) {
   const { screen, term } = useApp();
   const { rows } = screen;
   const chart = chartOf(id);
@@ -185,4 +188,25 @@ export function Panel({ id }: { id: PanelId }) {
   if (plugin !== null) return <Section plugin={plugin} />;
   if (rows === null) return null;
   return <PullList items={metricOf('firstPass').pulls(rows, term.last)} />;
+}
+
+/** このパネルだけの期間とリポジトリがあれば、それで数えたものとして中身を出す */
+export function Panel({ panel: { id, hours, repo } }: { panel: PanelPlace }) {
+  const app = useApp();
+  const { screen, term } = app;
+  const scoped = useMemo(() => {
+    if (hours === undefined && repo === undefined) return app;
+    const own = hours === undefined ? term : termOf(screen.now, hours);
+    const all = countIn(screen, own);
+    if (repo === undefined) return { ...app, screen: all, term: own };
+    const member = all.members.find((one) => one.repo === repo);
+    const rows = all.rows === null ? null : rowsIn(all.rows, repo);
+    return member === undefined ? null : { ...app, screen: { ...member, rows }, term: own };
+  }, [app, screen, term, hours, repo]);
+  if (scoped === null) return <Muted>「{repo}」は、いまのレポートに無い</Muted>;
+  return (
+    <AppContext.Provider value={scoped}>
+      <Body id={id} />
+    </AppContext.Provider>
+  );
 }

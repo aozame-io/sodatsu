@@ -19,6 +19,7 @@ import type { VNode } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { rec } from '../json.ts';
+import { readPanels } from '../view/boards.ts';
 import { clock, date } from '../view/metrics.ts';
 import type { PullRow } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
@@ -101,10 +102,17 @@ function kept(): View {
     if (text === null) return screen.view;
     // 見る人の立場（role）を選べたころに残した形も、並べたパネルごと読む
     const { role: _, ...view } = rec(JSON.parse(text));
-    // 選べなくなった長さが残っていても、並べたパネルは捨てない
-    const { hours, ...rest } = view;
+    // 選べなくなった長さや、無くなったパネルが残っていても、ほかは捨てない
+    const { hours, panels } = view;
     const able = screen.choices.windows.some((one) => one === hours);
-    return readView(able ? view : { ...rest, hours: screen.view.hours }, screen.choices);
+    return readView(
+      {
+        ...view,
+        hours: able ? hours : screen.view.hours,
+        ...(Array.isArray(panels) ? { panels: readPanels(panels, screen.choices) } : {}),
+      },
+      screen.choices,
+    );
   } catch {
     // 残せない所で開いているか、残した形が、いまのレポートに合わない
     return screen.view;

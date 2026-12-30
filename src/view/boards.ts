@@ -1,14 +1,15 @@
-/** 見る人が作ったボード。レポートに付いてくる 1 枚（view の panels）とは別に、ブラウザの中に残す。 */
+/** 見る人が作ったボード。ブラウザの中に残す。最初から付いてくるボードも、ここで決める。 */
 import { rec } from '../json.ts';
-import { type Choices, fitting, type PanelPlace, readPanel } from './view.ts';
+import { type Choices, fitting, keyOf, type PanelId, type PanelPlace, readPanel } from './view.ts';
 
 export type Board = { id: string; name: string; panels: PanelPlace[] };
 export type Boards = {
   /** 最後に開いていたボード。次に開いたとき、ここから始める */
   last: string;
+  /** 作ったボードと、付いてくるボードのうち、並びを変えたもの */
   own: Board[];
 };
-/** レポートに付いてくるボードの id */
+/** 付いてくるボードのうち、並びを設定ファイルの view で決める 1 枚の id */
 export const FIRST = 'first';
 export const NONE: Boards = { last: FIRST, own: [] };
 export const NAME_LIMIT = 40;
@@ -18,6 +19,24 @@ const VERSION = 1;
 export const boardsText = (boards: Boards): string =>
   JSON.stringify({ version: VERSION, ...boards });
 
+/** 並びを読む。レポートから無くなったパネルは抜き、選べなくなった長さは、ページの期間に戻す */
+export function readPanels(panels: readonly unknown[], choices: Choices): PanelPlace[] {
+  const attempt = (panel: unknown): PanelPlace[] => {
+    try {
+      return [readPanel(panel, choices)];
+    } catch {
+      return [];
+    }
+  };
+  const read = panels.flatMap((panel) => {
+    const [whole] = attempt(panel);
+    if (whole !== undefined) return [whole];
+    const { hours: _, ...rest } = rec(panel);
+    return attempt(rest);
+  });
+  return read.filter((panel, i) => placeIn(read, keyOf(panel)) === i);
+}
+
 /** 残してあったものを読む。いまのレポートに無いパネルは抜き、残りは捨てない */
 export function readBoards(input: unknown, choices: Choices): Boards {
   const { last, own } = rec(input);
@@ -26,35 +45,62 @@ export function readBoards(input: unknown, choices: Choices): Boards {
     // id は URL の # の後ろにも入る
     if (typeof id !== 'string' || !/^[a-z0-9]+$/u.test(id) || id === FIRST) return [];
     if (typeof name !== 'string' || !Array.isArray(panels)) return [];
-    const read = panels.flatMap((panel: unknown) => {
-      try {
-        return [readPanel(panel, choices)];
-      } catch {
-        return [];
-      }
-    });
-    return [{ id, name, panels: read.filter((p, i) => placeIn(read, p.id) === i) }];
+    return [{ id, name, panels: readPanels(panels, choices) }];
   });
   const unique = boards.filter((one, i) => boards.findIndex(({ id }) => id === one.id) === i);
   return {
-    last: unique.some(({ id }) => id === last) ? String(last) : FIRST,
+    last:
+      typeof last === 'string' && (isReady(last) || unique.some(({ id }) => id === last))
+        ? last
+        : FIRST,
     own: unique,
   };
 }
-const placeIn = (panels: readonly PanelPlace[], id: string): number =>
-  panels.findIndex((panel) => panel.id === id);
+
+const placeIn = (panels: readonly PanelPlace[], key: string): number =>
+  panels.findIndex((panel) => keyOf(panel) === key);
+/** 重ならない key を付ける。1 つ目は id のままでよいので、付けない */
+export function keyed(panels: readonly PanelPlace[], panel: PanelPlace): PanelPlace {
+  const { key: _, ...rest } = panel;
+  const key = freeName(panel.id, panels.map(keyOf));
+  return key === panel.id ? rest : { ...rest, key };
+}
+export type PanelChange = {
+  [Name in 'title' | 'hours' | 'repo' | 'width' | 'height']?: PanelPlace[Name] | undefined;
+} & { id?: PanelId };
+/** 1 つのパネルの設定を変える。undefined を渡したものは、省いた形に戻る */
+export function changePanel(
+  panels: readonly PanelPlace[],
+  key: string,
+  change: PanelChange,
+): PanelPlace[] {
+  return panels.map((panel) => {
+    if (keyOf(panel) !== key) return panel;
+    const { id, key: _, ...rest } = { ...panel, ...change };
+    const set = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined));
+    // 見せ方（id）を変えても、同じパネルのままにする
+    return { id, ...set, ...(id === key ? {} : { key }) };
+  });
+}
+/** 同じ設定のパネルを、すぐ後ろに足す */
+export function copyPanel(panels: readonly PanelPlace[], key: string): [PanelPlace[], string] {
+  const at = placeIn(panels, key);
+  const from = panels[at];
+  if (from === undefined) return [[...panels], key];
+  const copy = keyed(panels, from);
+  return [panels.toSpliced(at + 1, 0, copy), keyOf(copy)];
+}
 
 export const addBoard = ({ own }: Boards, board: Board): Boards => ({
   last: board.id,
   own: [...own, board],
 });
-export const changeBoard = (
-  boards: Boards,
-  id: string,
-  part: Partial<Omit<Board, 'id'>>,
-): Boards => ({
-  ...boards,
-  own: boards.own.map((one) => (one.id === id ? { ...one, ...part } : one)),
+/** 同じ id のボードを置き換える。無ければ足す */
+export const putBoard = ({ last, own }: Boards, board: Board): Boards => ({
+  last,
+  own: own.some(({ id }) => id === board.id)
+    ? own.map((one) => (one.id === board.id ? board : one))
+    : [...own, board],
 });
 export const removeBoard = ({ last, own }: Boards, id: string): Boards => ({
   last: last === id ? FIRST : last,
@@ -71,7 +117,7 @@ export const returnPanel = (
   panel: PanelPlace,
   at: number,
 ): PanelPlace[] =>
-  placeIn(panels, panel.id) === -1 ? panels.toSpliced(at, 0, panel) : [...panels];
+  placeIn(panels, keyOf(panel)) === -1 ? panels.toSpliced(at, 0, panel) : [...panels];
 
 /** ほかと重ならない名前。「速さ」があれば「速さ 2」 */
 export function freeName(name: string, taken: readonly string[]): string {
@@ -80,47 +126,56 @@ export function freeName(name: string, taken: readonly string[]): string {
   return numbers.find((one) => !taken.includes(one)) ?? name;
 }
 
-export type Template = { id: string; name: string; about: string; panels: PanelPlace[] };
-const TEMPLATES: readonly Template[] = [
+/** 付いてくるボード。何を知るための 1 枚かを about に書く */
+export type Ready = Board & { about: string };
+const READY: readonly Ready[] = [
   {
-    id: 'speed',
-    name: '速さ',
-    about: 'マージとリリースまでの時間と、どこで止まっているか',
+    id: 'productivity',
+    name: '生産性',
+    about: 'どれだけ速く入っているかと、どこで止まり、何に力を使っているか。',
     panels: [
       { id: 'wait' },
-      { id: 'wait:chart', width: 2 },
       { id: 'lead' },
       { id: 'merged' },
       { id: 'lines' },
+      { id: 'wait:chart', width: 2 },
+      { id: 'merged:chart', width: 2 },
       { id: 'report:stalls', width: 4 },
+      { id: 'report:velocity', width: 4 },
     ],
   },
   {
-    id: 'passing',
-    name: '通り方',
-    about: '一発で通った割合と、main が落ちた割合',
+    id: 'quality',
+    name: '品質',
+    about: 'やり直さずに通っているかと、CI とテストの様子。',
     panels: [
       { id: 'firstPass' },
+      { id: 'ciTime' },
       { id: 'firstPass:chart', width: 2 },
-      { id: 'mainFail' },
       { id: 'viewpoints', width: 2 },
-      { id: 'falls', width: 2 },
+      { id: 'ciTime:chart', width: 2 },
+      { id: 'falls', width: 4 },
+      { id: 'report:ci-falls', width: 4 },
+      { id: 'report:tests', width: 4 },
+      { id: 'report:rework', width: 4 },
     ],
   },
   {
-    id: 'ci',
-    name: 'CI',
-    about: 'CI にかかる時間と、落ちてから通るまで',
+    id: 'stability',
+    name: '安定',
+    about:
+      '壊さずに出せているか。GitHub の CI とリリースから分かる分だけで、本番の稼働率や障害は入っていない。',
     panels: [
-      { id: 'ciTime' },
-      { id: 'ciTime:chart', width: 2 },
       { id: 'mainFail' },
-      { id: 'report:ci-falls', width: 4 },
+      { id: 'mainFail:chart', width: 3 },
+      { id: 'report:delivery', width: 4 },
+      { id: 'report:release-contents', width: 4 },
     ],
   },
 ];
-/** 新しいボードの始まりの形。このページで出せるパネルだけにする */
-export const templatesFor = (choices: Choices): Template[] =>
-  TEMPLATES.map((one) => ({ ...one, panels: fitting(one.panels, choices) })).filter(
+/** 付いてくるボードのうち、このページで出せるもの。出せないパネルは抜く */
+export const readyFor = (choices: Choices): Ready[] =>
+  READY.map((one) => ({ ...one, panels: fitting(one.panels, choices) })).filter(
     ({ panels }) => panels.length > 0,
   );
+export const isReady = (id: string): boolean => id === FIRST || READY.some((one) => one.id === id);
