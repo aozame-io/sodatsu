@@ -1,11 +1,8 @@
 /** 見せ方を、同じデータで切り替える画面。 */
-import { chartsJa } from '@najimu/charts/preact';
-import { dashboardJa } from '@najimu/dashboard/preact';
 import { FileTextIcon, GitPullRequestIcon, HomeIcon, LayoutIcon } from '@najimu/icons/preact';
 import {
   AppLayout,
   BottomNav,
-  ja,
   Muted,
   type NavEntry,
   NavList,
@@ -40,6 +37,7 @@ import { contentsOf } from './sections.ts';
 import { TermPicker } from './termPicker.tsx';
 import { TimelineView } from './timeline.tsx';
 import { Whole } from './whole.tsx';
+import { WORDS } from './words.ts';
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 書き出すときに、同じ版の sodatsu が入れたもの
 const screen = JSON.parse(document.querySelector('#screen')?.textContent ?? '{}') as Screen & {
@@ -85,7 +83,6 @@ const BODIES: Record<PageId, (hash: string) => VNode> = {
 /** 「指標」の中の節を指すリンク */
 const isSection = (hash: string): boolean => hash.startsWith('#section-');
 
-const WORDS = [ja, chartsJa, dashboardJa];
 /** サイドバーの幅と開閉を残す名前。同じレポートのページでそろえ、同じ場所に置いたほかのレポートとは分ける */
 const LAYOUT = `sodatsu:${pages.repos.length === 0 ? repo : pages.repos.map(({ name }) => name).join(' ')}`;
 const KEY = `sodatsu:view:${repo ?? pages.repos.map(({ name }) => name).join(' ')}`;

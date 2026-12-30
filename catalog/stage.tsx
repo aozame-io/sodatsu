@@ -1,19 +1,18 @@
 /** 見本を置く囲み。期間を選ぶ、見せ方を変えるなどは、本物と同じに動く。変えたものは残さない。 */
-import { chartsJa } from '@najimu/charts/preact';
-import { dashboardJa } from '@najimu/dashboard/preact';
-import { ja, Toasts, UiProvider } from '@najimu/ui/preact';
+import { Toasts, UiProvider } from '@najimu/ui/preact';
 import type { ComponentChildren } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 
 import { type App, AppContext } from '../src/client/context.ts';
 import { showPull } from '../src/client/drawers.ts';
 import { PullDrawer } from '../src/client/parts.tsx';
+import { WORDS as JAPANESE } from '../src/client/words.ts';
 import { countIn } from '../src/view/count.ts';
 import type { PullRow } from '../src/view/rows.ts';
 import { type Days, termOf, termOfDays } from '../src/view/term.ts';
 import { LINKS, type Sample, SCREENS } from './sample.ts';
 
-const WORDS = { ja: [ja, chartsJa, dashboardJa] };
+const WORDS = { ja: JAPANESE };
 
 type Props = { theme: 'light' | 'dark'; sample: Sample; children: ComponentChildren };
 export function Stage({ theme, sample, children }: Props) {
