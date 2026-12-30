@@ -108,7 +108,9 @@ const PANELS: readonly PanelPlace[] = [
 /** こちらで決めた並びを、このページに合わせる。出せないものは抜く */
 export function fitting(panels: readonly PanelPlace[], choices: Choices): PanelPlace[] {
   const able = panelsOf({ ...choices, plugins: choices.shown });
-  return (choices.many ? comparing(panels) : panels).filter(({ id }) => able.includes(id));
+  return (choices.many ? comparing(panels) : panels).filter(({ id }) =>
+    isOwn(id) ? choices.rows || id.startsWith('text:') : able.includes(id),
+  );
 }
 /** まとめのページでは、数字も動きも、リポジトリを比べる形にする */
 function comparing(panels: readonly PanelPlace[]): PanelPlace[] {

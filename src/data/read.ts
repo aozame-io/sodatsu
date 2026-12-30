@@ -37,6 +37,7 @@ import type {
   IssueData,
   JobData,
   LabelData,
+  LatelyData,
   MainCommitData,
   MilestoneData,
   PullData,
@@ -46,6 +47,7 @@ import type {
   ReviewData,
   RunData,
   TicketData,
+  UptimeData,
   WorkflowData,
   TreeFileData,
 } from './types.ts';
@@ -89,6 +91,8 @@ export type Data = {
   /** 名前の順。書き出すデータには入らない */
   tags: () => Promise<TagData[]>;
   deployments: () => Promise<DeploymentData[]>;
+  /** 環境ごとの、いちばん新しい数回のデプロイ。読む権限が無ければ空 */
+  lately: () => Promise<LatelyData[]>;
   /** テスト結果とカバレッジ。古い順。設定に場所を書いていなければ空 */
   results: () => Promise<ResultData[]>;
   /** GitHub の外の課題。設定に場所を書いていなければ空 */
@@ -107,6 +111,8 @@ export type Data = {
   advisories: (all: readonly Installed[]) => Promise<Advisories | null>;
   /** 古い順 */
   artifacts: () => Promise<ArtifactData[]>;
+  /** サイトの稼働確認の記録。古い順。設定に場所を書いていなければ空 */
+  uptime: () => Promise<UptimeData[]>;
   /** ここまでに読んだものの、数と、取れなかったもの */
   coverage: () => Coverage[];
   /** 上限に当たらずに読み終えたら呼ぶ。続きのために残した一覧を消す */

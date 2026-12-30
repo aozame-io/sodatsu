@@ -8,6 +8,7 @@ import { inside, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { minutes } from '../time.ts';
 import { spread } from './ciJobs.ts';
+import { type JobRow, jobsTable, type Row, runsTable } from './ciTables.ts';
 import { perRepo } from './shared.ts';
 
 /** ジョブを読む回の数。1 回ごとに API を呼ぶ */
@@ -17,8 +18,6 @@ const PAIRS = 30;
 /** 表に並べる数 */
 const TOP = 15;
 
-type Row = { name: string; start: number; ok: boolean; minutes: number | null };
-type JobRow = { name: string; ok: boolean; minutes: number };
 type Data = {
   runs: Row[];
   jobs: { rows: JobRow[]; read: number; label: string };
@@ -92,6 +91,7 @@ export const ciWorkflows = definePlugin<Data>({
   lead: 'PR も既定ブランチも定期の回も入れた、通った割合と時間。取り消した回は数えない。',
   async collect({ repo, period }) {
     const all = await repo.data.runs(repo.options.ci);
+    const events = new Map(all.map(({ id, event }) => [id, event]));
     const settled = all
       .map(toRun)
       .filter(({ conclusion }) => conclusion === 'success' || conclusion === 'failure');
@@ -103,6 +103,10 @@ export const ciWorkflows = definePlugin<Data>({
     const flaky = await flakyOf(repo, settled);
     return {
       runs: settled.map((run) => ({
+        id: run.id,
+        attempt: run.attempt,
+        event: events.get(run.id) ?? '',
+        branch: run.branch,
         name: run.workflow,
         start: run.start,
         ok: run.conclusion === 'success',
@@ -111,13 +115,18 @@ export const ciWorkflows = definePlugin<Data>({
       jobs: {
         read: chosen.length,
         label: period.label,
-        rows: chosen.flatMap(({ workflow }, i) =>
+        rows: chosen.flatMap(({ id, workflow }, i) =>
           (jobs[i] ?? [])
             .filter(({ conclusion }) => conclusion === 'success' || conclusion === 'failure')
             .map((job) => ({
               name: `${workflow} / ${job.name}`,
+              run: id,
+              workflow,
+              job: job.name,
+              at: job.start,
               ok: job.conclusion === 'success',
               minutes: minutes(job.start, job.end),
+              wait: (job.start - job.queued) / 1000,
             })),
         ),
       },
@@ -196,6 +205,7 @@ export const ciWorkflows = definePlugin<Data>({
       });
     return panels;
   },
+  tables: ({ runs, jobs }, { repo }) => [runsTable(runs, repo), jobsTable(jobs, repo.name)],
   overview: (all, { period }) => {
     if (all.every(({ data }) => data.runs.length === 0)) return [];
     return [

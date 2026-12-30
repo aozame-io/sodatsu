@@ -6,6 +6,7 @@ import {
   RedoIcon,
   SettingsIcon,
   TableIcon,
+  TextLtrIcon,
   UndoIcon,
 } from '@najimu/icons/preact';
 import {
@@ -242,6 +243,20 @@ export function BoardBody({ name, panels, filters, editing, onChange, onFilters 
                 ...(isMetric(panel.id) ? {} : { width: pluginOf(panel.id) === null ? 2 : 4 }),
               }),
           })),
+          {
+            id: 'text:new',
+            title: '文章',
+            group: '自分で書く',
+            icon: <TextLtrIcon />,
+            description: '見方や約束を書いておく',
+            onRun: () =>
+              addPanel({
+                id: 'text:new',
+                title: '文章',
+                width: 2,
+                text: '設定を開いて、ここに書く。',
+              }),
+          },
           ...screen.tables.map(({ id, title, about, time }) => ({
             id: `data:${id}`,
             title: `${title}の数`,

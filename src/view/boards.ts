@@ -1,9 +1,10 @@
-/** 見る人が作ったボード。ブラウザの中に残す。最初から付いてくるボードも、ここで決める。 */
+/** 見る人が作ったボード。ブラウザの中に残す。最初から付いてくるボードは ready.ts にある。 */
 import type { Filter } from '../bi/query.ts';
 import { readFilters } from '../bi/readQuery.ts';
 import { rec } from '../json.ts';
 import type { Asked } from './asked.ts';
-import { type Choices, fitting, keyOf, type PanelId, type PanelPlace, readPanel } from './view.ts';
+import { FIRST, isReady } from './ready.ts';
+import { type Choices, keyOf, type PanelId, type PanelPlace, readPanel } from './view.ts';
 
 export type Board = {
   id: string;
@@ -18,8 +19,6 @@ export type Boards = {
   /** 作ったボードと、付いてくるボードのうち、並びを変えたもの */
   own: Board[];
 };
-/** 付いてくるボードのうち、並びを設定ファイルの view で決める 1 枚の id */
-export const FIRST = 'first';
 export const NONE: Boards = { last: FIRST, own: [] };
 export const NAME_LIMIT = 40;
 
@@ -146,57 +145,3 @@ export function freeName(name: string, taken: readonly string[]): string {
   const numbers = Array.from({ length: taken.length + 1 }, (_, i) => `${name} ${i + 2}`);
   return numbers.find((one) => !taken.includes(one)) ?? name;
 }
-
-/** 付いてくるボード。何を知るための 1 枚かを about に書く */
-export type Ready = Board & { about: string };
-const READY: readonly Ready[] = [
-  {
-    id: 'productivity',
-    name: '生産性',
-    about: 'どれだけ速く入っているかと、どこで止まり、何に力を使っているか。',
-    panels: [
-      { id: 'wait' },
-      { id: 'lead' },
-      { id: 'merged' },
-      { id: 'lines' },
-      { id: 'wait:chart', width: 2 },
-      { id: 'merged:chart', width: 2 },
-      { id: 'report:stalls', width: 4 },
-      { id: 'report:velocity', width: 4 },
-    ],
-  },
-  {
-    id: 'quality',
-    name: '品質',
-    about: 'やり直さずに通っているかと、CI とテストの様子。',
-    panels: [
-      { id: 'firstPass' },
-      { id: 'ciTime' },
-      { id: 'firstPass:chart', width: 2 },
-      { id: 'viewpoints', width: 2 },
-      { id: 'ciTime:chart', width: 2 },
-      { id: 'falls', width: 4 },
-      { id: 'report:ci-falls', width: 4 },
-      { id: 'report:tests', width: 4 },
-      { id: 'report:rework', width: 4 },
-    ],
-  },
-  {
-    id: 'stability',
-    name: '安定',
-    about:
-      '壊さずに出せているか。GitHub の CI とリリースから分かる分だけで、本番の稼働率や障害は入っていない。',
-    panels: [
-      { id: 'mainFail' },
-      { id: 'mainFail:chart', width: 3 },
-      { id: 'report:delivery', width: 4 },
-      { id: 'report:release-contents', width: 4 },
-    ],
-  },
-];
-/** 付いてくるボードのうち、このページで出せるもの。出せないパネルは抜く */
-export const readyFor = (choices: Choices): Ready[] =>
-  READY.map((one) => ({ ...one, panels: fitting(one.panels, choices) })).filter(
-    ({ panels }) => panels.length > 0,
-  );
-export const isReady = (id: string): boolean => id === FIRST || READY.some((one) => one.id === id);

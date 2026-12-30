@@ -5,7 +5,12 @@ import { type Json, list, rec, str } from '../json.ts';
 import type { Gap, IncidentData, TicketData } from './types.ts';
 
 /** JSON Lines か、JSON の配列のファイルの場所 */
-export type OutsideFiles = { tickets?: string; incidents?: string };
+export type OutsideFiles = {
+  tickets?: string;
+  incidents?: string;
+  /** sodatsu ping か、ほかの監視の道具が書いた、サイトの稼働確認の記録 */
+  uptime?: string;
+};
 
 type Report = (kind: Gap['kind'], text: string) => void;
 

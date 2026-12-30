@@ -16,6 +16,7 @@ import { collisions } from './collisions.ts';
 import { cycleTime } from './cycleTime.ts';
 import { delivery } from './delivery.ts';
 import { dependencies } from './dependencies.ts';
+import { deployStatus } from './deployStatus.ts';
 import { direct } from './direct.ts';
 import { fileChanges } from './fileChanges.ts';
 import { files } from './files.ts';
@@ -38,6 +39,7 @@ import { size } from './size.ts';
 import { stalls } from './stalls.ts';
 import { tests } from './tests.ts';
 import { tickets } from './tickets.ts';
+import { uptime } from './uptime.ts';
 import { velocity } from './velocity.ts';
 
 export type StandardOptions = {
@@ -68,6 +70,8 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: ciTime },
   { plugin: ciWorkflows },
   { plugin: ciStatus },
+  { plugin: deployStatus },
+  { plugin: uptime },
   { plugin: tests },
   { plugin: agentPulls },
   { plugin: pulls },
@@ -149,6 +153,7 @@ export {
   cycleTime,
   delivery,
   dependencies,
+  deployStatus,
   direct,
   fileChanges,
   files,
@@ -170,5 +175,6 @@ export {
   stalls,
   tests,
   tickets,
+  uptime,
   velocity,
 };

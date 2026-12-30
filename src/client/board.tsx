@@ -28,20 +28,18 @@ import type { Filter } from '../bi/query.ts';
 import {
   addBoard,
   type Board,
-  FIRST,
-  isReady,
   NAME_LIMIT,
   putBoard,
-  type Ready,
-  readyFor,
   removeBoard,
   returnBoard,
 } from '../view/boards.ts';
+import { FIRST, isReady, type Ready, readyFor } from '../view/ready.ts';
 import { type View, viewText } from '../view/view.ts';
 import { BoardBody } from './boardBody.tsx';
 import { useApp } from './context.ts';
 import { Head } from './head.tsx';
 import { NewBoard } from './newBoard.tsx';
+import { BoardSaveItems } from './saveMenu.tsx';
 import { ConfigFile, Goals, Limits } from './settings.tsx';
 import { TermPicker } from './termPicker.tsx';
 import { useBoards } from './useBoards.ts';
@@ -65,7 +63,7 @@ export function BoardView({ hash }: { hash: string }) {
     panels: view.panels,
     ...(view.filters === undefined ? {} : { filters: view.filters }),
   };
-  const ready = readyFor(screen.choices);
+  const ready = readyFor(screen.choices, screen.tables);
   const all: (Board & { about?: string })[] = [
     first,
     ...ready.map((one) => ({
@@ -170,9 +168,12 @@ export function BoardView({ hash }: { hash: string }) {
             go(id);
           }}
         />
-        <Button emphasis="quiet" onClick={() => setIsMaking(true)}>
-          <PlusIcon /> ボードを作る
-        </Button>
+        <div class="off-paper">
+          {' '}
+          <Button emphasis="quiet" onClick={() => setIsMaking(true)}>
+            <PlusIcon /> ボードを作る
+          </Button>
+        </div>
       </Stack>
       <TabPanel key={open.id} tabs="boards" selected={open.id}>
         <Stack gap="l">
@@ -189,36 +190,47 @@ export function BoardView({ hash }: { hash: string }) {
           ) : null}
           <Stack row gap="m" align="between">
             <TermPicker />
-            <Stack row gap="s">
-              <Button emphasis={editing ? 'strong' : 'normal'} onClick={() => setEditing(!editing)}>
-                {editing ? (
-                  '編集を終わる'
-                ) : (
-                  <>
-                    <PencilIcon /> 編集
-                  </>
-                )}
-              </Button>
-              <Menu label="ほかの操作" icon={<EllipsisIcon />}>
-                <MenuItem title="境目と目標" icon={<SlidersIcon />} opens="limits" />
-                <MenuItem title="設定ファイル" icon={<SettingsIcon />} opens="config" />
-                {isMine || isChanged ? (
-                  <>
-                    <MenuSeparator />
-                    {isMine ? (
-                      <MenuItem
-                        title="このボードを消す"
-                        tone="danger"
-                        icon={<TrashIcon />}
-                        onClick={remove}
-                      />
-                    ) : (
-                      <MenuItem title="最初の形に戻す" icon={<ResetIcon />} onClick={reset} />
-                    )}
-                  </>
-                ) : null}
-              </Menu>
-            </Stack>
+            <div class="off-paper">
+              {' '}
+              <Stack row gap="s">
+                <Button
+                  emphasis={editing ? 'strong' : 'normal'}
+                  onClick={() => setEditing(!editing)}
+                >
+                  {editing ? (
+                    '編集を終わる'
+                  ) : (
+                    <>
+                      <PencilIcon /> 編集
+                    </>
+                  )}
+                </Button>
+                <Menu label="ほかの操作" icon={<EllipsisIcon />}>
+                  <MenuItem title="境目と目標" icon={<SlidersIcon />} opens="limits" />
+                  <MenuItem title="設定ファイル" icon={<SettingsIcon />} opens="config" />
+                  <MenuSeparator />
+                  <BoardSaveItems
+                    title={open.name}
+                    part={() => document.querySelector<HTMLElement>('.board')}
+                  />
+                  {isMine || isChanged ? (
+                    <>
+                      <MenuSeparator />
+                      {isMine ? (
+                        <MenuItem
+                          title="このボードを消す"
+                          tone="danger"
+                          icon={<TrashIcon />}
+                          onClick={remove}
+                        />
+                      ) : (
+                        <MenuItem title="最初の形に戻す" icon={<ResetIcon />} onClick={reset} />
+                      )}
+                    </>
+                  ) : null}
+                </Menu>
+              </Stack>
+            </div>
           </Stack>
           <BoardBody
             name={open.name}
