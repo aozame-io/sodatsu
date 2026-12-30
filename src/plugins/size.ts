@@ -91,12 +91,15 @@ export const size = definePlugin<Data>({
         sizes.find((row) => row.category === name)?.lines ?? 0;
       const product = linesOf(PRODUCT);
       const ratio = product === 0 ? '—' : String(Math.round((linesOf(TESTS) / product) * 10) / 10);
-      const count = sum(sizes.map((row) => row.lines)).toLocaleString('ja-JP');
+      const total = sum(sizes.map((row) => row.lines));
       const files = sum(sizes.map((row) => row.files)).toLocaleString('ja-JP');
       panels.push(
         {
-          type: 'text',
-          text: `今の ${repo.branch} は ${count} 行、${files} ファイル。製品コード 1 行あたりのテストは ${ratio} 行。`,
+          type: 'stat',
+          label: `今の ${repo.branch}`,
+          value: total,
+          unit: '行',
+          hint: `${files} ファイル。製品コード 1 行あたりのテストは ${ratio} 行`,
         },
         {
           type: 'table',

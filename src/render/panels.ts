@@ -1,5 +1,5 @@
 /** パネルを、Najimu の部品にする。 */
-import { Card, Disclosure, Grid, Muted, Stat, Table } from '@najimu/ui/preact';
+import { Card, Disclosure, Grid, Muted, Stat, type StatProps, Table } from '@najimu/ui/preact';
 import { type ComponentChild, h } from 'preact';
 
 import type { Period } from '../period.ts';
@@ -15,7 +15,10 @@ const cell = (value: Cell, unit = ''): string => {
 type StatPanel = Extract<Panel, { type: 'stat' }>;
 
 /** 直近とその前の差。上がるのが良いか悪いかは、数字ごとに違う */
-function versus({ value, unit, compare }: StatPanel, label: string): object {
+function versus(
+  { value, unit, compare }: StatPanel,
+  label: string,
+): Pick<StatProps, 'change' | 'trend' | 'tone'> {
   if (compare === undefined) return {};
   const { prev, better } = compare;
   if (typeof value !== 'number' || prev === null) return { change: `その前の${label}は数字が無い` };
@@ -23,9 +26,18 @@ function versus({ value, unit, compare }: StatPanel, label: string): object {
   if (value === prev) return { change };
   const up = value > prev;
   const good = better === undefined ? undefined : (better === 'up') === up;
-  const tone = good === undefined ? {} : { tone: good ? 'success' : 'danger' };
-  return { change, trend: up ? 'up' : 'down', ...tone };
+  const trend = up ? 'up' : 'down';
+  return good === undefined
+    ? { change, trend }
+    : { change, trend, tone: good ? 'success' : 'danger' };
 }
+
+/** 節の見出しに書く、名前と数字と、その前の数字 */
+export const shownOf = (panel: StatPanel, { label }: Period) => ({
+  label: panel.label,
+  value: cell(panel.value, panel.value === null ? '' : panel.unit),
+  ...versus(panel, label),
+});
 
 const card = (title: string, body: ComponentChild): ComponentChild =>
   h(Card, { title, level: 3 }, body);

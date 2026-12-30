@@ -15,8 +15,10 @@ export const hasSection = (plugin: string): boolean => sections.has(plugin);
 export const hrefOf = (plugin: string): string => `#section-${plugin}`;
 export const groupOfSection = (plugin: string): string =>
   sections.get(plugin)?.dataset['group'] ?? OTHER;
-export const leadOfSection = (plugin: string): string | undefined =>
-  sections.get(plugin)?.querySelector('h2 + .najimu-feedback-muted')?.textContent ?? undefined;
+export function leadOfSection(plugin: string): string | undefined {
+  const lead = sections.get(plugin)?.dataset['lead'] ?? '';
+  return lead === '' ? undefined : lead;
+}
 export const titleOfSection = (plugin: string): string =>
   sections.get(plugin)?.dataset['title'] ?? plugin;
 
@@ -26,12 +28,18 @@ export const showTerm = (root: ParentNode, hours: number): void =>
     el.hidden = !(el.dataset['terms'] ?? '').split(' ').includes(String(hours));
   });
 
+/** その節を開いて、見出しまで送る */
+export function openAt(hash: string): void {
+  const section = document.querySelector(`#${CSS.escape(hash.slice(1))}`);
+  section?.querySelector(':scope > details')?.setAttribute('open', '');
+  section?.scrollIntoView();
+}
+
 /** 節の中身の写し。見出しは、置く側が付ける */
 export function copyOf(plugin: string, hours: number): Node[] {
-  const own = sections.get(plugin)?.firstElementChild ?? null;
-  if (own === null) return [document.createTextNode('いまは出すものが無い')];
+  const own = sections.get(plugin)?.querySelector(':scope > details > div')?.firstElementChild;
+  if (own === null || own === undefined) return [document.createTextNode('いまは出すものが無い')];
   const copy = document.importNode(own, true);
-  copy.firstElementChild?.remove();
   showTerm(copy, hours);
   return [copy];
 }

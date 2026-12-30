@@ -1,12 +1,12 @@
 /** 指標: 書き出すときに HTML にしてあるものを、画面の中に移して見せる。 */
 import { PlugIcon } from '@najimu/icons/preact';
 import { Stack } from '@najimu/ui/preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 
 import { useApp } from './context.ts';
 import { Head } from './head.tsx';
 import { byDays } from './paceWords.ts';
-import { sections, body, showTerm } from './sections.ts';
+import { body, openAt, sections, showTerm } from './sections.ts';
 import { TermPicker } from './termPicker.tsx';
 
 /** 節の見出しに付いているアイコンの写し */
@@ -30,11 +30,20 @@ export function Whole({ hash }: { hash: string }) {
   useLayoutEffect(() => {
     if (box.current !== null) showTerm(box.current, hours);
   }, [hours]);
-  // 節を指すリンクで来たら、移し終えてからそこまで送る
+  // 節を指すリンクで来たら、移し終えてから、開いてそこまで送る
   useLayoutEffect(() => {
-    if (hash.startsWith('#section-'))
-      document.querySelector(`#${CSS.escape(hash.slice(1))}`)?.scrollIntoView();
+    if (hash.startsWith('#section-')) openAt(hash);
   }, [hash]);
+  // 来たあとにたたんだ節のリンクをもう一度押すと、hash は変わらない
+  useEffect(() => {
+    const again = (event: MouseEvent): void => {
+      const link = event.target instanceof Element ? event.target.closest('a') : null;
+      if (link?.hash.startsWith('#section-') === true && link.hash === location.hash)
+        openAt(link.hash);
+    };
+    addEventListener('click', again);
+    return () => removeEventListener('click', again);
+  }, []);
   return (
     <Stack gap="xl">
       <Head
