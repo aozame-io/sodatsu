@@ -23,6 +23,8 @@ const reader = (table: Table, column: Column) => {
   };
 };
 
+/** これより細かいと、狭いパネルで目盛りの文字が重なる */
+const BINS = 10;
 export function Spread({
   answer,
   source,
@@ -35,15 +37,17 @@ export function Spread({
   if (source === undefined || column === undefined) return <Muted>数字の列が無い</Muted>;
   const values = numbers(usedRows(answer).map(reader(source.table, column)));
   const write = writerOf({ unit: column.unit ?? '' }, style.digits);
+  const step = stepOf(column.unit ?? '', values);
   const middle = median(values);
   if (middle === null) return <Muted>まだ数字が無い</Muted>;
   return (
     <Stack gap="s">
       <Histogram
         label={title}
-        values={values}
+        values={values.map((value) => value / step)}
+        count={BINS}
         percentiles={[0.5, 0.9]}
-        format={write}
+        format={(value: number) => write(value * step)}
         xLabel={column.title}
         countLabel="件数"
         height={heightOf(style)}
