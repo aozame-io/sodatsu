@@ -54,6 +54,8 @@ export type Asking = {
   filters?: readonly Filter[];
   /** データの始まり。その前の期間がこれより前にかかるなら、比べない */
   since?: number;
+  /** 問い合わせが比べていなくても、比べられるなら、その前の期間の系列を足す。組と注意は変えない */
+  beside?: true;
 };
 /** 大きさで並べる組の、省いたときの上限 */
 const MOST_GROUPS = 20;
@@ -89,7 +91,7 @@ function placed(
 type Line = Omit<Series, 'values'> & { meter: Meter };
 
 export function answer(tables: readonly Table[], query: Query, context: Asking): Answer {
-  const { term, tz, repo, filters = [], since } = context;
+  const { term, tz, repo, filters = [], since, beside } = context;
   const { table, sameFor, notes } = prepare(tables, query, tz);
   const cell = (row: number, column: number): Value => table.rows[row]?.[column] ?? null;
   const passes = passerOf(table, [
@@ -116,17 +118,26 @@ export function answer(tables: readonly Table[], query: Query, context: Asking):
   const lacks = since !== undefined && since - term.prev[0] > (term.prev[1] - term.prev[0]) / 10;
   if (query.compare === true && time !== null && lacks)
     notes.push(`${term.before}のデータがそろっていないので、比べていない`);
-  const before = query.compare === true && time !== null && !lacks ? during(term.prev) : null;
 
   const by = query.by === undefined ? null : columnOf(table, query.by);
   const isTerm = by !== null && by.index === time?.index;
+  // 期間とは別の時刻で分けた組は、前の期間と重ならない。割合は、いまの組だけでは全体が分からない
+  const fits =
+    beside === true &&
+    query.split === undefined &&
+    query.after !== 'part' &&
+    (isTerm || by?.column.type !== 'time');
+  const before =
+    (query.compare === true || fits) && time !== null && !lacks ? during(term.prev) : null;
   const grouping =
     by === null
       ? ALL
       : groupingOf(
           by.column,
           // 時刻のほかは、その前の期間にだけあった組も並べる
-          [...now, ...(isTerm ? [] : (before ?? []))].map((row) => cell(row, by.index)),
+          [...now, ...(isTerm || query.compare !== true ? [] : (before ?? []))].map((row) =>
+            cell(row, by.index),
+          ),
           query,
           tz,
           isTerm ? { span: term.last, bars: term.bars } : undefined,

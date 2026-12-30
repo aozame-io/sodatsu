@@ -1,0 +1,46 @@
+# このリポジトリの Pages が開くかを 30 分ごとに確かめて、記録を足していく（scripts/ping.config.ts）。
+# 記録は Actions のキャッシュに持ち越す。リポジトリには積まず、公開のプレビューにも混ぜない。
+# やめるときは、Actions の画面の Ping で「Disable workflow」を押すか、このファイルを消す。残ったキャッシュは 7 日で消える。
+name: Ping
+on:
+  schedule:
+    # 毎時 0 分は混んで遅れやすいので、ずらす
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  # 同時に動くと、片方の記録が消える
+  group: ping
+  cancel-in-progress: false
+jobs:
+  ping:
+    # ほかのブランチのキャッシュは main から読めないので、手で動かすときも main だけ
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/uptime.jsonl
+          key: sodatsu-uptime-${{ github.run_id }}
+          restore-keys: sodatsu-uptime-
+      - run: bun src/cli.ts ping --config scripts/ping.config.ts
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/uptime.jsonl
+          key: sodatsu-uptime-${{ github.run_id }}
+      # 手元で本物の記録を見るため
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: uptime
+          path: data/uptime.jsonl
+          if-no-files-found: error
+          retention-days: 7

@@ -8,3 +8,5 @@ sodatsu-live
 sodatsu-data
 # scripts/demo.ts がワークフローで書くもの
 /preview
+# sodatsu ping の記録
+/data

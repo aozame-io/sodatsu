@@ -32,15 +32,7 @@ const DRAWN: Readonly<Record<LookId, Draw>> = {
   rows: RawRows,
 };
 
-export function Look({
-  look,
-  answer: all,
-  before: other,
-  query,
-  source,
-  style: saved,
-  ...rest
-}: LookProps) {
+export function Look({ look, answer: all, query, source, style: saved, ...rest }: LookProps) {
   // 打っている途中の、言葉の無いしきい値などを抜く
   const given = styleFrom(saved);
   const { now: answer } = apart(all);
@@ -67,7 +59,7 @@ export function Look({
     <Drawn
       {...rest}
       query={query}
-      before={before ?? other}
+      before={before}
       source={source}
       answer={shown}
       style={given}

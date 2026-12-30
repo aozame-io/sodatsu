@@ -8,8 +8,6 @@ import type { Table } from '../bi/table.ts';
 export type LookProps = {
   look: LookId;
   answer: Answer;
-  /** 同じ問い合わせの、前の期間の答え */
-  before?: Answer | undefined;
   query: Counted;
   /** 答えの元の表 */
   source?: { table: Table } | undefined;
@@ -20,6 +18,8 @@ export type LookProps = {
 };
 /** 整えたあとに、1 つずつの見せ方へ渡すもの */
 export type DrawProps = Omit<LookProps, 'look' | 'query' | 'style'> & {
+  /** 前の期間の系列だけの答え。組の並びは answer と同じ */
+  before?: Answer | undefined;
   style: LookStyle;
   adds: boolean;
   write: (value: number) => string;

@@ -272,12 +272,13 @@ repos: [
 | `status`   | 正しい HTTP の番号。省くと 200 番台                                               |
 | `contains` | 答えに入っているはずの文字。番号は 200 でも中身がエラーの画面、というのを見つける |
 
-GitHub Actions で 15 分ごとに確かめる例。記録は Actions のキャッシュに持ち越す。
+GitHub Actions で 30 分ごとに確かめる例。記録は Actions のキャッシュに持ち越す。このリポジトリも、同じ形で自分の Pages を確かめている（[ping.yml](https://github.com/aozame-io/sodatsu/blob/main/.github/workflows/ping.yml)）。
 
 ```yaml
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '7,37 * * * *' # 毎時 0 分は混んで遅れやすい
+  workflow_dispatch:
 concurrency: sodatsu-ping # 同時に動くと、片方の記録が消える
 steps:
   # チェックアウトと bun install は「CI で作る」と同じ
@@ -293,8 +294,10 @@ steps:
       key: sodatsu-uptime-${{ github.run_id }}
 ```
 
-レポートを作るワークフローでも、同じ `restore` を `sodatsu build` の前に置く。この例は、GitHub Actions で動かして試してはいない。
+レポートを作るワークフローでも、同じ `restore` を `sodatsu build` の前に置く。
 
+- **やめ方**: Actions の画面でそのワークフローの「Disable workflow」を押すか、ファイルを消す。
+- **記録は消えることがある**: キャッシュは、7 日使わなければ消える。公開リポジトリでは、60 日動きが無いと定期の実行も GitHub が止める。長く残したい記録は、別の置き場所にも写す。
 - **すぐには気づけない**: GitHub の定期の回は、遅れたり、抜けたりする。落ちたらすぐ知りたいサイトには、専用の監視の道具を使い、その結果を下の形で読ませる。
 - **割合は、確かめた回のうちの数**: 確かめていない間に落ちて戻ったものは入らない。動いていた時間の割合（稼働率）ではない。
 - **落ちた、の決め方**: 10 秒答えが無いか、番号か中身が違えば、3 秒待ってもう一度確かめる。2 回とも駄目なら落ちたと書く。落ちていた長さは、落ちた回から、次に通った回まで。
