@@ -4,7 +4,8 @@ import { TableIcon, TextLtrIcon } from '@najimu/icons/preact';
 import { Muted } from '@najimu/ui/preact';
 import type { VNode } from 'preact';
 
-import type { Table } from '../bi/table.ts';
+import type { Measure } from '../bi/query.ts';
+import { type Column, isOwnTable, type Table } from '../bi/table.ts';
 import { changePanel } from '../view/boards.ts';
 import { isMetric, pluginOf } from '../view/panelIds.ts';
 import { sizeOf } from '../view/placing.ts';
@@ -21,6 +22,14 @@ type Shown = {
   repos: readonly { name: string }[];
 };
 /** 一覧に出すもの全部。placed は、いまのレポートに無い表から作った分も、ボードでは消さずに出すため */
+/** 自分で置いた表に、数の列が 1 つだけあれば、見たいのは行の数ではなくその合計 */
+function startOf(id: string, columns: readonly Column[]): Measure {
+  const [only, ...others] = columns.filter(({ type }) => type === 'number');
+  return isOwnTable(id) && only !== undefined && others.length === 0
+    ? { how: 'sum', column: only.id }
+    : { how: 'count' };
+}
+
 export function widgetsOf(
   { choices, tables, branch, repos }: Shown,
   placed: readonly PanelPlace[],
@@ -77,23 +86,26 @@ export function widgetsOf(
       ),
     ]);
   const text: PanelPlace = { id: TEXT, title: '文章', width: 2, text: '押して、ここに書く。' };
-  const own = tables.map(({ id, title, about, time }): [string, DashboardWidget] => [
-    `data:${id}`,
-    made(
-      {
-        id: `data:${id}`,
-        title: `${title}の数`,
-        width: 2,
-        look: time === undefined ? 'number' : 'bar',
-        query: {
-          table: id,
-          measure: { how: 'count' },
-          ...(time === undefined ? {} : { by: time }),
+  const own = tables.map(({ id, title, about, time, columns }): [string, DashboardWidget] => {
+    const measure = startOf(id, columns);
+    return [
+      `data:${id}`,
+      made(
+        {
+          id: `data:${id}`,
+          title: measure.how === 'count' ? `${title}の数` : title,
+          width: 2,
+          look: time === undefined ? 'number' : 'bar',
+          query: {
+            table: id,
+            measure,
+            ...(time === undefined ? {} : { by: time }),
+          },
         },
-      },
-      { group: '表から作る', icon: <TableIcon />, description: about },
-    ),
-  ]);
+        { group: '表から作る', icon: <TableIcon />, description: about },
+      ),
+    ];
+  });
   const known: Record<string, DashboardWidget> = Object.fromEntries([
     ...sections,
     [

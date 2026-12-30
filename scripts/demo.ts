@@ -16,6 +16,7 @@ import { ago, fakeGitHub, type FakePull, type FakeRepo, NOW } from '../tests/fak
 import { must } from '../tests/must.ts';
 import { demoAsk } from './demoAsk.ts';
 import { demoClone } from './demoClone.ts';
+import { costTable, demoCosts } from './demoCosts.ts';
 import { demoDeploys, demoLog, demoUptime } from './demoWatch.ts';
 
 type Kind = { mark: string; does: string; file: string; branch: string };
@@ -150,8 +151,10 @@ async function make(out: string, repos: readonly string[], config: Partial<Confi
     await demoClone(clone, NOW, 28);
     const uptime = join(cache, 'uptime.jsonl');
     await demoUptime(uptime, NOW, 28);
+    const costs = join(cache, 'costs.csv');
+    await demoCosts(costs, NOW, 28);
     const own = repos.map((name) =>
-      name === SHOP ? { repo: name, clone, files: { uptime } } : name,
+      name === SHOP ? { repo: name, clone, files: { uptime }, tables: [costTable(costs)] } : name,
     );
     const report = await build(
       { repos: own, tz: 9, ...config },

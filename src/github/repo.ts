@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import type { Ask } from '../data/ask.ts';
 import type { OutsideFiles } from '../data/outside.ts';
+import type { OwnTable } from '../data/ownTables.ts';
 import { type Data, openData } from '../data/read.ts';
 import type { ResultsFrom } from '../data/source.ts';
 import type { RunData, TreeFileData } from '../data/types.ts';
@@ -69,6 +70,11 @@ export type RepoOptions = {
    * incidents を書くと、失敗率と復旧をこれで数える。incident（ラベル）とは一緒に使えない
    */
   files?: OutsideFiles;
+  /**
+   * 自分で置いたファイル（CSV、TSV、JSON）を、ボードで使う表にする。内側向けのレポートにだけ入る。
+   * 形は README の「自分の表」
+   */
+  tables?: readonly OwnTable[];
   /** `sodatsu ping` が確かめるサイト。結果は files の uptime に足す（省くと sodatsu-uptime.jsonl） */
   sites?: readonly Site[];
   /**

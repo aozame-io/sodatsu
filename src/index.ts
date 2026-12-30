@@ -6,6 +6,7 @@ export { type Page, type Report, type Section } from './report.ts';
 export { change, type Change, changes } from './findings.ts';
 export type { Pull, PullCommit } from './github/pulls.ts';
 export { type AiWork, formatWork, parseWork } from './data/aiWork.ts';
+export type { OwnTable } from './data/ownTables.ts';
 export type { Data } from './data/read.ts';
 export type { ResultsFrom } from './data/source.ts';
 export type * from './data/types.ts';
