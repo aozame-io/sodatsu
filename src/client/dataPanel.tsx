@@ -1,6 +1,6 @@
 /** 表への問い合わせを 1 つ持つパネル。答えを出すのは、ここ 1 か所。 */
-import { Muted } from '@najimu/ui/preact';
-import { useMemo } from 'preact/hooks';
+import { Button, Muted, Stack } from '@najimu/ui/preact';
+import { useMemo, useState } from 'preact/hooks';
 
 import { type Answer, answer } from '../bi/answer.ts';
 import type { Filter, Query } from '../bi/query.ts';
@@ -9,45 +9,94 @@ import { messageOf } from '../errors.ts';
 import type { Term } from '../view/term.ts';
 import type { PanelPlace } from '../view/view.ts';
 import { useApp } from './context.ts';
+import { Drill } from './drill.tsx';
 import { Look } from './looks.tsx';
+import { type Opened, openedOf } from './opened.ts';
 
-type Props = { query: Query; panel: PanelPlace; filters: readonly Filter[] };
+type Props = {
+  query: Query;
+  panel: PanelPlace;
+  /** ボード全体の絞り込み */
+  filters: readonly Filter[];
+  /** ボード全体を、さらに絞る */
+  onNarrow?: ((filters: Filter[]) => void) | undefined;
+};
 type Got = { answer: Answer; before?: Answer; source?: { table: Table } };
 
-export function DataPanel({ query, panel, filters }: Props) {
+export function DataPanel({ query, panel, filters, onNarrow }: Props) {
   const { screen, term } = useApp();
-  const { tables, tz } = screen;
+  const { tables, tz, first } = screen;
+  const [opened, setOpened] = useState<Opened | null>(null);
   const { look = 'bar', style, title = '', repo } = panel;
   const got = useMemo((): Got | string => {
     // 数字 1 つなら、分けずに全部を数える。分け方は、グラフに戻したときのために残しておく
-    const { by: _, split: __, ...whole } = query;
+    const { by: _, split: __, after: ___, compare: ____, ...whole } = query;
     const asked = look === 'number' ? whole : query;
     const ask = (when: Term): Answer =>
       answer(tables, asked, {
         term: when,
         tz,
+        since: first,
         filters,
         ...(repo === undefined ? {} : { repo }),
       });
-    const table = tables.find(({ id }) => id === query.table);
     try {
+      const now = ask(term);
+      const hasTime = query.time !== null && (query.time ?? now.from.time) !== undefined;
       return {
-        answer: ask(term),
-        ...(table?.time === undefined ? {} : { before: ask({ ...term, last: term.prev }) }),
-        ...(table === undefined ? {} : { source: { table } }),
+        answer: now,
+        ...(hasTime ? { before: ask({ ...term, last: term.prev }) } : {}),
+        source: { table: now.from },
       };
     } catch (error) {
       return messageOf(error);
     }
-  }, [tables, tz, query, look, term, filters, repo]);
+  }, [tables, tz, query, look, term, filters, repo, first]);
   if (typeof got === 'string') return <Muted>{got}</Muted>;
+  const { answer: now } = got;
+  const all = [
+    ...new Set(now.series.flatMap(({ rows, before }) => (before === true ? [] : rows.flat()))),
+  ];
   return (
-    <Look
-      {...got}
-      query={query}
-      look={look}
-      title={title}
-      {...(style === undefined ? {} : { style })}
-    />
+    <Stack gap="s">
+      <Look
+        {...got}
+        query={query}
+        look={look}
+        title={title}
+        {...(style === undefined ? {} : { style })}
+        onOpen={(rows) => setOpened(openedOf(now, rows))}
+      />
+      {now.notes.map((note) => (
+        <Muted key={note}>{note}</Muted>
+      ))}
+      {all.length === 0 ? null : (
+        <Stack row>
+          <Button
+            size="s"
+            emphasis="quiet"
+            aria-label={`「${title}」の元の行を見る`}
+            onClick={() => setOpened({ rows: all, group: null })}
+          >
+            元の行を見る
+          </Button>
+        </Stack>
+      )}
+      {opened === null ? null : (
+        <Drill
+          answer={now}
+          opened={opened}
+          {...(onNarrow === undefined
+            ? {}
+            : {
+                onNarrow: (more: Filter[]) => {
+                  setOpened(null);
+                  onNarrow(more);
+                },
+              })}
+          onClose={() => setOpened(null)}
+        />
+      )}
+    </Stack>
   );
 }

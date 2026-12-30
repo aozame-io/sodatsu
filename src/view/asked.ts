@@ -1,6 +1,7 @@
 /** ボードで自分で作るパネル。表への問い合わせ（data:）と、文章（text:）。 */
 import { LOOK_IDS, type LookId } from '../bi/look.ts';
-import { type Query, readQuery } from '../bi/query.ts';
+import type { Query } from '../bi/query.ts';
+import { readQuery } from '../bi/readQuery.ts';
 import { rec } from '../json.ts';
 
 /** : の後ろは好きな名前 */
