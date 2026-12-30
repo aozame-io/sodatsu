@@ -5,9 +5,9 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import { type Answer, answer } from '../bi/answer.ts';
 import { askedFor } from '../bi/look.ts';
 import type { Filter, Query } from '../bi/query.ts';
+import { apart } from '../bi/shape.ts';
 import type { Table } from '../bi/table.ts';
 import { messageOf } from '../errors.ts';
-import type { Term } from '../view/term.ts';
 import type { PanelPlace } from '../view/view.ts';
 import { useApp } from './context.ts';
 import { Drill } from './drill.tsx';
@@ -23,7 +23,7 @@ type Props = {
   /** ボード全体を、さらに絞る */
   onNarrow?: ((filters: Filter[]) => void) | undefined;
 };
-type Got = { answer: Answer; before?: Answer; source?: { table: Table } };
+type Got = { answer: Answer; source: { table: Table } };
 
 export function DataPanel({ query, panel, filters, onNarrow }: Props) {
   const { screen, term } = useApp();
@@ -33,22 +33,16 @@ export function DataPanel({ query, panel, filters, onNarrow }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const got = useMemo((): Got | string => {
     const asked = askedFor(look, query);
-    const ask = (when: Term): Answer =>
-      answer(tables, asked, {
-        term: when,
+    try {
+      const now = answer(tables, asked, {
+        term,
         tz,
         since: first,
         filters,
+        beside: true,
         ...(repo === undefined ? {} : { repo }),
       });
-    try {
-      const now = ask(term);
-      const hasTime = query.time !== null && (query.time ?? now.from.time) !== undefined;
-      return {
-        answer: now,
-        ...(hasTime ? { before: ask({ ...term, last: term.prev }) } : {}),
-        source: { table: now.from },
-      };
+      return { answer: now, source: { table: now.from } };
     } catch (error) {
       return messageOf(error);
     }
@@ -84,7 +78,12 @@ export function DataPanel({ query, panel, filters, onNarrow }: Props) {
             >
               元の行を見る
             </Button>
-            <SaveMenu answer={now} source={got.source} title={title} part={() => box.current} />
+            <SaveMenu
+              answer={query.compare === true ? now : apart(now).now}
+              source={got.source}
+              title={title}
+              part={() => box.current}
+            />
           </Stack>
         </div>
       )}

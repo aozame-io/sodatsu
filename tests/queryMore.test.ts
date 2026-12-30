@@ -4,7 +4,8 @@ import { answer } from '../src/bi/answer.ts';
 import { formulaOf } from '../src/bi/formula.ts';
 import type { Query } from '../src/bi/query.ts';
 import { readQuery } from '../src/bi/readQuery.ts';
-import { context, pulls, runs } from './bi.ts';
+import { DAY } from '../src/time.ts';
+import { context, NOW, pulls, runs } from './bi.ts';
 
 const ask = (query: Query) => answer([pulls, runs], query, context);
 const count = { how: 'count' } as const;
@@ -157,5 +158,39 @@ describe('残した問い合わせを読む', () => {
     expect(() => readQuery({ table: 'pulls', group: 'kind' })).toThrow('「group」という設定は無い');
     expect(() => readQuery({ table: 'pulls', measure: { how: 'sum' } })).toThrow('column が要る');
     expect(() => readQuery({ table: 'pulls', limit: 0 })).toThrow('1 から 200 まで');
+  });
+});
+
+describe('比べると書いていないときの、その前の期間', () => {
+  const beside = { ...context, beside: true as const };
+  const askBeside = (query: Omit<Query, 'table'>, tables = [pulls]) =>
+    answer(tables, { table: 'pulls', ...query }, beside);
+  test('大きさの順が前の期間で違っても、同じ組の数字が並ぶ', () => {
+    const [kind, lines] = [3, 4];
+    const [first = []] = pulls.rows;
+    const old = (name: string, daysAgo: number) =>
+      first
+        .with(1, NOW - daysAgo * DAY)
+        .with(2, NOW - daysAgo * DAY)
+        .with(kind, name)
+        .with(lines, 1);
+    // いまは機能 2・直し 2・文書は未マージ。前は、直し 3・機能 1・消えた組 4
+    const rows = [
+      ...pulls.rows,
+      ...[8, 9].map((days) => old('直し', days + 0.1)),
+      ...[8, 9, 10, 11].map((days) => old('消えた組', days + 0.2)),
+    ];
+    const got = askBeside({ measure: { how: 'count' }, by: 'kind' }, [{ ...pulls, rows }]);
+    const table = Object.fromEntries(
+      got.groups.map(({ label }, i) => [label, got.series.map(({ values }) => values[i])]),
+    );
+    expect(table).toEqual({ 機能: [2, 1], 直し: [2, 3] });
+    expect(got.series.map(({ before }) => before === true)).toEqual([false, true]);
+    expect(got.notes).toEqual([]);
+  });
+  test('重ならない分け方では、足さない', () => {
+    expect(askBeside({ measure: count, by: 'created', every: 'day' }).series).toHaveLength(1);
+    expect(askBeside({ measure: count, by: 'kind', after: 'part' }).series).toHaveLength(1);
+    expect(askBeside({ measure: count, by: 'merged', every: 'day' }).series).toHaveLength(2);
   });
 });
