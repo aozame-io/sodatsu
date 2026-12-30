@@ -1,5 +1,5 @@
 /** 表の見せ方。集計した表と、1 件ずつの一覧。 */
-import { Badge, Button, Link, Muted } from '@najimu/ui/preact';
+import { Badge, Button, DataTable, Empty, Link, Muted } from '@najimu/ui/preact';
 import type { ComponentChildren } from 'preact';
 
 import { usedRows } from '../bi/files.ts';
@@ -10,7 +10,10 @@ import { numbers, sum } from '../math.ts';
 import { clock, date } from '../view/metrics.ts';
 import { useApp } from './context.ts';
 import type { DrawProps } from './lookParts.ts';
-import { SheetTable } from './sheetTable.tsx';
+
+/** パネルが長くなりすぎないように、はじめは少しだけ出す */
+const FIRST = 15;
+const NONE = <Empty title="合う行が無い" />;
 
 function Amount({
   value,
@@ -73,9 +76,11 @@ export function Grid({ answer, title, write, style, adds, before, onOpen }: Draw
   );
   const wide = adds && series.length > 1;
   return (
-    <SheetTable
+    <DataTable
       label={title}
       rows={rows}
+      showFirst={FIRST}
+      empty={NONE}
       columns={[
         {
           id: 'by',
@@ -84,7 +89,7 @@ export function Grid({ answer, title, write, style, adds, before, onOpen }: Draw
             nameCell(label, onOpen && (() => onOpen(rowsAt(answer, at)))),
           value: ({ key }: Row) => key,
           sortable: true,
-          ...(adds ? { sum: () => TOTAL } : {}),
+          ...(adds ? { total: () => TOTAL } : {}),
         },
         ...series.map(({ label }, k) => ({
           id: `s${k}`,
@@ -94,7 +99,7 @@ export function Grid({ answer, title, write, style, adds, before, onOpen }: Draw
           sortable: true,
           end: true,
           nowrap: true,
-          ...(adds ? { sum: (all: readonly Row[]) => write(totalOf(all, k)) } : {}),
+          ...(adds ? { total: (all: readonly Row[]) => write(totalOf(all, k)) } : {}),
         })),
         ...(past === null
           ? []
@@ -109,7 +114,8 @@ export function Grid({ answer, title, write, style, adds, before, onOpen }: Draw
                 nowrap: true,
                 ...(adds
                   ? {
-                      sum: (all: readonly Row[]) => write(sum(numbers(all.map((row) => row.past)))),
+                      total: (all: readonly Row[]) =>
+                        write(sum(numbers(all.map((row) => row.past)))),
                     }
                   : {}),
               },
@@ -124,7 +130,7 @@ export function Grid({ answer, title, write, style, adds, before, onOpen }: Draw
                 sortable: true,
                 end: true,
                 nowrap: true,
-                sum: (all: readonly Row[]) =>
+                total: (all: readonly Row[]) =>
                   write(sum(all.map(({ values }) => sum(numbers(values))))),
               },
             ]
@@ -156,9 +162,11 @@ export function RawRows({ answer, source, title, style }: DrawProps) {
     return writerOf({ unit: column.unit ?? '' }, style.digits)(value);
   };
   return (
-    <SheetTable
+    <DataTable
       label={title}
       rows={rows}
+      showFirst={FIRST}
+      empty={NONE}
       columns={shown.map(({ column, at }, place) => ({
         id: column.id,
         title: column.title,

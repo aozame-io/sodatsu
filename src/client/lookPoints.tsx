@@ -1,9 +1,9 @@
 /** 元の行の数字を、そのまま使う見せ方。散らばり方と、散布図。 */
-import { Histogram, ScatterChart } from '@najimu/charts/preact';
+import { BoxPlot, Histogram, ScatterChart } from '@najimu/charts/preact';
 import { Muted, Stack } from '@najimu/ui/preact';
 
 import { usedRows } from '../bi/files.ts';
-import { stepOf, writerOf } from '../bi/shape.ts';
+import { rowsAt, stepOf, writerOf } from '../bi/shape.ts';
 import type { Column, Table } from '../bi/table.ts';
 import { median, numbers } from '../math.ts';
 import { type DrawProps, heightOf, type LookProps } from './lookParts.ts';
@@ -55,6 +55,47 @@ export function Spread({
       <Muted>
         {values.length.toLocaleString('ja-JP')}件。半分は {write(middle)} まで
       </Muted>
+    </Stack>
+  );
+}
+
+/** 答えの組ごとに、元の行の数字を全部渡す。件数は、少ないと箱が当てにならないので、名前に付ける */
+export function Boxes({
+  answer,
+  source,
+  title,
+  style,
+  query,
+}: DrawProps & Pick<LookProps, 'query'>) {
+  const column =
+    source === undefined ? undefined : pick(source.table, style.x ?? query.measure.column, 0);
+  if (source === undefined || column === undefined) return <Muted>数字の列が無い</Muted>;
+  const read = reader(source.table, column);
+  const boxes = answer.groups.flatMap(({ label }, at) => {
+    const values = numbers(rowsAt(answer, at).map(read));
+    return values.length === 0 ? [] : [{ label, values }];
+  });
+  if (boxes.length === 0) return <Muted>まだ数字が無い</Muted>;
+  const unit = column.unit ?? '';
+  const write = writerOf({ unit }, style.digits);
+  const step = stepOf(
+    unit,
+    boxes.flatMap(({ values }) => values),
+  );
+  return (
+    <Stack gap="s">
+      <BoxPlot
+        label={title}
+        rows={boxes.map(({ label, values }) => ({
+          label: `${label}（${values.length.toLocaleString('ja-JP')}件）`,
+          values: values.map((value) => value / step),
+        }))}
+        format={(value: number) => write(value * step)}
+        xLabel={answer.by?.title ?? ''}
+        log={style.log === true}
+        {...(style.max === undefined ? {} : { max: style.max / step })}
+      />
+      <Muted>{column.title}</Muted>
     </Stack>
   );
 }

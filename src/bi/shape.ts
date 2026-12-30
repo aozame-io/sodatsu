@@ -98,6 +98,33 @@ export const averageOf = (values: readonly (number | null)[], size: number): (nu
     return near.length === 0 ? null : sum(near) / near.length;
   });
 
+export type Change = { label: string; value: number };
+/** 増減は、これより多いと、どれが効いたのか読めない */
+const CHANGE_LIMIT = 10;
+/** 組ごとの増減を、大きいものから。あふれた分は 1 つにまとめて、全部足すと全体の増減になるようにする */
+export function changesOf(
+  groups: Answer['groups'],
+  now: readonly (number | null)[],
+  before: readonly (number | null)[],
+): Change[] {
+  const all = groups
+    .map(({ label, rest }, i) => ({ label, rest, value: (now[i] ?? 0) - (before[i] ?? 0) }))
+    .filter(({ value }) => value !== 0)
+    .toSorted((a, b) => Math.abs(b.value) - Math.abs(a.value));
+  const named = all.filter(({ rest }) => rest !== true);
+  const [shown, left] =
+    all.length <= CHANGE_LIMIT
+      ? [named, all.filter(({ rest }) => rest === true)]
+      : [
+          named.slice(0, CHANGE_LIMIT - 1),
+          [...named.slice(CHANGE_LIMIT - 1), ...all.filter(({ rest }) => rest === true)],
+        ];
+  return [
+    ...shown.map(({ label, value }) => ({ label, value })),
+    ...(left.length === 0 ? [] : [{ label: REST, value: sum(left.map(({ value }) => value)) }]),
+  ];
+}
+
 /** 点が少ないと、傾きは 1 つの点で変わる */
 const TREND_LEAST = 5;
 /** まっすぐな線を当てはめる（最小二乗法） */

@@ -6,7 +6,6 @@ import { Head } from '../src/client/head.tsx';
 import { Moved } from '../src/client/moved.tsx';
 import { HalfBars, PullList, ToneBadge } from '../src/client/parts.tsx';
 import { Scatter } from '../src/client/scatter.tsx';
-import { SheetTable } from '../src/client/sheetTable.tsx';
 import { TermPicker } from '../src/client/termPicker.tsx';
 import { compare } from '../src/view/compare.ts';
 import { metricOf, show } from '../src/view/metrics.ts';
@@ -82,30 +81,3 @@ function Dots() {
   return <Scatter pulls={pulls} chosen={new Set(pulls.filter(({ lines }) => lines > 200))} />;
 }
 export const PRの散布図: Story = { name: 'PR の散布図', render: () => <Dots /> };
-
-function Sheet() {
-  const { pulls } = useRows();
-  return (
-    <SheetTable
-      label="PR"
-      columns={[
-        { id: 'title', title: '題名', sortable: true, cell: ({ title }) => title },
-        {
-          id: 'lines',
-          title: '行数',
-          end: true,
-          sortable: true,
-          value: ({ lines }) => lines,
-          cell: ({ lines }) => show(lines),
-        },
-      ]}
-      rows={pulls.map(({ id, title, lines }) => ({ id: String(id), title, lines }))}
-    />
-  );
-}
-export const 行の多い表: Story = { render: () => <Sheet /> };
-export const 行の多い表なし: Story = {
-  ...行の多い表,
-  name: '行の多い表（データなし）',
-  parameters: empty,
-};
