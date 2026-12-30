@@ -98,6 +98,25 @@ const READY: readonly Ready[] = [
         look: 'rank',
         query: { table: 'issue-labels', measure: { how: 'count' }, by: 'label', limit: 10 },
       },
+      {
+        id: 'data:ci-failures',
+        title: 'CI が落ちた訳',
+        width: 2,
+        look: 'rank',
+        query: { table: 'ci-failures', measure: { how: 'count' }, by: 'cause', limit: 10 },
+      },
+      {
+        id: 'data:ci-runs',
+        title: 'ワークフローごとの、落ちた割合',
+        width: 2,
+        look: 'rank',
+        query: {
+          table: 'ci-runs',
+          measure: { how: 'share', column: 'fell' },
+          by: 'workflow',
+          limit: 10,
+        },
+      },
       { id: 'falls', width: 4 },
       { id: 'report:ci-falls', width: 4 },
       { id: 'report:tests', width: 4 },
@@ -107,10 +126,47 @@ const READY: readonly Ready[] = [
   {
     id: 'stability',
     name: '安定',
-    about:
-      '壊さずに出せているか。GitHub の CI とリリースから分かる分だけで、本番の稼働率や障害は入っていない。',
+    about: '壊さずに出せているかと、いま動いているか。サイトの稼働は、記録を始めると出る。',
     panels: [
       { id: 'report:ci-status', width: 4 },
+      {
+        id: 'data:uptime',
+        title: 'サイトが落ちていた回の割合',
+        width: 2,
+        look: 'rank',
+        query: { table: 'uptime', measure: { how: 'share', column: 'fell' }, by: 'site' },
+      },
+      {
+        id: 'data:outages',
+        title: 'サイトが落ちていた時間',
+        width: 2,
+        look: 'bar',
+        query: {
+          table: 'outages',
+          measure: { how: 'sum', column: 'minutes' },
+          by: 'from',
+          split: 'site',
+        },
+      },
+      {
+        id: 'data:uptime-ms',
+        title: 'サイトが答えるまでの時間（中央値）',
+        width: 2,
+        look: 'line',
+        query: {
+          table: 'uptime',
+          measure: { how: 'median', column: 'ms' },
+          by: 'at',
+          split: 'site',
+        },
+      },
+      {
+        id: 'data:deploys-now',
+        title: '環境ごとの、最後のデプロイ',
+        width: 2,
+        look: 'rows',
+        query: { table: 'deploys-now', measure: { how: 'count' } },
+      },
       { id: 'mainFail' },
       { id: 'mainFail:chart', width: 3 },
       {
