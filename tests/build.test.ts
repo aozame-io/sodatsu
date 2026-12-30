@@ -68,8 +68,8 @@ describe('標準の指標', () => {
       ],
     };
     const cache = await temp();
-    // 落ちた回のジョブを読む分は、ciFalls.test.ts で見る
-    const only = { plugins: standard({ without: ['ci-falls'] }) };
+    // 落ちた回のジョブを読む分は、ciFalls.test.ts と ciStatus.test.ts で見る
+    const only = { plugins: standard({ without: ['ci-falls', 'ci-workflows'] }) };
     const first = await run({ 'acme/web': repo }, only, cache);
     const page = first.report.pages[0];
     expect(stat(page, 'PR の CI にかかる時間')).toBe(9);
@@ -164,7 +164,14 @@ describe('複数のリポジトリ', () => {
     const worse: FakeRepo = {
       pulls: [...dozen(30, ['success']), ...dozen(5, ['failure']), { title: '前から', opened: 60 }],
     };
-    const { report } = await run({ 'acme/worse': worse, 'acme/web': web }, { bucket: 'hour' });
+    const { report } = await run(
+      { 'acme/worse': worse, 'acme/web': web },
+      {
+        bucket: 'hour',
+        // 落ちたままの main は、前と比べなくても「変わった所」に出る
+        plugins: standard({ without: ['ci-status'] }),
+      },
+    );
     const out = await temp();
     await write(report, out);
     const text = await readFile(join(out, 'report.md'), 'utf8');

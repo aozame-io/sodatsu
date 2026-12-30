@@ -234,7 +234,7 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
 <body>${screen === null ? '' : '<div id="app"></div>'}<div id="report">${content}</div>${
     screen === null
       ? ''
-      : `<script type="application/json" id="screen">${json({ ...screen, links })}</script><script type="module">${script}</script>`
+      : `<script type="application/json" id="screen">${json({ ...screen, links, live: report.live === true })}</script><script type="module">${script}</script>`
   }</body></html>
 `;
 }

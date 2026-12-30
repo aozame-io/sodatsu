@@ -162,6 +162,7 @@ describe('CI', () => {
 
 describe('CI の時間', () => {
   const job = (start: number, end: number) => ({
+    id: 0,
     name: '',
     queued: 0,
     start,

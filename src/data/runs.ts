@@ -1,13 +1,14 @@
 /** CI の実行と、そのジョブを読む。 */
 import { join } from 'node:path';
 
-import { pool, ApiError } from '../github/client.ts';
-import { rec } from '../json.ts';
+import { pool, ApiError, RateLimitError } from '../github/client.ts';
+import { list, rec, str } from '../json.ts';
+import { once } from '../once.ts';
 import { HOUR } from '../time.ts';
 import { cached } from './cache.ts';
-import { jobOf, runOf } from './shapes.ts';
+import { jobOf, raw, runOf } from './shapes.ts';
 import type { Source } from './source.ts';
-import type { RunData, JobData, AttemptData } from './types.ts';
+import type { RunData, JobData, AttemptData, WorkflowData } from './types.ts';
 
 /** GitHub の用意したランナーで、ジョブ 1 つが動ける長さ。これより長い回は、終わりの時刻を疑う */
 const LONGEST = 6 * HOUR;
@@ -24,8 +25,10 @@ const isUsed = ({ event }: RunData): boolean =>
   event === 'push' || event.startsWith('pull_request');
 /** 終わっていない回を読み直しに行く長さ。もっと古いものは、承認を待ったままなどで、もう終わらないことが多い */
 const WAITING = 72 * HOUR;
+/** いまの状態だけを見るときに読む、回の数 */
+const RECENT = 300;
 /** ジョブの控えの形の版 */
-const JOBS = '4';
+const JOBS = '5';
 
 export function openRuns({ api, base, options, gap, reading, pages, all, each }: Source) {
   const { cache } = options;
@@ -107,6 +110,35 @@ export function openRuns({ api, base, options, gap, reading, pages, all, each }:
     return got;
   };
 
+  const branchRuns = async (branch: string): Promise<RunData[]> => {
+    const path = `actions/runs?branch=${encodeURIComponent(branch)}`;
+    const { rows } = await pages(path, {
+      id: 'id',
+      key: 'workflow_runs',
+      max: RECENT,
+      shape: runOf,
+    });
+    return rows.toSorted((a, b) => a.createdAt - b.createdAt);
+  };
+  const workflows = once(async (): Promise<WorkflowData[]> => {
+    try {
+      const [{ rows }, files] = [
+        await pages('actions/workflows', { id: 'id', key: 'workflows', shape: raw }),
+        list(await api(`${base}/contents/.github/workflows`)).map((file) => str(file, 'path')),
+      ];
+      return rows.map((row) => {
+        const file = str(row, 'path');
+        // dynamic/ で始まるものは GitHub が用意したもので、ファイルが無い
+        const gone = file.startsWith('.github/workflows/') && !files.includes(file);
+        return { file, stopped: str(row, 'state').startsWith('disabled'), gone };
+      });
+    } catch (error) {
+      // 無くても、いまの状態は出せる。消えたワークフローが混じるだけ
+      if (error instanceof ApiError && !(error instanceof RateLimitError)) return [];
+      throw error;
+    }
+  });
+
   const attempts = each(
     'attempts',
     ({ id, attempt }: { id: number; attempt: number }) => `attempt-${id}-${attempt}`,
@@ -135,5 +167,5 @@ export function openRuns({ api, base, options, gap, reading, pages, all, each }:
       });
     },
   );
-  return { runs, attempts, jobs };
+  return { runs, branchRuns, workflows, attempts, jobs };
 }

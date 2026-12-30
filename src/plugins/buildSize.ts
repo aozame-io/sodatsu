@@ -13,6 +13,7 @@ import type { Period } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { BUCKET_MS, floor, short, steps } from '../time.ts';
 import { bytesText, heaviest, kilo, weightUnit } from './fileParts.ts';
+import { buildsTable } from './fileTables.ts';
 import { dayOf, perRepo } from './shared.ts';
 
 type Size = { at: number; bytes: number };
@@ -207,6 +208,15 @@ export const buildSize = definePlugin<Data>({
       text: '成果物の大きさは、GitHub が縮めた後のもの。試験の結果や画面写真など、配らない物も入る。設定の builds で選べる。',
     });
     return panels;
+  },
+  tables: ({ kinds, npm }) => {
+    const all = [
+      ...kinds.flatMap(({ name, sizes }) =>
+        sizes.map((size) => ({ ...size, from: 'CI の成果物', name })),
+      ),
+      ...(npm?.releases ?? []).map((size) => ({ ...size, from: 'npm', name: npm?.name ?? '' })),
+    ];
+    return all.length === 0 ? [] : [buildsTable(all)];
   },
   overview: (all) =>
     all.every(({ data }) => data.kinds.length === 0 && data.built === null && data.npm === null)
