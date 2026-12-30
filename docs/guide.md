@@ -184,6 +184,7 @@ export default defineConfig({
 | 本番の障害で失敗率を出す                    | `repos: [{ repo: 'acme/web', incident: 'incident' }]`。障害に付けているラベルの名前を書く                                                                      |
 | 費用など、GitHub に無い数字を並べる         | `repos: [{ repo: 'acme/web', tables: [{ id: 'costs', title: '費用', file: 'costs.csv' }] }]`。CSV が、ボードの表になる。[自分の表](../README.md#自分の表)      |
 | AI ツールを入れた日の、前と後を比べる       | `events: [{ day: '2026-12-01', title: 'AI ツールを入れた' }]`。期間を選ぶ所に「出来事の前後」が出る。[出来事の前後を比べる](../README.md#出来事の前後を比べる) |
+| 決めた線を越えたら知らせる                  | `watch` に数え方と線を書く。越えたものが `digest.txt` の先頭に載る。[数字を見張る](../README.md#数字を見張る)                                                  |
 | 要らない指標を外す                          | `plugins: standard({ without: ['outcome'] })`。`standard` も `sodatsu` から読む                                                                                |
 
 全部の項目は README の[設定](../README.md#設定)、指標の名前は[指標を選ぶ](../README.md#指標を選ぶ)にある。

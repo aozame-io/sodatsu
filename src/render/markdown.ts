@@ -3,7 +3,7 @@ import type { Cell, Finding, Panel } from '../plugin.ts';
 import type { Page, Report } from '../report.ts';
 import { stamp } from '../time.ts';
 import { amountText } from '../units.ts';
-import { byRepo, MARK } from './changes.ts';
+import { byRepo, markOf } from './changes.ts';
 import { readingOf, titleOf } from './html.ts';
 
 const cell = (value: Cell, unit = ''): string => {
@@ -46,7 +46,7 @@ function panel(p: Panel): string[] {
 }
 
 const bullets = (findings: readonly Finding[]): string[] =>
-  findings.map(({ tone, text }) => `- ${MARK[tone]}: ${text}`);
+  findings.map((finding) => `- ${markOf(finding)}: ${finding.text}`);
 
 function findingsOf(page: Page, all: readonly Page[]): string[] {
   if (page.findings.length === 0) return [page.lack || '大きく変わった数字は無い。'];

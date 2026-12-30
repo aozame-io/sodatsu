@@ -20,6 +20,7 @@ import { whereOf } from '../view/spent.ts';
 import { type Summary, summaryOf } from '../view/summary.ts';
 import type { Term } from '../view/term.ts';
 import { useApp } from './context.ts';
+import { Crossed } from './crossed.tsx';
 import { Head } from './head.tsx';
 import { Moved } from './moved.tsx';
 import { PACE, reason, STATE, WHERE } from './paceWords.ts';
@@ -237,6 +238,7 @@ export function Digest() {
       <Head title={PACE[pace]} lead={reason(summary, screen, view, term)}>
         <TermPicker />
       </Head>
+      <Crossed />
       <Grid column="l">
         <Wait item={wait} />
         <Spent pace={pace} />

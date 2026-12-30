@@ -148,6 +148,19 @@ const EVENTS = [
   { day: '2026-06-03', title: 'AI ツールを入れた', repo: SHOP },
 ];
 
+const WATCHES: NonNullable<Config['watch']> = [
+  {
+    title: 'AI の費用',
+    query: { table: 'file:costs', measure: { how: 'sum', column: 'cost' } },
+    over: 5000,
+  },
+  {
+    title: 'ワークフローごとの CI の時間（中央値）',
+    query: { table: 'ci-runs', measure: { how: 'median', column: 'minutes' }, by: 'workflow' },
+    over: 8,
+  },
+];
+
 async function make(out: string, repos: readonly string[], config: Partial<Config>) {
   const cache = await mkdtemp(join(tmpdir(), 'sodatsu-demo-'));
   try {
@@ -178,7 +191,7 @@ async function make(out: string, repos: readonly string[], config: Partial<Confi
 export async function demo(out: string): Promise<void> {
   const all = standard({ with: 'all' });
   // 公開向けは内側向けのフォルダの中に置くので、後に書く
-  await make(out, Object.keys(REPOS), { audience: 'internal', plugins: all });
+  await make(out, Object.keys(REPOS), { audience: 'internal', plugins: all, watch: WATCHES });
   await make(join(out, 'public'), ['demo/shop'], { audience: 'public' });
 }
 
