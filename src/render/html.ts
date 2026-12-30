@@ -182,7 +182,10 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
                 })),
           ),
           h('div', { class: 'plain' }, contentsOf(page.sections)),
-          page.sections.map((section) => sectionOf(section, period, page)),
+          // 目次と同じ順。順番が違うと、目次から飛んだ先の前後が分からない
+          byGroup(page.sections).flatMap(([, list]) =>
+            list.map((section) => sectionOf(section, period, page)),
+          ),
           page.notes.length === 0
             ? null
             : h(Notice, {

@@ -1,5 +1,5 @@
 /** パネルを、Najimu の部品にする。 */
-import { Card, Grid, Muted, Stat, Table } from '@najimu/ui/preact';
+import { Card, Disclosure, Grid, Muted, Stat, Table } from '@najimu/ui/preact';
 import { type ComponentChild, h } from 'preact';
 
 import type { Period } from '../period.ts';
@@ -30,7 +30,12 @@ function versus({ value, unit, compare }: StatPanel, label: string): object {
 const card = (title: string, body: ComponentChild): ComponentChild =>
   h(Card, { title, level: 3 }, body);
 
-function table({ title, head, rows: body }: Extract<Panel, { type: 'table' }>): ComponentChild {
+function table({
+  title,
+  head,
+  rows: body,
+  folded,
+}: Extract<Panel, { type: 'table' }>): ComponentChild {
   const headRow = head.map((text, i) => h('th', { scope: 'col', class: i > 0 ? 'num' : '' }, text));
   const bodyRows = body.map((row) =>
     h(
@@ -41,13 +46,11 @@ function table({ title, head, rows: body }: Extract<Panel, { type: 'table' }>): 
       ),
     ),
   );
-  return card(
-    title,
-    h(Table, {
-      label: title,
-      children: [h('thead', null, h('tr', null, headRow)), h('tbody', null, bodyRows)],
-    }),
-  );
+  const made = h(Table, {
+    label: title,
+    children: [h('thead', null, h('tr', null, headRow)), h('tbody', null, bodyRows)],
+  });
+  return folded === true ? h(Disclosure, { title, level: 3, children: made }) : card(title, made);
 }
 
 function one(panel: Panel, period: Period): ComponentChild {
@@ -81,21 +84,26 @@ function one(panel: Panel, period: Period): ComponentChild {
   return card(panel.title, panel.node);
 }
 
-/** 続いている数字は、横に並べる */
+const isChart = ({ type }: Panel): boolean =>
+  type === 'line' || type === 'bars' || type === 'stacked';
+
+/** 続いている数字と、続いているグラフは、入るだけ横に並べる */
 export function panelsOf(panels: readonly Panel[], period: Period): ComponentChild[] {
   const out: ComponentChild[] = [];
-  let stats: ComponentChild[] = [];
+  let side: ComponentChild[] = [];
+  let kind: 'stat' | 'chart' | null = null;
   const flush = (): void => {
-    if (stats.length > 0) out.push(h(Grid, null, stats));
-    stats = [];
+    if (side.length > 1 || kind === 'stat')
+      out.push(h(Grid, kind === 'chart' ? { column: 'l' } : null, side));
+    else out.push(...side);
+    side = [];
   };
-  // oxlint-disable-next-line no-restricted-syntax -- 続いている数字を、次に数字でないものが来るまで貯める
+  // oxlint-disable-next-line no-restricted-syntax -- 続いている同じ種類のものを、違うものが来るまで貯める
   for (const panel of panels) {
-    if (panel.type === 'stat') stats.push(one(panel, period));
-    else {
-      flush();
-      out.push(one(panel, period));
-    }
+    const next = panel.type === 'stat' ? 'stat' : isChart(panel) ? 'chart' : null;
+    if (next !== kind || next === null) flush();
+    kind = next;
+    side.push(one(panel, period));
   }
   flush();
   return out;

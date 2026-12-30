@@ -32,7 +32,14 @@ export type Panel =
       series: readonly string[];
       points: readonly { label: string; values: readonly number[] }[];
     }
-  | { type: 'table'; title: string; head: readonly string[]; rows: readonly (readonly Cell[])[] }
+  | {
+      type: 'table';
+      title: string;
+      head: readonly string[];
+      rows: readonly (readonly Cell[])[];
+      /** 数え方を確かめるための表など、いつもは読まないもの。題名だけを見せ、押すと開く */
+      folded?: true;
+    }
   | { type: 'text'; text: string }
   /** Preact の部品。作るときに HTML にする。JSON と Markdown には題名だけが出る */
   | { type: 'html'; title: string; node: ComponentChild };
