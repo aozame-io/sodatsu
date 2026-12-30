@@ -2,6 +2,7 @@
 import type { Icon } from '@najimu/icons/preact';
 import type { ComponentChild } from 'preact';
 
+import type { Table } from './bi/table.ts';
 import type { Repo } from './github/repo.ts';
 import type { Period, Point } from './period.ts';
 
@@ -100,6 +101,8 @@ export type Plugin<Data = any> = {
     context: OverviewContext,
   ) => readonly Panel[];
   findings?: (data: Data, context: ViewContext) => readonly Finding[];
+  /** 「ボード」で絞ったり集計したりできる表。内側向けのレポートにだけ入る */
+  tables?: (data: Data, context: ViewContext) => readonly Table[];
 };
 
 /** data の型を collect から決めるためのもの。渡したものをそのまま返す */

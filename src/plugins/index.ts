@@ -24,6 +24,7 @@ import { outcome } from './outcome.ts';
 import { output } from './output.ts';
 import { people } from './people.ts';
 import { pulls } from './pulls.ts';
+import { pullTable } from './pullTable.ts';
 import { releaseContents } from './releaseContents.ts';
 import { requests } from './requests.ts';
 import { review } from './review.ts';
@@ -82,6 +83,7 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: aiWork(ai) },
   { plugin: aiModels(ai), extra: true },
   { plugin: outcome },
+  { plugin: pullTable },
 ];
 
 /** そのまま公開のレポートに出してよいもの。authors は人の名前が出るので入れない */
@@ -146,6 +148,7 @@ export {
   outcome,
   output,
   people,
+  pullTable,
   pulls,
   releaseContents,
   requests,
