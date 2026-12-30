@@ -37,7 +37,9 @@ jobs:
         with:
           path: data/uptime.jsonl
           key: sodatsu-uptime-${{ github.run_id }}
-      # 手元で本物の記録を見るため
+      # 画面からすぐ見られるように、新しい方だけログにも出す。名前も URL も公開のもの
+      - run: tail -n 48 data/uptime.jsonl
+      # 手元で本物の記録を全部見るため
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: uptime
