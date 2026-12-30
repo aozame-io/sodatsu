@@ -226,6 +226,10 @@ export function BoardView({ hash }: { hash: string }) {
             editing={editing}
             filters={open.filters ?? NO_FILTERS}
             onChange={(panels) => save({ ...shown, panels: [...panels] })}
+            onFilters={(filters) => {
+              const { filters: _old, ...rest } = shown;
+              save(filters.length === 0 ? rest : { ...rest, filters });
+            }}
           />
         </Stack>
       </TabPanel>

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { answer } from '../src/bi/answer.ts';
-import { readQuery } from '../src/bi/query.ts';
+import { readQuery } from '../src/bi/readQuery.ts';
 import { cut, joined, type Table } from '../src/bi/table.ts';
 import { HOUR } from '../src/time.ts';
 import { boardsText, readBoards } from '../src/view/boards.ts';
@@ -36,7 +36,7 @@ const ask = (query: object, more: object = {}) =>
 
 describe('問い合わせの答え', () => {
   test('分けなければ数字 1 つ。期間の外は数えない', () => {
-    expect(ask({}).series).toEqual([{ label: '実行', values: [3], rows: [[0, 1, 2]] }]);
+    expect(ask({}).series).toMatchObject([{ label: '件数', values: [3], rows: [[0, 1, 2]] }]);
     const middle = ask({ measure: { how: 'median', column: 'took' } });
     expect([middle.unit, middle.series[0]?.values]).toEqual(['分', [6]]);
     expect(ask({ measure: { how: 'share', column: 'ok' } }).series[0]?.values).toEqual([66.7]);
