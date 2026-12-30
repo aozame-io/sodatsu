@@ -12,6 +12,7 @@ import {
   TextField,
 } from '@najimu/ui/preact';
 
+import { LOOKS } from '../bi/look.ts';
 import type { PanelChange } from '../view/boards.ts';
 import { metricOf } from '../view/metrics.ts';
 import { spanName } from '../view/term.ts';
@@ -51,7 +52,8 @@ export function PanelSettings({ panel, onChange, onRemove, onClose }: Props) {
             : []),
         ];
   // 節の写しと、比べるパネルは、1 つのリポジトリに絞れない
-  const canPick = screen.repo === null && reposOf(id) === null && pluginOf(id) === null;
+  const isText = panel.text !== undefined;
+  const canPick = !isText && screen.repo === null && reposOf(id) === null && pluginOf(id) === null;
   return (
     <Drawer
       open
@@ -70,8 +72,11 @@ export function PanelSettings({ panel, onChange, onRemove, onClose }: Props) {
               placeholder={own}
               onInput={(event) => {
                 const text = event.currentTarget.value;
-                if (text.length <= TITLE_LIMIT)
-                  onChange({ title: text.trim() === '' ? undefined : text });
+                if (text.length <= TITLE_LIMIT) {
+                  // 自分で作ったグラフには、元の名前が無い
+                  if (text.trim() !== '') onChange({ title: text });
+                  else if (panel.query === undefined) onChange({ title: undefined });
+                }
               }}
             />
           )}
@@ -94,6 +99,17 @@ export function PanelSettings({ panel, onChange, onRemove, onClose }: Props) {
             />
           </Stack>
         )}
+        {panel.query === undefined ? null : (
+          <Stack gap="s">
+            <Muted>見せ方</Muted>
+            <SegmentedControl
+              label="見せ方"
+              items={LOOKS}
+              value={panel.look ?? 'bar'}
+              onChange={(look) => onChange({ look })}
+            />
+          </Stack>
+        )}
         {canPick ? (
           <FormField label="リポジトリ">
             {(control) => (
@@ -112,7 +128,7 @@ export function PanelSettings({ panel, onChange, onRemove, onClose }: Props) {
             )}
           </FormField>
         ) : null}
-        {id === 'viewpoints' ? null : (
+        {id === 'viewpoints' || isText ? null : (
           <FormField
             label="期間"
             hint="決めておくと、ページの期間を変えても、このパネルは変わらない"
