@@ -16,26 +16,47 @@ const STAMP = /^\uFEFF?\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/u;
 /** 上から順に当てる。迷うものは、伏せるほうに倒す */
 const SECRETS: readonly (readonly [RegExp, string])[] = [
   [/-----BEGIN [^-]*-----.*/gu, HIDDEN],
-  // https://user:pass@host
-  [/(\b[a-z][\w+.-]*:\/\/)[^\s/@]+@/giu, `$1${HIDDEN}@`],
+  // https://user:pass@host。鍵の中に @ や / があることもあるので、いちばん後ろの @ まで
+  [/(\b[a-z][\w+.-]*:\/\/)(?:[^\s"'<>/@:]*:[^\s"'<>]*|[^\s/@]+)@/giu, `$1${HIDDEN}@`],
+  // 場所そのものが鍵になっている、知らせの送り先
+  [
+    /(\bhttps?:\/\/(?:hooks\.slack\.com|(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks|[\w.-]+\.webhook\.office\.com))\/[^\s"'<>]*/giu,
+    `$1/${HIDDEN}`,
+  ],
   // URL の ? から後ろ。署名やトークンが付くことがある
   [/(\bhttps?:\/\/[^\s?#"'<>]+)[?#][^\s"'<>]*/giu, `$1?${HIDDEN}`],
-  [/\b(bearer|basic)\s+[\w.~+/=-]{6,}/giu, `$1 ${HIDDEN}`],
+  [/\b(bearer|basic)(:?\s+)[\w.~+/=-]{6,}/giu, `$1$2${HIDDEN}`],
   [/\b((?:set-)?cookie|(?:proxy-)?authorization)(["']?\s*[:=]\s*).*/giu, `$1$2${HIDDEN}`],
+  // 空白の入った鍵もあるので、パスワードは行の終わりまで。\" は、JSON の中の JSON
   [
-    /([\w-]*(?:token|secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credential|session)[\w-]*)(["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|\S+)/giu,
+    /([\w-]*(?:passw(?:or)?d|passphrase|(?<=[_-])pass|pwd)\b)(\\?["']?\s*[:=]\s*)\S.*/giu,
     `$1$2${HIDDEN}`,
   ],
-  [/(--?(?:token|password|secret|api-key)\s+)\S+/giu, `$1${HIDDEN}`],
   [
-    /\b(?:gh[a-z]_|github_pat_|glpat-|npm_|sk-|sk_|pk_|rk_|xox[a-z]-|AKIA|ASIA|AIza)[\w-]{6,}/gu,
+    /([\w-]*(?:token|secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|account[_-]?key|credential|session|signature)[\w-]*)(\\?["']?\s*[:=]\s*)(?:\\"[^"]*"|"[^"]*"|'[^']*'|\S+)/giu,
+    `$1$2${HIDDEN}`,
+  ],
+  // invalid token "……"
+  [/\b(token|secret|password|passphrase|api key)(\s+)(?:"[^"]*"|'[^']*')/giu, `$1$2${HIDDEN}`],
+  [/(--?(?:token|password|secret|api-key)\s+)\S+/giu, `$1${HIDDEN}`],
+  // curl -u user:pass
+  [/((?:^|\s)(?:-u|--user)[\s=]+)[^\s:]+:\S+/gu, `$1${HIDDEN}`],
+  [
+    /\b(?:gh[a-z]_|github_pat_|glpat-|npm_|sk-|sk_|pk_|rk_|xox[a-z]-|AKIA|ASIA|AIza|dckr_pat_|hf_|do[a-z]_v1_|ya29\.|SG\.)[\w.-]{6,}/gu,
     HIDDEN,
   ],
   [/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]*)?/gu, HIDDEN],
+  // 名前 <メールアドレス>。git が、書いた人をこの形で出す
+  [/\b(author|committer|co-authored-by|signed-off-by)(\s*:\s*).*/giu, `$1$2${HIDDEN}`],
   [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu, HIDDEN],
   [/((?:\/home|\/Users|\\Users)[/\\])(?!runner\b)[^/\\\s:"']+/gu, `$1${HIDDEN}`],
   [/\b(?:\d{1,3}\.){3}\d{1,3}\b/gu, HIDDEN],
   [/\b(?:[\da-f]{1,4}:){4,7}[\da-f]{1,4}\b/giu, HIDDEN],
+  // 0 を略した形。Rust の a::b と間違えないように、数字の入った組が要る
+  [
+    /(?<![\w:])(?=[\da-f:]*\d)[\da-f]{1,4}(?::[\da-f]{1,4})*::(?:[\da-f]{1,4}(?::[\da-f]{1,4})*)?(?![\w:])/giu,
+    HIDDEN,
+  ],
   // 長くて、数字と文字の混ざったもの。コミットの sha も入る
   [/(?<![\w+/=-])(?=[\w+/=-]*\d)(?=[\w+/=-]*[A-Za-z])[\w+=-]{24,}(?![\w+=-])/gu, HIDDEN],
   [/(?<![\w+/=.-])(?=[\w+/=]*\d)[\w+/=]{40,}/gu, HIDDEN],

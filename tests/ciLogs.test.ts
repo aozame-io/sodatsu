@@ -36,6 +36,21 @@ describe('伏せる', () => {
       ['connect fe80:0:0:0:1:2:3:4', 'fe80'],
       [`hash ${'deadbeef01'.repeat(4)}`, 'deadbeef'],
       ['-----BEGIN RSA PRIVATE KEY----- MIIhimitsu', 'himitsu'],
+      ['postgres://me:hi@mi/tsu@db.example.com/x', 'tsu'],
+      ['DB_PASS=himitsu', 'himitsu'],
+      ['MYSQL_PWD=himitsu', 'himitsu'],
+      ['password: hi mitsu', 'mitsu'],
+      [String.raw`{\"password\": \"himitsu\"}`, 'himitsu'],
+      ['invalid token "himitsu"', 'himitsu'],
+      ['AccountKey=himitsu;EndpointSuffix=core', 'himitsu'],
+      [['curl', '-u', 'admin:himitsu'].join(' '), 'himitsu'],
+      ['Bearer: himitsu', 'himitsu'],
+      ['POST https://hooks.slack.com/services/T0/B0/himitsu', 'himitsu'],
+      ['POST https://discord.com/api/webhooks/1/himitsu', 'himitsu'],
+      ['login dckr_pat_himitsu', 'himitsu'],
+      ['login SG.himitsu.himitsu', 'himitsu'],
+      ['Author: Taro Yamada <taro@example.com>', 'Yamada'],
+      ['connect 2001:db8::1', 'db8'],
     ];
     const left = secrets.filter(([line, secret]) => mask(line).includes(secret));
     expect(left).toEqual([]);
@@ -48,6 +63,10 @@ describe('伏せる', () => {
       'at /home/runner/work/web/web/src/a.ts:12:3',
       '(fail) 一覧 > 並べる [1.2ms]',
       'getaddrinfo ENOTFOUND registry.npmjs.org',
+      'error[E0433]: failed to resolve: use of undeclared crate `std::fs::a1`',
+      'SyntaxError: Unexpected token } in JSON at position 3',
+      'npm error 404 https://registry.npmjs.org/@acme/web',
+      'bypass: 3 tests failed',
     ];
     expect(lines.map(mask)).toEqual(lines);
   });
