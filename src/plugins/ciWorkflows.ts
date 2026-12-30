@@ -23,7 +23,7 @@ type Data = {
   runs: Row[];
   jobs: { rows: JobRow[]; read: number; label: string };
   /** 同じコードで、落ちてから通ったジョブ。1 組につき、ジョブ 1 つに 1 行 */
-  flaky: { names: string[]; read: number; found: number };
+  flaky: { names: string[]; read: number; found: number; cut: boolean };
 };
 /** 同じコードで、先に落ちて、後で通った 2 回。やり直した回なら、同じ回の 1 回目と最後 */
 type Pair = { fell: Run; passed: Run };
@@ -45,7 +45,8 @@ export function pairsOf(runs: readonly Run[]): Pair[] {
 }
 
 async function flakyOf(repo: Repo, runs: readonly Run[]) {
-  const pairs = pairsOf(runs).slice(0, PAIRS);
+  const all = pairsOf(runs);
+  const pairs = all.slice(0, PAIRS);
   const [fell, passed] = [
     await repo.jobs(pairs.map((pair) => pair.fell)),
     await repo.jobs(pairs.map((pair) => pair.passed)),
@@ -63,6 +64,7 @@ async function flakyOf(repo: Repo, runs: readonly Run[]) {
   return {
     names: names.flat(),
     read: pairs.length,
+    cut: all.length > PAIRS,
     found: names.filter((list) => list.length > 0).length,
   };
 }
@@ -144,7 +146,7 @@ export const ciWorkflows = definePlugin<Data>({
         label: '同じコードで結果が変わった回',
         value: flaky.found,
         unit: '回',
-        hint: `全期間。やり直すか、もう一度走らせたら通った、新しい方から ${flaky.read} 組までを調べた`,
+        hint: `やり直すか、もう一度走らせたら通った回。${flaky.cut ? `多いので、新しい方から ${flaky.read} 組だけを調べた` : '全期間'}`,
       },
     ];
     if (flows.length > 0)
@@ -188,7 +190,7 @@ export const ciWorkflows = definePlugin<Data>({
     if (fragile.length > 0)
       panels.push({
         type: 'table',
-        title: '不安定なジョブ（同じコードで、落ちてから通った。全期間）',
+        title: `不安定なジョブ（同じコードで、落ちてから通った。${flaky.cut ? `新しい方から ${flaky.read} 組` : '全期間'}）`,
         head: ['ジョブ', '回'],
         rows: fragile.slice(0, TOP).map(([name, times]) => [name, times.length]),
       });
@@ -199,7 +201,7 @@ export const ciWorkflows = definePlugin<Data>({
     return [
       perRepo(
         `直近${period.label}`,
-        ['通った回の割合（%）', '同じコードで結果が変わった回（全期間）', '回'],
+        ['通った回の割合（%）', '同じコードで結果が変わった回（調べた分）', '回'],
         all,
         (data) => {
           const rows = settledIn(

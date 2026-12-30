@@ -213,6 +213,7 @@ export const aiWork = (labels: AiLabels = {}): Plugin<Row[]> =>
           value: round1(median(timed)),
           unit: '分',
           hint: `PR 1 本の中央値。記録のある ${timed.length} 本。合わせて ${round1(sum(timed))} 分`,
+          headline: true,
         });
       panels.push({
         type: 'table',

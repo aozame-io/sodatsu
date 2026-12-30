@@ -34,7 +34,12 @@ export const MARK: Record<Finding['tone'], string> = {
 
 /** 悪くなったものを先に読む */
 const RANK = { bad: 0, neutral: 1, good: 2, thin: 3 } as const;
-const TONE = { good: 'success', bad: 'danger', neutral: 'neutral', thin: 'neutral' } as const;
+export const TONE = {
+  good: 'success',
+  bad: 'danger',
+  neutral: 'neutral',
+  thin: 'neutral',
+} as const;
 
 /** 変わった所の一覧。言った節が分かれば、そこへのリンクを付ける */
 const listOf = (

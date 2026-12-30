@@ -1,6 +1,6 @@
 /** ボード 1 枚。見るときと、並べ替えたり足したりするときの両方。 */
-import { Dashboard } from '@najimu/dashboard/preact';
-import { PlusIcon, RedoIcon, UndoIcon } from '@najimu/icons/preact';
+import { Dashboard, type DashboardItem } from '@najimu/dashboard/preact';
+import { CopyIcon, PlusIcon, RedoIcon, SettingsIcon, UndoIcon } from '@najimu/icons/preact';
 import {
   Button,
   CommandPalette,
@@ -10,13 +10,15 @@ import {
   Stack,
   useToast,
 } from '@najimu/ui/preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
-import { returnPanel } from '../view/boards.ts';
-import { type PanelId, type PanelPlace, panelsOf } from '../view/view.ts';
-import { useApp } from './context.ts';
+import { changePanel, copyPanel, keyed, returnPanel } from '../view/boards.ts';
+import { spanName } from '../view/term.ts';
+import { keyOf, type PanelPlace, panelsOf } from '../view/view.ts';
+import { shortName, useApp } from './context.ts';
 import { Panel } from './panel.tsx';
-import { aboutOf, isMetric, placeOf, pluginOf, titleOf } from './panelNames.tsx';
+import { aboutOf, isMetric, nameFor, placeOf, pluginOf, titleOf } from './panelNames.tsx';
+import { PanelSettings } from './panelSettings.tsx';
 import { useSteps } from './useSteps.ts';
 
 type Props = {
@@ -25,17 +27,27 @@ type Props = {
   editing: boolean;
   onChange: (panels: readonly PanelPlace[]) => void;
 };
-const placeFor = (id: PanelId): PanelPlace => ({
-  id,
-  ...(isMetric(id) ? {} : { width: pluginOf(id) === null ? 2 : 4 }),
-});
+
+/** 題名の下に、このパネルだけの期間とリポジトリを書く。ページの期間と違うことに気づけるように */
+function aboutScope(
+  { hours, repo }: PanelPlace,
+  repos: readonly { name: string }[],
+): { description?: string } {
+  const parts = [
+    ...(repo === undefined ? [] : [shortName(repo, repos)]),
+    ...(hours === undefined ? [] : [`いつも直近${spanName(hours)}`]),
+  ];
+  return parts.length === 0 ? {} : { description: parts.join('、') };
+}
 
 export function BoardBody({ name, panels, editing, onChange }: Props) {
-  const { screen } = useApp();
+  const { screen, links } = useApp();
   const toast = useToast();
   const [isAdding, setIsAdding] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const [added, setAdded] = useState<PanelId | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
+  /** 設定を開いているパネル */
+  const [chosen, setChosen] = useState<string | null>(null);
   const { step, undo, redo } = useSteps(panels, onChange);
   // 「元に戻す」を押すころには、ほかの変更が重なっていることがある
   const nowRef = useRef({ panels, step });
@@ -52,7 +64,8 @@ export function BoardBody({ name, panels, editing, onChange }: Props) {
     setAdded(null);
   }, [added]);
 
-  useEffect(() => {
+  // 続けて押しても古いほうが動かないよう、描いたらすぐ付け替える
+  useLayoutEffect(() => {
     if (!editing) return undefined;
     const press = (event: KeyboardEvent): void => {
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
@@ -66,24 +79,40 @@ export function BoardBody({ name, panels, editing, onChange }: Props) {
     return () => removeEventListener('keydown', press);
   }, [editing, undo, redo]);
 
-  const save = (list: readonly PanelPlace[]): void => {
-    step(
-      list.map(({ id, width, height }) => ({
-        id,
-        ...(width === undefined ? {} : { width }),
-        ...(height === undefined ? {} : { height }),
-      })),
-    );
-    const at = panels.findIndex((panel) => !list.some(({ id }) => id === panel.id));
-    const gone = panels[at];
-    if (gone === undefined) return;
-    toast(`「${titleOf(gone.id, screen.branch)}」を外した`, {
+  const remove = (panel: PanelPlace): void => {
+    const at = panels.indexOf(panel);
+    step(panels.filter((one) => one !== panel));
+    toast(`「${nameFor(panel, screen.branch)}」を外した`, {
       action: {
         label: '元に戻す',
-        onPress: () => nowRef.current.step(returnPanel(nowRef.current.panels, gone, at)),
+        onPress: () => nowRef.current.step(returnPanel(nowRef.current.panels, panel, at)),
       },
     });
   };
+  /** Dashboard が返すのは、並びと大きさ。ほかの設定は、元のパネルから取る */
+  const save = (list: readonly DashboardItem[]): void => {
+    const gone = panels.find((panel) => !list.some(({ id }) => id === keyOf(panel)));
+    if (gone !== undefined) {
+      remove(gone);
+      return;
+    }
+    step(
+      list.flatMap(({ id: key, width, height }) =>
+        changePanel(
+          panels.filter((panel) => keyOf(panel) === key),
+          key,
+          { width, height },
+        ),
+      ),
+    );
+  };
+  const copy = (key: string): void => {
+    const [next, made] = copyPanel(panels, key);
+    step(next);
+    setAdded(made);
+    setChosen(made);
+  };
+  const open = panels.find((panel) => keyOf(panel) === chosen);
   const missing = panelsOf({ ...screen.choices, plugins: screen.choices.shown })
     .filter((id) => !panels.some((panel) => panel.id === id))
     .map((id) => ({ id, title: titleOf(id, screen.branch), ...aboutOf(id) }))
@@ -121,7 +150,14 @@ export function BoardBody({ name, panels, editing, onChange }: Props) {
       <div ref={box} class="board">
         <Dashboard
           label={name}
-          items={panels.map((panel) => ({ ...panel, title: titleOf(panel.id, screen.branch) }))}
+          items={panels.map((panel) => ({
+            id: keyOf(panel),
+            panel,
+            ...(panel.width === undefined ? {} : { width: panel.width }),
+            ...(panel.height === undefined ? {} : { height: panel.height }),
+            title: nameFor(panel, screen.branch),
+            ...aboutScope(panel, links.repos),
+          }))}
           editing={editing}
           enlargeable
           onChange={save}
@@ -131,9 +167,40 @@ export function BoardBody({ name, panels, editing, onChange }: Props) {
             </Empty>
           }
         >
-          {({ id }) => <Panel id={id} />}
+          {({ id: key, title, panel }) => (
+            <Stack gap="m">
+              {editing ? (
+                <Stack row gap="s">
+                  <Button size="s" aria-label={`「${title}」の設定`} onClick={() => setChosen(key)}>
+                    <SettingsIcon /> 設定
+                  </Button>
+                  <Button size="s" aria-label={`「${title}」を複製`} onClick={() => copy(key)}>
+                    <CopyIcon /> 複製
+                  </Button>
+                </Stack>
+              ) : null}
+              <Panel panel={panel} />
+            </Stack>
+          )}
         </Dashboard>
       </div>
+      {open === undefined ? null : (
+        <PanelSettings
+          key={keyOf(open)}
+          panel={open}
+          onChange={(change) =>
+            step(
+              changePanel(panels, keyOf(open), change),
+              `${keyOf(open)} ${Object.keys(change).join(' ')}`,
+            )
+          }
+          onRemove={() => {
+            setChosen(null);
+            remove(open);
+          }}
+          onClose={() => setChosen(null)}
+        />
+      )}
       <CommandPalette
         open={isAdding}
         onClose={() => setIsAdding(false)}
@@ -142,8 +209,12 @@ export function BoardBody({ name, panels, editing, onChange }: Props) {
         commands={missing.map((panel) => ({
           ...panel,
           onRun: () => {
-            step([...panels, placeFor(panel.id)]);
-            setAdded(panel.id);
+            const made = keyed(panels, {
+              id: panel.id,
+              ...(isMetric(panel.id) ? {} : { width: pluginOf(panel.id) === null ? 2 : 4 }),
+            });
+            step([...panels, made]);
+            setAdded(keyOf(made));
             toast(`「${panel.title}」を最後に足した`);
           },
         }))}

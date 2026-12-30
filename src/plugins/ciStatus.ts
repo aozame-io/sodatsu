@@ -122,6 +122,7 @@ export const ciStatus = definePlugin<Data>({
         label: '落ちているワークフロー',
         value: bad.length,
         unit: '個',
+        headline: true,
         hint: `動いている ${rows.filter(({ stopped }) => !stopped).length} 個のうち。${asOf(now, period.tz)}`,
       },
     ];
@@ -147,7 +148,7 @@ export const ciStatus = definePlugin<Data>({
         row.name,
         wordOf(row),
         long(row, now) || null,
-        row.streak,
+        row.streak || null,
         time(row.passed),
         time(row.ran),
       ]),

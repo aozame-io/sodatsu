@@ -23,6 +23,7 @@ import { datedOf } from '../variants.ts';
 import { byTerm, WORDS } from './byTerm.ts';
 import { anchorOf, findingsOf, type Links } from './changes.ts';
 import { client } from './client.ts';
+import { foldable, headOf } from './fold.ts';
 import { panelsOf } from './panels.ts';
 import { stylesFor } from './styles.ts';
 
@@ -58,7 +59,26 @@ function insideOf(section: Section, period: Period, page: Page): ComponentChild[
   return byTerm({ hours: hoursIn(period), nodes }, others);
 }
 
-const sectionOf = (section: Section, period: Period, page: Page): ComponentChild =>
+/** 見出しの数字と変わった所も、選べる長さごとに作る */
+function titleIn(section: Section, period: Period, page: Page): ComponentChild[] {
+  const { findings, lack } = page;
+  const own = headOf(section, { panels: section.panels, findings, period, lack });
+  if (page.screen === null || section.follows === undefined) return [own];
+  const others = page.variants.map((variant) => ({
+    hours: variant.hours,
+    nodes: [
+      headOf(section, { ...variant, panels: variant.panels[section.plugin] ?? section.panels }),
+    ],
+  }));
+  return byTerm({ hours: hoursIn(period), nodes: [own] }, others);
+}
+
+const sectionOf = (
+  section: Section,
+  period: Period,
+  page: Page,
+  first: string | undefined,
+): ComponentChild =>
   h(
     'section',
     {
@@ -67,28 +87,27 @@ const sectionOf = (section: Section, period: Period, page: Page): ComponentChild
       'data-section': section.plugin,
       'data-title': section.title,
       'data-group': section.group,
+      'data-lead': section.lead,
     },
-    h(
-      Stack,
-      { gap: 'm' },
-      h(
-        Heading,
-        { level: 2 },
-        section.icon === null ? null : [h(section.icon, null), ' '],
-        section.title,
+    h(Disclosure, {
+      title: titleIn(section, period, page),
+      open: section.group === first || !foldable(section),
+      children: h(
+        Stack,
+        { gap: 'm' },
+        section.lead === '' ? null : h(Muted, null, section.lead),
+        page.screen === null || section.failed || datedOf(section, period) === ''
+          ? null
+          : h(Muted, null, datedOf(section, period)),
+        section.failed
+          ? h(Notice, {
+              tone: 'warning',
+              title: '取れなかった',
+              children: '集めている途中で落ちた。訳は、作ったときのログにある。',
+            })
+          : insideOf(section, period, page),
       ),
-      section.lead === '' ? null : h(Muted, null, section.lead),
-      page.screen === null || section.failed || datedOf(section, period) === ''
-        ? null
-        : h(Muted, null, datedOf(section, period)),
-      section.failed
-        ? h(Notice, {
-            tone: 'warning',
-            title: '取れなかった',
-            children: '集めている途中で落ちた。訳は、作ったときのログにある。',
-          })
-        : insideOf(section, period, page),
-    ),
+    }),
   );
 
 const ORDER: readonly string[] = GROUPS;
@@ -135,6 +154,7 @@ export const readingOf = (page: Page): string =>
 
 export async function html(report: Report, page: Page, links: Links): Promise<string> {
   const { period } = report;
+  const groups = byGroup(page.sections);
   const title = titleOf(page, report.pages);
   const lead = `${stamp(period.now, period.tz).slice(0, 16).replaceAll('-', '/').replace('T', ' ')} 時点。「直近」は ${period.label}。グラフの 1 本は${period.bucketLabel}。`;
   const body = h(
@@ -183,8 +203,8 @@ export async function html(report: Report, page: Page, links: Links): Promise<st
           ),
           h('div', { class: 'plain' }, contentsOf(page.sections)),
           // 目次と同じ順。順番が違うと、目次から飛んだ先の前後が分からない
-          byGroup(page.sections).flatMap(([, list]) =>
-            list.map((section) => sectionOf(section, period, page)),
+          groups.flatMap(([, list]) =>
+            list.map((section) => sectionOf(section, period, page, groups[0]?.[0])),
           ),
           page.notes.length === 0
             ? null
