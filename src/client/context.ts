@@ -2,6 +2,7 @@
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 
+import { type Happened, happenedBy } from '../view/events.ts';
 import type { PullRow, Rows } from '../view/rows.ts';
 import type { Screen } from '../view/screen.ts';
 import type { Days, Term } from '../view/term.ts';
@@ -45,4 +46,9 @@ export function shortName(repo: string, all: readonly { name: string }[]): strin
 export function useRepoName(): (repo: string) => string {
   const { screen, links } = useApp();
   return (repo) => (screen.repo === null ? shortName(repo, links.repos) : '');
+}
+/** グラフに印を付ける出来事。まとめのページでは、どのリポジトリのものかも言う */
+export function useHappened(): Happened[] {
+  const { screen } = useApp();
+  return happenedBy(screen.events ?? [], screen, useRepoName());
 }

@@ -10,7 +10,7 @@ import type { Table } from '../bi/table.ts';
 import { messageOf } from '../errors.ts';
 import { split } from '../view/narrow.ts';
 import type { PanelPlace } from '../view/view.ts';
-import { useApp } from './context.ts';
+import { useApp, useHappened } from './context.ts';
 import { Drill } from './drill.tsx';
 import { Look } from './looks.tsx';
 import { Missed } from './missed.tsx';
@@ -30,6 +30,7 @@ type Got = { answer: Answer; source: { table: Table } };
 export function DataPanel({ query, panel, filters, onNarrow }: Props) {
   const { screen, term } = useApp();
   const { tables, tz, first } = screen;
+  const happened = useHappened();
   const [opened, setOpened] = useState<Opened | null>(null);
   const { look = 'bar', style, title = '', repo } = panel;
   const box = useRef<HTMLDivElement>(null);
@@ -64,6 +65,7 @@ export function DataPanel({ query, panel, filters, onNarrow }: Props) {
           query={askedFor(look, query)}
           look={look}
           title={title}
+          happened={happened}
           style={style}
           onOpen={(rows) => setOpened(openedOf(now, rows))}
         />

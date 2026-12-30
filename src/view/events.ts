@@ -1,5 +1,5 @@
 /** チームに起きたこと（道具を入れた、決まりを変えた）と、その日の前後を比べる期間。 */
-import { DAY } from '../time.ts';
+import { DAY, HOUR } from '../time.ts';
 import { type Able, dayText, type Days, type Term } from './term.ts';
 
 /** 設定の events に書くもの */
@@ -62,3 +62,59 @@ export const eventsIn = (
   tz: number,
 ): TeamEvent[] =>
   events.filter(({ day }) => day >= dayText(prev[0], tz) && day <= dayText(last[1] - 1, tz));
+
+/** 12/5 */
+export const slashed = (day: string): string => day.slice(5).split('-').map(Number).join('/');
+
+/** グラフに印を付ける出来事。from から to までが、起きた日 */
+export type Happened = { from: number; to: number; day: string; title: string };
+/** まだ来ていない日のものは、起きたことではないので抜く */
+export const happenedBy = (
+  events: readonly TeamEvent[],
+  { now, tz }: Pick<Able, 'now' | 'tz'>,
+  nameOf: (repo: string) => string = () => '',
+): Happened[] =>
+  events.flatMap(({ day, title, repo }) => {
+    const from = startOf(day) - tz * HOUR;
+    const name = repo === undefined ? '' : nameOf(repo);
+    return from > now
+      ? []
+      : [
+          {
+            from,
+            to: from + DAY,
+            day: slashed(day),
+            title: name === '' ? title : `${title}（${name}）`,
+          },
+        ];
+  });
+
+/** 横の軸の 1 か所。時刻の区切りでなければ、from と to が無い */
+export type Place = { label: string; from?: number | undefined; to?: number | undefined };
+/** その日がいちばん長く入る所。1 日より細かい区切りでは、その日の最初の所になる */
+function placeOf({ from, to }: Happened, places: readonly Place[]): number {
+  const shares = places.map((place) =>
+    place.from === undefined || place.to === undefined
+      ? 0
+      : Math.min(to, place.to) - Math.max(from, place.from),
+  );
+  const most = shares.reduce((a, b) => Math.max(a, b), 0);
+  return most === 0 ? -1 : shares.indexOf(most);
+}
+/**
+ * グラフの、出来事の印。at は横の軸の名前。kept は描く所の番号で、数字が無くて抜いた所の出来事は、
+ * その次に描く所へ送る。同じ名前の所が 2 つあると、別の日にも線が出るので、付けない
+ */
+export const marksAt = (
+  happened: readonly Happened[],
+  places: readonly Place[],
+  kept: readonly number[] = places.map((_, i) => i),
+): { at: string; label: string }[] =>
+  happened.flatMap((one) => {
+    const found = placeOf(one, places);
+    const label = found === -1 ? undefined : places[kept.find((i) => i >= found) ?? -1]?.label;
+    if (label === undefined || places.filter((place) => place.label === label).length > 1)
+      return [];
+    // 横の軸の名前は間引かれ、週や月にもまとまるので、日付はいつも付ける
+    return [{ at: label, label: `${one.day} ${one.title}` }];
+  });

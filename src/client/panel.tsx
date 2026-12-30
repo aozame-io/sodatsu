@@ -7,6 +7,7 @@ import type { Filter } from '../bi/query.ts';
 import { ENOUGH } from '../findings.ts';
 import { compare, compareAll } from '../view/compare.ts';
 import { countIn } from '../view/count.ts';
+import { eventsFor } from '../view/events.ts';
 import { rowsIn } from '../view/merge.ts';
 import { metricOf, type MetricId, put, show, titleOf as nameOf } from '../view/metrics.ts';
 import { narrowScreen, splitFor } from '../view/narrow.ts';
@@ -221,7 +222,16 @@ export function Panel({
     const rows = all.rows === null ? null : rowsIn(all.rows, repo);
     return member === undefined
       ? null
-      : { ...app, screen: { ...member, rows, tables: all.tables }, term: own };
+      : {
+          ...app,
+          screen: {
+            ...member,
+            rows,
+            tables: all.tables,
+            events: eventsFor(all.events ?? [], repo),
+          },
+          term: own,
+        };
   }, [app, screen, term, hours, repo, works]);
   if (scoped === null)
     return (

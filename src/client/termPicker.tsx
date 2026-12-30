@@ -10,9 +10,9 @@ import {
 } from '@najimu/ui/preact';
 import { useState } from 'preact/hooks';
 
-import { afterEvent, eventsIn, type TeamEvent } from '../view/events.ts';
+import { afterEvent, eventsIn, happenedBy, slashed, type TeamEvent } from '../view/events.ts';
 import { dayText, type Days, daysOf, readDays, spanName } from '../view/term.ts';
-import { useApp } from './context.ts';
+import { useApp, useRepoName } from './context.ts';
 
 const BY_DAY = 'days';
 
@@ -49,7 +49,6 @@ function DayFields({ days }: { days: Days }) {
 const NO_EVENTS: readonly TeamEvent[] = [];
 /** 並べて読める数。残りは数だけを書く */
 const MOST_NAMED = 3;
-const slashed = (day: string): string => day.slice(5).split('-').map(Number).join('/');
 const written = ({ day, title }: TeamEvent): string => `${slashed(day)} ${title}`;
 
 /** 起きたことの前と後を比べる。新しいものから並べる */
@@ -80,12 +79,17 @@ function EventMenu({
 /** グラフの動きと見くらべられるように、出ている期間に起きたことを書く */
 function EventNote({ events }: { events: readonly TeamEvent[] }) {
   const { screen, term } = useApp();
-  const seen = eventsIn(events, term, screen.tz);
+  // まとめでは、どのリポジトリのものかも言う。グラフの印と同じ書き方
+  const seen = happenedBy(eventsIn(events, term, screen.tz), screen, useRepoName());
   if (seen.length === 0) return null;
   const rest = seen.length - MOST_NAMED;
   return (
     <Muted>
-      この間とその前の出来事: {seen.slice(-MOST_NAMED).map(written).join('、')}
+      この間とその前の出来事:{' '}
+      {seen
+        .slice(-MOST_NAMED)
+        .map(({ day, title }) => `${day} ${title}`)
+        .join('、')}
       {rest > 0 ? `、ほか ${rest} つ` : ''}
     </Muted>
   );

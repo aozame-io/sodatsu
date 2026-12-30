@@ -1,6 +1,7 @@
 /** 軸のある見せ方。折れ線、面、棒、積み上げ、割合の棒。 */
 import {
   BarChart,
+  type ChartEvent,
   type ChartMark,
   type ChartRow,
   type ChartSeries,
@@ -21,6 +22,7 @@ import {
 } from '../bi/shape.ts';
 import { levelOf, type LookStyle } from '../bi/style.ts';
 import { numbers, sum } from '../math.ts';
+import { marksAt } from '../view/events.ts';
 import { type DrawProps, GREY, heightOf, TONE_COLOR } from './lookParts.ts';
 
 const keyOf = (i: number): string => `s${i}`;
@@ -34,6 +36,17 @@ const marksOf = (
 type Extra = { key: string; label: string; values: (number | null)[] };
 const dashed = ({ key, label }: Extra): ChartSeries => ({ key, label, dashed: true });
 const over = (extra: Extra): ChartSeries => ({ ...dashed(extra), shape: 'line' });
+
+/** 出来事の印。kept は、描く所の番号 */
+function eventsOn({ answer, happened = [] }: DrawProps, kept?: readonly number[]): ChartEvent[] {
+  if (!isTime(answer)) return [];
+  const places = answer.groups.map(({ label, value, to }) => ({
+    label,
+    from: typeof value === 'number' ? value : undefined,
+    to,
+  }));
+  return marksAt(happened, places, kept);
+}
 
 function frameOf({ answer, title, write, style, onOpen }: DrawProps, extras: readonly Extra[]) {
   const { groups, series, by, unit } = answer;
@@ -131,6 +144,7 @@ export function Line({ area = false, ...given }: DrawProps & { area?: boolean })
     <LineChart
       {...frame}
       area={area}
+      events={eventsOn(props, kept)}
       data={frame.data.filter((_, i) => kept.includes(i))}
       series={[...frame.series, ...extras.map(dashed)]}
     />
@@ -159,6 +173,7 @@ export function Bar({ stacked = false, ...given }: DrawProps & { stacked?: boole
   const plain = frameOf(props, [...extras, ...lines]);
   const frame = {
     ...plain,
+    events: eventsOn(props),
     series: [
       ...extras.map(({ key, label }): ChartSeries => ({ key, label, color: GREY })),
       ...plain.series,

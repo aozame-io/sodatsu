@@ -6,12 +6,21 @@ import type { Query } from '../src/bi/query.ts';
 import type { LookStyle } from '../src/bi/style.ts';
 import type { Table } from '../src/bi/table.ts';
 import { Look } from '../src/client/looks.tsx';
-import { termOf } from '../src/view/term.ts';
+import { DAY } from '../src/time.ts';
+import { type Happened, happenedBy } from '../src/view/events.ts';
+import { dayText, termOf } from '../src/view/term.ts';
 import { LONG, NOW, PULLS_TABLE, SINCE } from './sample.ts';
 
-type Props = { look: LookId; query: Query; style?: LookStyle; table?: Table; days?: number };
+type Props = {
+  look: LookId;
+  query: Query;
+  style?: LookStyle;
+  table?: Table;
+  days?: number;
+  happened?: readonly Happened[];
+};
 /** 作り物の PR の表に、本物と同じ道すじで問い合わせて描く */
-function Drawn({ look, query, style, table = PULLS_TABLE, days = 28 }: Props) {
+function Drawn({ look, query, style, table = PULLS_TABLE, days = 28, happened }: Props) {
   const asked = askedFor(look, query);
   const got = answer([table], asked, {
     term: termOf(NOW, days * 24),
@@ -20,7 +29,15 @@ function Drawn({ look, query, style, table = PULLS_TABLE, days = 28 }: Props) {
     ...(look === 'number' || look === 'table' ? { beside: true as const } : {}),
   });
   return (
-    <Look look={look} answer={got} query={asked} style={style} title="PR" source={{ table }} />
+    <Look
+      look={look}
+      answer={got}
+      query={asked}
+      style={style}
+      title="PR"
+      source={{ table }}
+      happened={happened}
+    />
   );
 }
 
@@ -54,6 +71,16 @@ export const メーター: Story = {
 };
 export const 折れ線: Story = {
   args: { look: 'line', query: wait, style: { goal: 120, trend: true } },
+};
+export const 出来事の印: Story = {
+  args: {
+    look: 'line',
+    query: byDay,
+    happened: happenedBy([{ day: dayText(NOW - 12 * DAY, 9), title: 'レビューの決まりを変えた' }], {
+      now: NOW,
+      tz: 9,
+    }),
+  },
 };
 export const 面: Story = { args: { look: 'area', query: byDay } };
 export const 棒: Story = { args: { look: 'bar', query: byKind } };
