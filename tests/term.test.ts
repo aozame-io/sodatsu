@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
-import { countIn } from '../src/client/term.ts';
 import { LIMITS } from '../src/findings.ts';
 import { lackOf } from '../src/period.ts';
 import { DAY, HOUR } from '../src/time.ts';
 import { compare } from '../src/view/compare.ts';
+import { countIn } from '../src/view/count.ts';
 import { mergeRows } from '../src/view/merge.ts';
 import { metricOf, numbersOf } from '../src/view/metrics.ts';
 import { summaryOf } from '../src/view/summary.ts';

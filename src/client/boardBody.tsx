@@ -23,6 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { narrowed } from '../bi/filter.ts';
 import type { Filter } from '../bi/query.ts';
 import { changePanel, copyPanel, keyed, returnPanel } from '../view/boards.ts';
+import { PULLS_QUERY, reachOf } from '../view/narrow.ts';
 import { spanName } from '../view/term.ts';
 import { keyOf, type PanelPlace, panelsOf } from '../view/view.ts';
 import { BoardFilters } from './boardFilters.tsx';
@@ -167,7 +168,10 @@ export function BoardBody({ name, panels, filters, editing, onChange, onFilters 
         </>
       ) : null}
       <BoardFilters
-        queries={panels.flatMap(({ query }) => query ?? [])}
+        queries={[
+          ...panels.flatMap(({ query }) => query ?? []),
+          ...(panels.some(({ id }) => reachOf(id) === 'pull') ? [PULLS_QUERY] : []),
+        ]}
         filters={filters}
         onChange={onFilters}
       />
