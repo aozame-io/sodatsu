@@ -17,6 +17,8 @@ export type LookStyle = {
   average?: number;
   /** 全体の傾きの線 */
   trend?: boolean;
+  /** 小さいものから大きいものまで見えるように、目盛りを 1、10、100 と進める */
+  log?: boolean;
   /** 小数のけた */
   digits?: number;
   min?: number;
@@ -77,6 +79,7 @@ export function styleFrom(value: unknown): LookStyle {
     levels: levelsOf(given['levels']),
     average: wholeOf(given['average'], 2, AVERAGE_LIMIT),
     trend: given['trend'] === true ? true : undefined,
+    log: given['log'] === true ? true : undefined,
     digits: wholeOf(given['digits'], 0, 4),
     min: numberOf(given['min']),
     max: numberOf(given['max']),

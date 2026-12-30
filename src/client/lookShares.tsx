@@ -1,9 +1,10 @@
 /** 軸の無い見せ方。ランキング、円、面積、じょうご、色の濃さの表。 */
-import { BarList, DonutChart, Funnel, Heatmap, Treemap } from '@najimu/charts/preact';
-import { Badge, Button } from '@najimu/ui/preact';
+import { BarList, DonutChart, Funnel, Heatmap, Treemap, Waterfall } from '@najimu/charts/preact';
+import { Badge, Button, Muted } from '@najimu/ui/preact';
 
-import { fewSeries, REST, rowsAt } from '../bi/shape.ts';
+import { changesOf, fewSeries, REST, rowsAt } from '../bi/shape.ts';
 import { levelOf } from '../bi/style.ts';
+import { numbers, sum } from '../math.ts';
 import { type DrawProps, GREY, TONE_COLOR } from './lookParts.ts';
 
 /** 1 本の並びの、名前と数字。数字の無いものは、割合にも入らない */
@@ -105,6 +106,22 @@ export function Heat({ answer, title, write, style }: DrawProps) {
       rows={answer.series.map(({ label, values }) => ({ label, values }))}
       {...(style.min === undefined ? {} : { min: style.min })}
       {...(style.max === undefined ? {} : { max: style.max })}
+    />
+  );
+}
+
+export function Changes({ answer, before, title, write }: DrawProps) {
+  const [now] = answer.series;
+  const [last] = before?.series ?? [];
+  if (now === undefined || last === undefined)
+    return <Muted>その前の期間のデータが無いので、増減を出せない</Muted>;
+  return (
+    <Waterfall
+      label={title}
+      start={{ label: 'その前の期間', value: sum(numbers(last.values)) }}
+      changes={changesOf(answer.groups, now.values, last.values)}
+      end="この期間"
+      format={write}
     />
   );
 }

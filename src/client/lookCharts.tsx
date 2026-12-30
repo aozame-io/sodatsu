@@ -20,6 +20,7 @@ import {
   trendOf,
 } from '../bi/shape.ts';
 import { levelOf, type LookStyle } from '../bi/style.ts';
+import { numbers, sum } from '../math.ts';
 import { type DrawProps, GREY, heightOf, TONE_COLOR } from './lookParts.ts';
 
 const keyOf = (i: number): string => `s${i}`;
@@ -32,6 +33,7 @@ const marksOf = (
 
 type Extra = { key: string; label: string; values: (number | null)[] };
 const dashed = ({ key, label }: Extra): ChartSeries => ({ key, label, dashed: true });
+const over = (extra: Extra): ChartSeries => ({ ...dashed(extra), shape: 'line' });
 
 function frameOf({ answer, title, write, style, onOpen }: DrawProps, extras: readonly Extra[]) {
   const { groups, series, by, unit } = answer;
@@ -72,6 +74,24 @@ function frameOf({ answer, title, write, style, onOpen }: DrawProps, extras: rea
   };
 }
 
+/** 数字から出す線。ならした線と、傾き */
+function drawnFrom(values: readonly (number | null)[], { average, trend }: LookStyle): Extra[] {
+  const slope = trend === true ? trendOf(values) : null;
+  return [
+    // 点が足りないときは、線の無い凡例だけを出さない
+    ...(average === undefined || values.length < average
+      ? []
+      : [
+          {
+            key: 'average',
+            label: `${average}個ずつの平均`,
+            values: averageOf(values, average),
+          },
+        ]),
+    ...(slope === null ? [] : [{ key: 'trend', label: '傾き', values: slope }]),
+  ];
+}
+
 /** 重ねる線は、線が 1 本のときだけ。何本もあると、どの線のものか分からない */
 function extrasOf({ answer, before, style }: DrawProps): Extra[] {
   const [only] = answer.series;
@@ -79,28 +99,23 @@ function extrasOf({ answer, before, style }: DrawProps): Extra[] {
   const [last] = before?.series ?? [];
   const values =
     last === undefined || !isTime(answer) ? null : beside(last.values, answer.groups.length);
-  const trend = style.trend === true ? trendOf(only.values) : null;
   return [
     ...(values === null || values.every((value) => value === null)
       ? []
-      : [
-          {
-            key: 'before',
-            label: 'その前の期間',
-            values,
-          },
-        ]),
-    ...(style.average === undefined
-      ? []
-      : [
-          {
-            key: 'average',
-            label: `${style.average}個ずつの平均`,
-            values: averageOf(only.values, style.average),
-          },
-        ]),
-    ...(trend === null ? [] : [{ key: 'trend', label: '傾き', values: trend }]),
+      : [{ key: 'before', label: 'その前の期間', values }]),
+    ...drawnFrom(only.values, style),
   ];
+}
+
+/** 棒に重ねる線。積み上げでは合計の線。時間のほかで分けたら、となりとの平均に意味が無い */
+function linesOver({ answer, style }: DrawProps, stacked: boolean): Extra[] {
+  const { series, groups } = answer;
+  if (!isTime(answer) || (series.length > 1 && !stacked)) return [];
+  const totals = groups.map((_, i) => {
+    const values = numbers(series.map((one) => one.values[i] ?? null));
+    return values.length === 0 ? null : sum(values);
+  });
+  return drawnFrom(totals, style);
 }
 
 export function Line({ area = false, ...given }: DrawProps & { area?: boolean }) {
@@ -140,7 +155,8 @@ export function Bar({ stacked = false, ...given }: DrawProps & { stacked?: boole
     last?.values.length === answer.groups.length
       ? [{ key: 'before', label: 'その前の期間', values: last.values }]
       : [];
-  const plain = frameOf(props, extras);
+  const lines = stacked === 'share' ? [] : linesOver(props, stacked);
+  const plain = frameOf(props, [...extras, ...lines]);
   const frame = {
     ...plain,
     series: [
@@ -154,9 +170,10 @@ export function Bar({ stacked = false, ...given }: DrawProps & { stacked?: boole
     return <BarChart {...rest} marks={[]} stacked="share" />;
   }
   const [only, ...others] = frame.series;
+  const overlaid = lines.map(over);
   const { levels = [] } = style;
   if (only === undefined || others.length > 0 || levels.length === 0)
-    return <BarChart {...frame} stacked={stacked} />;
+    return <BarChart {...frame} series={[...frame.series, ...overlaid]} stacked={stacked} />;
   // 段の言葉は、凡例と、乗せたときの数字と、表に出る
   return (
     <BarChart
@@ -174,6 +191,7 @@ export function Bar({ stacked = false, ...given }: DrawProps & { stacked?: boole
             label: `${label}（${write(from)}から）`,
           })),
         },
+        ...overlaid,
       ]}
     />
   );

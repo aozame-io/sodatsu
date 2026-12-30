@@ -8,8 +8,8 @@ import { styleFrom } from '../bi/style.ts';
 import { Bar, Line } from './lookCharts.tsx';
 import { Dial, One } from './lookNumbers.tsx';
 import type { DrawProps, LookProps } from './lookParts.ts';
-import { Points, Spread } from './lookPoints.tsx';
-import { Areas, Donut, Heat, Rank, Steps } from './lookShares.tsx';
+import { Boxes, Points, Spread } from './lookPoints.tsx';
+import { Areas, Changes, Donut, Heat, Rank, Steps } from './lookShares.tsx';
 import { Grid, RawRows } from './lookTables.tsx';
 
 type Draw = (props: DrawProps & Pick<LookProps, 'query'>) => ComponentChildren;
@@ -27,6 +27,8 @@ const DRAWN: Readonly<Record<LookId, Draw>> = {
   funnel: Steps,
   heatmap: Heat,
   histogram: Spread,
+  box: Boxes,
+  waterfall: Changes,
   scatter: Points,
   table: Grid,
   rows: RawRows,

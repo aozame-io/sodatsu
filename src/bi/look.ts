@@ -2,7 +2,7 @@
 import { numbers } from '../math.ts';
 import type { Answer } from './answer.ts';
 import type { Query } from './query.ts';
-import { canAdd, type Counted } from './shape.ts';
+import { canAdd, type Counted, isTime } from './shape.ts';
 import type { LookStyle } from './style.ts';
 
 export type LookId =
@@ -19,6 +19,8 @@ export type LookId =
   | 'funnel'
   | 'heatmap'
   | 'histogram'
+  | 'box'
+  | 'waterfall'
   | 'scatter'
   | 'table'
   | 'rows';
@@ -34,7 +36,9 @@ export type LookKind = {
   /** 大きい順に並べる。省くと、答えの順 */
   order?: 'large';
   /** 使わない分け方。分けたあとの上限で行が抜けないように、数える前に外す */
-  drops?: 'both' | 'by';
+  drops?: 'both' | 'by' | 'split';
+  /** その前の期間と、いつも並べて数える */
+  compares?: true;
   /** 効く設定。画面には、これだけを出す */
   uses: readonly (keyof LookStyle)[];
   /** 合わないときは、その理由と、どうすればよいか */
@@ -63,6 +67,10 @@ const needsFall = ({ answer }: Seen): string | null => {
     ? '段が進むほど減っていく数字のときに使う。ランキングで見る。'
     : null;
 };
+const needsKind = ({ answer }: Seen): string | null =>
+  isTime(answer) ? '時間ではなく、種類などで分ける。' : null;
+const needsAdds = ({ adds }: Seen): string | null =>
+  adds ? null : '平均や中央値などは、増減を足しても全体の増減にならない。数か合計にする。';
 const needsRows = ({ hasRows }: Seen): string | null =>
   hasRows ? null : '元の行が無いので、出せない。';
 const firstOf =
@@ -105,7 +113,7 @@ const ALL: readonly LookKind[] = [
     id: 'bar',
     title: '棒',
     about: 'まとまりごとに比べる',
-    uses: ['goal', 'levels', 'min', 'max', 'height', 'digits'],
+    uses: ['goal', 'levels', 'average', 'trend', 'min', 'max', 'height', 'digits'],
     top: 30,
     whyNot: firstOf(needsBy, needsUnit),
   },
@@ -113,7 +121,7 @@ const ALL: readonly LookKind[] = [
     id: 'stacked',
     title: '積み上げ',
     about: '合計と、その中身',
-    uses: ['goal', 'max', 'height', 'digits'],
+    uses: ['goal', 'average', 'trend', 'max', 'height', 'digits'],
     top: 30,
     whyNot: firstOf(needsBy, needsSum),
   },
@@ -179,6 +187,24 @@ const ALL: readonly LookKind[] = [
     whyNot: needsRows,
   },
   {
+    id: 'box',
+    drops: 'split',
+    title: '箱ひげ図',
+    about: 'まとまりごとの散らばり方。箱に半分が入り、線が真ん中',
+    uses: ['x', 'log', 'max', 'digits'],
+    top: 15,
+    whyNot: firstOf(needsRows, needsBy, needsKind),
+  },
+  {
+    id: 'waterfall',
+    drops: 'split',
+    compares: true,
+    title: '増減の内訳',
+    about: 'その前の期間から、何がどれだけ増えて減ったか',
+    uses: ['digits'],
+    whyNot: firstOf(needsBy, needsAdds, needsKind),
+  },
+  {
     id: 'scatter',
     drops: 'by',
     title: '散布図',
@@ -222,10 +248,16 @@ export const gaugeMax = ({ unit }: Pick<Answer, 'unit'>, { max, goal }: LookStyl
 
 /** この見せ方で数える形にする。外した分け方は、問い合わせの側に残っているので、グラフを替えると戻る */
 export function askedFor(look: LookId, query: Query): Query {
-  const { drops } = lookOf(look);
+  const { drops, compares } = lookOf(look);
   // 累計や、その前との差は、分けた組の間の計算なので、分けないなら使えない
   const { by: _, after: __, compare: ___, ...one } = query;
   if (drops === 'by') return one;
   const { split: ____, more: _____, ...whole } = one;
-  return drops === 'both' ? whole : query;
+  if (drops === 'both') return whole;
+  if (drops !== 'split') return query;
+  return {
+    ...whole,
+    ...(query.by === undefined ? {} : { by: query.by }),
+    ...(compares === true ? { compare: true } : {}),
+  };
 }
