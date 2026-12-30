@@ -5,7 +5,7 @@ name: Ping
 on:
   schedule:
     # 毎時 0 分は混んで遅れやすいので、ずらす
-    - cron: '7,37 * * * *'
+    - cron: '13,43 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
