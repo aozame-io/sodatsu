@@ -27,9 +27,12 @@ import { useState } from 'preact/hooks';
 import {
   addBoard,
   type Board,
-  changeBoard,
   FIRST,
+  isReady,
   NAME_LIMIT,
+  putBoard,
+  type Ready,
+  readyFor,
   removeBoard,
   returnBoard,
 } from '../view/boards.ts';
@@ -52,12 +55,29 @@ export function BoardView({ hash }: { hash: string }) {
   const { boards, isKept, change } = useBoards();
   const [editing, setEditing] = useState(false);
   const [isMaking, setIsMaking] = useState(false);
-  // 付いてくるボードの並びは、前からと同じく view に残す
-  const first: Board = { id: FIRST, name: '標準', panels: view.panels };
-  const all = [first, ...boards.own];
+  // 「状況」の並びは、設定ファイルの view で決める。変えたものも、前からと同じく view に残す
+  const first: Ready = {
+    id: FIRST,
+    name: '状況',
+    about: 'いま何が変わったかと、いつも見る数字。',
+    panels: view.panels,
+  };
+  const ready = readyFor(screen.choices);
+  const all: (Board & { about?: string })[] = [
+    first,
+    ...ready.map((one) => ({
+      ...one,
+      panels: boards.own.find(({ id }) => id === one.id)?.panels ?? one.panels,
+    })),
+    ...boards.own.filter(({ id }) => !isReady(id)),
+  ];
   const asked = hash.split('/')[1] ?? boards.last;
   const open = all.find(({ id }) => id === asked) ?? first;
   const isFirst = open.id === FIRST;
+  const isMine = !isReady(open.id);
+  const isChanged = isFirst
+    ? viewText(view) !== viewText(screen.view)
+    : boards.own.some(({ id }) => id === open.id);
 
   const save = (next: View): void => {
     if (isFirst) {
@@ -66,7 +86,7 @@ export function BoardView({ hash }: { hash: string }) {
     }
     const { panels, ...rest } = next;
     saveView({ ...rest, panels: view.panels });
-    change((now) => changeBoard(now, open.id, { panels }));
+    change((now) => putBoard(now, { id: open.id, name: open.name, panels }));
   };
   const make = (board: Board): void => {
     change((now) => addBoard(now, board));
@@ -91,14 +111,23 @@ export function BoardView({ hash }: { hash: string }) {
   };
   const reset = (): void => {
     const before = view;
-    saveView(screen.view);
-    toast('最初の形に戻した', { action: { label: '元に戻す', onPress: () => saveView(before) } });
+    if (isFirst) saveView(screen.view);
+    else change((now) => ({ ...removeBoard(now, open.id), last: open.id }));
+    toast(`「${open.name}」を最初の形に戻した`, {
+      action: {
+        label: '元に戻す',
+        onPress: () => {
+          if (isFirst) saveView(before);
+          else change((now) => putBoard(now, open));
+        },
+      },
+    });
   };
   return (
     <Stack gap="xl">
       <Head
         title="ボード"
-        lead="見たい数字だけを、自分で並べる。作ったボードはこのブラウザの中だけに残り、ほかの端末やほかの人には出ない。"
+        lead="知りたいことごとの数字とグラフ。自分でも作れる。作ったボードや変えた形はこのブラウザの中だけに残り、ほかの端末やほかの人には出ない。"
       />
       {isKept ? null : (
         <Notice tone="warning">
@@ -123,13 +152,15 @@ export function BoardView({ hash }: { hash: string }) {
       </Stack>
       <TabPanel key={open.id} tabs="boards" selected={open.id}>
         <Stack gap="l">
-          {editing && !isFirst ? (
+          {open.about === undefined ? null : <Muted>{open.about}</Muted>}
+          {editing && isMine ? (
             <InlineEdit
               label="ボードの名前"
               value={open.name}
               onSave={(text) => {
                 const name = text.trim().slice(0, NAME_LIMIT);
-                if (name !== '') change((now) => changeBoard(now, open.id, { name }));
+                if (name !== '')
+                  change((now) => putBoard(now, { id: open.id, name, panels: open.panels }));
               }}
             />
           ) : null}
@@ -148,21 +179,21 @@ export function BoardView({ hash }: { hash: string }) {
               <Menu label="ほかの操作" icon={<EllipsisIcon />}>
                 <MenuItem title="境目と目標" icon={<SlidersIcon />} opens="limits" />
                 <MenuItem title="設定ファイル" icon={<SettingsIcon />} opens="config" />
-                {isFirst && viewText(view) === viewText(screen.view) ? null : (
+                {isMine || isChanged ? (
                   <>
                     <MenuSeparator />
-                    {isFirst ? (
-                      <MenuItem title="最初の形に戻す" icon={<ResetIcon />} onClick={reset} />
-                    ) : (
+                    {isMine ? (
                       <MenuItem
                         title="このボードを消す"
                         tone="danger"
                         icon={<TrashIcon />}
                         onClick={remove}
                       />
+                    ) : (
+                      <MenuItem title="最初の形に戻す" icon={<ResetIcon />} onClick={reset} />
                     )}
                   </>
-                )}
+                ) : null}
               </Menu>
             </Stack>
           </Stack>

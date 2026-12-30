@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import type { OutsideFiles } from '../data/outside.ts';
 import { type Data, openData } from '../data/read.ts';
 import type { ResultsFrom } from '../data/source.ts';
-import type { RunData } from '../data/types.ts';
+import type { RunData, TreeFileData } from '../data/types.ts';
+import { sum } from '../math.ts';
 import { once } from '../once.ts';
 import {
   type Category,
@@ -13,7 +14,6 @@ import {
   defaultCategories,
   type Investment,
 } from '../rules.ts';
-import { command } from '../run.ts';
 import type { WorkHours } from '../time.ts';
 import type { Api, Download, Graph } from './client.ts';
 import { type Landing, landingsOf } from './landed.ts';
@@ -32,8 +32,15 @@ export type RepoOptions = {
   ci?: string;
   /** 人がマージすると決めている PR のラベル。省くと、マージしたのがボットかどうかで分ける */
   humanMergeLabel?: string;
-  /** 手元のクローン。渡すと、チェックアウトしている版の行数を数える */
+  /** 手元のクローン。渡すと、チェックアウトしている版の行数と、履歴からファイルごとの変更を数える */
   clone?: string;
+  /** これを越えたら「大きすぎるファイル」とみなす。省くと 500 行、1 MB（1000 × 1000 バイト） */
+  fileLimits?: { lines?: number; bytes?: number };
+  /**
+   * ビルドした成果物の大きさ。artifacts は、見る GitHub Actions の成果物の名前（正規表現でもよい。省くと全部）、
+   * folder は、レポートを作る前にビルドしておいた手元のフォルダ
+   */
+  builds?: { artifacts?: string | RegExp; folder?: string };
   /** ダウンロード数を足す npm のパッケージ */
   npm?: string;
   categories?: readonly Category[];
@@ -135,18 +142,14 @@ export type ReadOptions = {
   graph?: Graph;
 };
 
-async function sizeOf(clone: string, categories: readonly Category[]): Promise<Size[]> {
-  const size = new Map(categoryNames(categories).map((c) => [c, { files: 0, lines: 0 }]));
-  const args = ['-C', clone, 'grep', '-I', '-c', '', 'HEAD', '--', '.'];
-  const { stdout } = await command('git', args, { maxBuffer: 256 * 1024 * 1024 });
-  stdout.split('\n').forEach((line) => {
-    const found = /^HEAD:(.*):(\d+)$/u.exec(line);
-    const row = size.get(categoryOf(found?.[1] ?? '', categories));
-    if (found === null || row === undefined) return;
-    row.files += 1;
-    row.lines += Number(found[2]);
+/** 分類ごとの、文字のファイルの数と行数 */
+function sizeOf(files: readonly TreeFileData[], categories: readonly Category[]): Size[] {
+  const text = files.filter(({ lines }) => (lines ?? 0) > 0);
+  const found = Map.groupBy(text, ({ path }) => categoryOf(path, categories));
+  return categoryNames(categories).map((category) => {
+    const mine = found.get(category) ?? [];
+    return { category, files: mine.length, lines: sum(mine.map(({ lines }) => lines ?? 0)) };
   });
-  return [...size].map(([category, row]) => ({ category, ...row }));
 }
 
 export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions): Promise<Repo> {
@@ -155,6 +158,7 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
     repo: options.repo,
     cache: join(read.cache, options.repo.replace('/', '__')),
     ...(options.results === undefined ? {} : { results: options.results }),
+    ...(options.clone === undefined ? {} : { clone: options.clone }),
     ...(options.files === undefined ? {} : { files: options.files }),
   });
   const { defaultBranch: branch, owner } = data.repo;
@@ -254,8 +258,8 @@ export async function openRepo(api: Api, options: RepoOptions, read: ReadOptions
       const commits = await data.commits();
       return commits.map(({ message }) => message);
     }),
-    size: once(() =>
-      options.clone === undefined ? Promise.resolve([]) : sizeOf(options.clone, categories),
+    size: once(async () =>
+      options.clone === undefined ? [] : sizeOf(await data.files(), categories),
     ),
     api: (path) => data.api(path),
   };

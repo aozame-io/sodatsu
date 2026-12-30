@@ -1,11 +1,12 @@
 import { CodeIcon } from '@najimu/icons/preact';
 
+import { isShallow } from '../data/git.ts';
 import { percent, sum } from '../math.ts';
 import { inside, type Period, type Point } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { categoryNames, categoryOf, isCounted } from '../rules.ts';
 import { BUCKET_MS, DAY, floor, short } from '../time.ts';
-import { type Fate, type Work, isShallow, readHistory } from './history.ts';
+import { type Fate, type Work, readHistory } from './history.ts';
 import { type Merged, mergedOf, mid, perRepo } from './shared.ts';
 
 /** 区切りごとの合計。何も無い区切りも 0 で並べる */

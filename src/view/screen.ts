@@ -69,10 +69,17 @@ export const choicesOf = (
 /** 画面で選べる長さ */
 export const windowsOf = (
   { bucket, now }: Period,
-  view: Pick<View, 'hours'>,
+  view: Pick<View, 'hours' | 'panels'>,
   choices: Choices,
 ): number[] =>
-  [...new Set([...reaching(WINDOWS[bucket], choices.since, now), choices.hours, view.hours])]
+  [
+    ...new Set([
+      ...reaching(WINDOWS[bucket], choices.since, now),
+      choices.hours,
+      view.hours,
+      ...view.panels.flatMap(({ hours }) => hours ?? []),
+    ]),
+  ]
     .filter((hours) => hours >= choices.min)
     .toSorted((a, b) => a - b);
 

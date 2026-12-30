@@ -4,7 +4,7 @@ import type { VNode } from 'preact';
 
 import { GROUPS } from '../plugin.ts';
 import { metricOf, type MetricId, METRICS, titleOf as nameOf } from '../view/metrics.ts';
-import type { PanelId } from '../view/view.ts';
+import type { PanelId, PanelPlace } from '../view/view.ts';
 import { groupOfSection, leadOfSection, titleOfSection } from './sections.ts';
 import { SectionIcon } from './whole.tsx';
 
@@ -35,6 +35,13 @@ export function titleOf(id: PanelId, branch: string): string {
   if (plugin !== null) return titleOfSection(plugin);
   return TITLES[id] ?? id;
 }
+
+/** 付けた題名があればそれ。無ければ中身の名前 */
+export const nameFor = ({ id, title }: PanelPlace, branch: string): string =>
+  title ?? titleOf(id, branch);
+/** 数字、その動き、リポジトリの比べのうち、どの数字のものか */
+export const metricFor = (id: PanelId): MetricId | null =>
+  isMetric(id) ? id : (chartOf(id) ?? reposOf(id));
 
 const ORDER: readonly string[] = [SUMMARY, ...GROUPS];
 /** 分類の並ぶ順。自分で付けた分類は、付いてくるものの後ろ */
