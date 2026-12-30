@@ -1,4 +1,4 @@
-/** PR を 1 本ずつの表にする。ボードで絞ったり、集計したりするためのもので、「指標」の節は出さない。 */
+/** PR を 1 本ずつの表にする。人ごとに数えられないよう、出した人は入れない。ボードで絞ったり、集計したりするためのもので、「指標」の節は出さない。 */
 import { GitMergeIcon } from '@najimu/icons/preact';
 
 import { definePlugin } from '../plugin.ts';
@@ -21,7 +21,6 @@ export const pullTable = definePlugin<Row[]>({
       pr.number,
       pr.title,
       STATES[pr.state],
-      pr.author.login,
       pr.ai,
       pr.viewpoint,
       pr.weight,
@@ -45,7 +44,6 @@ export const pullTable = definePlugin<Row[]>({
         { id: 'number', title: '番号', type: 'number' },
         { id: 'title', title: '題名', type: 'text' },
         { id: 'state', title: '状態', type: 'text' },
-        { id: 'author', title: '出した人', type: 'text' },
         { id: 'ai', title: 'AI が書いた', type: 'flag' },
         { id: 'viewpoint', title: '種類', type: 'text' },
         { id: 'weight', title: '重さ', type: 'text' },
