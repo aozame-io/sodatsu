@@ -4,19 +4,19 @@ import {
   addBoard,
   type Board,
   boardsText,
-  changeBoard,
   changePanel,
   copyPanel,
   FIRST,
   freeName,
   keyed,
   NONE,
+  putBoard,
   readBoards,
   readPanels,
   removeBoard,
   returnBoard,
   returnPanel,
-  templatesFor,
+  readyFor,
 } from '../src/view/boards.ts';
 import { screenOf } from '../src/view/screen.ts';
 import { keyOf, panelsOf, readView, type View, viewText } from '../src/view/view.ts';
@@ -76,8 +76,11 @@ describe('ボードを変える', () => {
   test('足すと、そのボードが開く。変えるのは、その 1 枚だけ', () => {
     const added = addBoard(NONE, board('a'));
     expect(added.last).toBe('a');
-    const changed = changeBoard(two, 'a', { name: '速さ' });
+    const changed = putBoard(two, board('a', { name: '速さ' }));
     expect(changed.own.map(({ name }) => name)).toEqual(['速さ', 'b']);
+    // 付いてくるボードは、変えたときに初めて残る
+    const ready = readBoards(putBoard({ ...NONE, last: 'quality' }, board('quality')), choices);
+    expect([ready.last, ready.own.map(({ id }) => id)]).toEqual(['quality', ['quality']]);
   });
 
   test('消したものを戻すと、元の場所に入る。2 回戻しても増えない', () => {
@@ -128,10 +131,10 @@ test.each([
   ['内側向け', choices],
   ['公開向け', { ...choices, rows: false }],
   ['まとめ', { ...choices, many: true }],
-])('始まりの形は、%s のページで出せるパネルだけになる', (_, able) => {
-  const templates = templatesFor(able);
-  expect(templates.length).toBeGreaterThan(0);
-  templates.forEach(({ panels }) => {
+])('付いてくるボードは、%s のページで出せるパネルだけになる', (_, able) => {
+  const ready = readyFor(able);
+  expect(ready.length).toBeGreaterThan(0);
+  ready.forEach(({ panels }) => {
     const ids = panels.map(({ id }) => id);
     expect(ids.filter((id) => !panelsOf(able).includes(id))).toEqual([]);
     expect(new Set(ids).size).toBe(ids.length);
