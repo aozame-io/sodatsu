@@ -1,6 +1,13 @@
 /** ボード 1 枚。見るときと、並べ替えたり足したりするときの両方。 */
 import { Dashboard, type DashboardItem } from '@najimu/dashboard/preact';
-import { CopyIcon, PlusIcon, RedoIcon, SettingsIcon, UndoIcon } from '@najimu/icons/preact';
+import {
+  CopyIcon,
+  PlusIcon,
+  RedoIcon,
+  SettingsIcon,
+  TableIcon,
+  UndoIcon,
+} from '@najimu/icons/preact';
 import {
   Button,
   CommandPalette,
@@ -12,6 +19,7 @@ import {
 } from '@najimu/ui/preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
+import type { Filter } from '../bi/query.ts';
 import { changePanel, copyPanel, keyed, returnPanel } from '../view/boards.ts';
 import { spanName } from '../view/term.ts';
 import { keyOf, type PanelPlace, panelsOf } from '../view/view.ts';
@@ -24,6 +32,7 @@ import { useSteps } from './useSteps.ts';
 type Props = {
   name: string;
   panels: readonly PanelPlace[];
+  filters: readonly Filter[];
   editing: boolean;
   onChange: (panels: readonly PanelPlace[]) => void;
 };
@@ -40,7 +49,7 @@ function aboutScope(
   return parts.length === 0 ? {} : { description: parts.join('、') };
 }
 
-export function BoardBody({ name, panels, editing, onChange }: Props) {
+export function BoardBody({ name, panels, filters, editing, onChange }: Props) {
   const { screen, links } = useApp();
   const toast = useToast();
   const [isAdding, setIsAdding] = useState(false);
@@ -113,6 +122,12 @@ export function BoardBody({ name, panels, editing, onChange }: Props) {
     setChosen(made);
   };
   const open = panels.find((panel) => keyOf(panel) === chosen);
+  const addPanel = (panel: PanelPlace): void => {
+    const made = keyed(panels, panel);
+    step([...panels, made]);
+    setAdded(keyOf(made));
+    toast(`「${nameFor(panel, screen.branch)}」を最後に足した`);
+  };
   const missing = panelsOf({ ...screen.choices, plugins: screen.choices.shown })
     .filter((id) => !panels.some((panel) => panel.id === id))
     .map((id) => ({ id, title: titleOf(id, screen.branch), ...aboutOf(id) }))
@@ -179,7 +194,7 @@ export function BoardBody({ name, panels, editing, onChange }: Props) {
                   </Button>
                 </Stack>
               ) : null}
-              <Panel panel={panel} />
+              <Panel panel={panel} filters={filters} />
             </Stack>
           )}
         </Dashboard>
@@ -206,18 +221,35 @@ export function BoardBody({ name, panels, editing, onChange }: Props) {
         onClose={() => setIsAdding(false)}
         title="パネルを足す"
         searchLabel="名前や中身で探す"
-        commands={missing.map((panel) => ({
-          ...panel,
-          onRun: () => {
-            const made = keyed(panels, {
-              id: panel.id,
-              ...(isMetric(panel.id) ? {} : { width: pluginOf(panel.id) === null ? 2 : 4 }),
-            });
-            step([...panels, made]);
-            setAdded(keyOf(made));
-            toast(`「${panel.title}」を最後に足した`);
-          },
-        }))}
+        commands={[
+          ...missing.map((panel) => ({
+            ...panel,
+            onRun: () =>
+              addPanel({
+                id: panel.id,
+                ...(isMetric(panel.id) ? {} : { width: pluginOf(panel.id) === null ? 2 : 4 }),
+              }),
+          })),
+          ...screen.tables.map(({ id, title, about, time }) => ({
+            id: `data:${id}`,
+            title: `${title}の数`,
+            group: '表から作る',
+            icon: <TableIcon />,
+            description: about,
+            onRun: () =>
+              addPanel({
+                id: `data:${id}`,
+                title: `${title}の数`,
+                width: 2,
+                look: time === undefined ? 'number' : 'bar',
+                query: {
+                  table: id,
+                  measure: { how: 'count' },
+                  ...(time === undefined ? {} : { by: time }),
+                },
+              }),
+          })),
+        ]}
         countText={(count) => (count === 0 ? '合うパネルが無い' : `${count}個`)}
       />
     </Stack>
