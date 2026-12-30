@@ -1,5 +1,6 @@
 /** 見る人が作ったボード。ブラウザの中に残す。最初から付いてくるボードは ready.ts にある。 */
-import { type Filter, readFilters } from '../bi/query.ts';
+import type { Filter } from '../bi/query.ts';
+import { readFilters } from '../bi/readQuery.ts';
 import { rec } from '../json.ts';
 import type { Asked } from './asked.ts';
 import { FIRST, isReady } from './ready.ts';

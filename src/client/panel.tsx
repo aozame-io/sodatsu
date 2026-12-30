@@ -194,7 +194,15 @@ function Body({ id }: { id: PanelId }) {
 }
 
 /** このパネルだけの期間とリポジトリがあれば、それで数えたものとして中身を出す */
-export function Panel({ panel, filters }: { panel: PanelPlace; filters: readonly Filter[] }) {
+export function Panel({
+  panel,
+  filters,
+  onNarrow,
+}: {
+  panel: PanelPlace;
+  filters: readonly Filter[];
+  onNarrow?: (filters: Filter[]) => void;
+}) {
   const { id, hours, repo, query, text } = panel;
   const app = useApp();
   const { screen, term } = app;
@@ -213,7 +221,9 @@ export function Panel({ panel, filters }: { panel: PanelPlace; filters: readonly
   return (
     <AppContext.Provider value={scoped}>
       {text === undefined ? null : <TextPanel text={text} />}
-      {query === undefined ? null : <DataPanel query={query} panel={panel} filters={filters} />}
+      {query === undefined ? null : (
+        <DataPanel query={query} panel={panel} filters={filters} onNarrow={onNarrow} />
+      )}
       {text === undefined && query === undefined ? <Body id={id} /> : null}
     </AppContext.Provider>
   );
