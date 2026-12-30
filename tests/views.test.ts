@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
-import { redIn, redMinutes } from '../src/client/hours.ts';
+import { redIn, redMinutes, rowsDuring, unitOf } from '../src/client/hours.ts';
 import { LIMITS } from '../src/findings.ts';
 import { GROUPS, standard } from '../src/index.ts';
+import type { Span } from '../src/period.ts';
 import { HOUR } from '../src/time.ts';
 import { amountText } from '../src/units.ts';
 import { compare, compareAll } from '../src/view/compare.ts';
@@ -71,12 +72,31 @@ test('単位が時間でない数字と、レポートの「時間」は、そ�
   ]);
 });
 
-test('赤い区間は行の境目で切り、いまも赤いものは、今より先には延ばさない', () => {
+test('CI が落ちていた区間は行の境目で切り、いまも落ちているものは、今より先には延ばさない', () => {
   const from = NOW - 110 * 60_000;
   const rows = rowsOf({ red: [{ repo: 'acme/web', from, to: null }] });
   const slots = [0, 1, 2, 3].map((i) => NOW - 140 * 60_000 + i * HOUR);
   const red = slots.map((at) => redMinutes(redIn(rows, at, at + HOUR)));
   expect(red).toEqual([30, 60, 20, 0]);
+});
+
+test.each([
+  [1, 'hour'],
+  [3, 'day'],
+  [28, 'day'],
+  [90, 'week'],
+] as const)('PR を時間の順に並べる行は、%d日なら %s ごと', (days, unit) => {
+  expect(unitOf([NOW - days * 24 * HOUR, NOW])).toBe(unit);
+});
+test('PR のページは、選んだ期間に入ったものだけにする。その前と同じ PR は出ない', () => {
+  const rows = rowsOf({
+    pulls: [pull(1, 0), pull(2, 23), pull(3, 24), pull(4, 30)],
+    releases: [1, 30].map((ago) => ({ repo: 'acme/web', at: NOW - ago * HOUR })),
+  });
+  const numbers = (span: Span) => rowsDuring(rows, span).pulls.map(({ number }) => number);
+  expect(numbers(DAY_1.last)).toEqual([1, 2]);
+  expect(numbers(DAY_1.prev)).toEqual([3, 4]);
+  expect(rowsDuring(rows, DAY_1.last).releases).toHaveLength(1);
 });
 
 describe('設定の view', () => {

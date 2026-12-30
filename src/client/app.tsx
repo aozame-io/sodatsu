@@ -34,6 +34,7 @@ import { PullDrawer } from './parts.tsx';
 import { RepoDigest } from './repoDigest.tsx';
 import { contentsOf } from './sections.ts';
 import { countIn } from './term.ts';
+import { TermPicker } from './termPicker.tsx';
 import { TimelineView } from './timeline.tsx';
 import { Whole } from './whole.tsx';
 
@@ -246,11 +247,15 @@ export function App() {
             width="l"
           >
             <Stack gap="xl">
+              {place?.title === 'PR' ? (
+                <Head title="PR" lead={`${app.term.name}に入ったもの。`}>
+                  <TermPicker />
+                </Head>
+              ) : null}
               {tabs.length < 2 ? (
                 <div key={page}>{BODIES[page](hash)}</div>
               ) : (
                 <>
-                  <Head title="PR" />
                   <Tabs
                     id="pulls"
                     label="PR の見かた"
