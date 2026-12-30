@@ -171,8 +171,8 @@ describe('ラベルと、出した人', () => {
       'pulls/1/reviews': [review('kou', 8.9), review('bot', 8.8, 'Bot'), review('otsu', 7)],
     });
     expect(rows(got, '出した人')).toEqual([
-      ['kou', 1, 0, 0, 2, 4],
-      ['otsu', 0, 1, 0, null, 4],
+      ['kou', 1, 0, 0, '2時間', '4時間'],
+      ['otsu', 0, 1, 0, null, '4時間'],
     ]);
   });
 

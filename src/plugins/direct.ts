@@ -3,7 +3,7 @@ import { LogInIcon } from '@najimu/icons/preact';
 import { changes } from '../findings.ts';
 import type { Landing } from '../github/landed.ts';
 import type { Repo } from '../github/repo.ts';
-import { median, percent, round1, sum } from '../math.ts';
+import { median, percent, sum, roundHours } from '../math.ts';
 import { byBucket, inside, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { aiNames, categoryOf, isCounted, TESTS, viewpointOf } from '../rules.ts';
@@ -150,7 +150,7 @@ export const direct = definePlugin<Data>({
       panels.push({
         type: 'stat',
         label: '直接入れてからリリースまで',
-        value: round1((median(waits) ?? 0) / 60),
+        value: roundHours((median(waits) ?? 0) / 60),
         unit: '時間',
         hint: `中央値。リリースに入った ${waits.length} 個で測る`,
       });

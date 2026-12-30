@@ -1,6 +1,6 @@
 import { LightbulbIcon } from '@najimu/icons/preact';
 
-import { median, numbers, percent, round1, sum } from '../math.ts';
+import { median, numbers, percent, round1, sum, roundHours } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { BUCKET_MS, floor, minutes, short, steps } from '../time.ts';
 import { closesOf } from './issues.ts';
@@ -74,7 +74,7 @@ export const requests = definePlugin<Data>({
       {
         type: 'stat',
         label: '頼んでから最初のマージまで',
-        value: hours === null ? null : round1(hours / 60),
+        value: hours === null ? null : roundHours(hours / 60),
         unit: '時間',
         hint: `中央値。1 時間以内は ${percent(first.filter((m) => m <= 60).length, first.length) ?? '—'}%`,
       },
@@ -105,11 +105,14 @@ export const requests = definePlugin<Data>({
   overview(all) {
     if (all.every(({ data }) => data.rows.length === 0)) return [];
     return [
-      perRepo('全期間', ['件数', '最初のマージまで（時間）'], all, (data) => {
+      perRepo('全期間', ['件数', '最初のマージまで'], all, (data) => {
         const rows = data.flatMap((d) => d.rows);
         const first = numbers(rows.map(toFirst));
         const middle = median(first);
-        return [rows.length, [middle === null ? null : round1(middle / 60), first.length]];
+        return [
+          rows.length,
+          [middle === null ? null : roundHours(middle / 60), first.length, '時間'],
+        ];
       }),
     ];
   },

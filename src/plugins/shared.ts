@@ -1,4 +1,3 @@
-/** 標準のプラグインが一緒に使うもの。 */
 import { ENOUGH } from '../findings.ts';
 import type { Checks } from '../github/links.ts';
 import type { Pull } from '../github/pulls.ts';
@@ -6,9 +5,14 @@ import type { Repo } from '../github/repo.ts';
 import { median, numbers, percent } from '../math.ts';
 import type { Cell, Panel } from '../plugin.ts';
 import { minutes, stamp } from '../time.ts';
+/** 標準のプラグインが一緒に使うもの。 */
+import { amountText } from '../units.ts';
 
-/** 割合や中央値と、それを出すのに数えた数 */
-export type Counted = readonly [value: number | null, count: number];
+/** 割合や中央値と、それを出すのに数えた数。単位は、列の見出しに書けないとき（短い時間は分にするので）だけ渡す */
+export type Counted = readonly [value: number | null, count: number, unit?: '時間'];
+/** 表に書く、時間の長さ */
+export const hoursCell = (value: number | null): Cell =>
+  value === null ? null : amountText(value, '時間');
 
 /**
  * リポジトリごとの行と、全体の行。全体は、元の値を合わせて計算し直す（中央値を平均しない）。
@@ -23,10 +27,10 @@ export function perRepo<Data>(
   const cells = (data: readonly Data[]): Cell[] =>
     row(data).map((cell) => {
       if (typeof cell !== 'object' || cell === null) return cell;
-      const [value, count] = cell;
-      return value === null || count >= ENOUGH
-        ? value
-        : `${value.toLocaleString('ja-JP')}（${count}）`;
+      const [value, count, unit] = cell;
+      if (value === null) return null;
+      if (count >= ENOUGH) return unit === undefined ? value : amountText(value, unit);
+      return `${amountText(value, unit)}（${count}）`;
     });
   return {
     type: 'table',

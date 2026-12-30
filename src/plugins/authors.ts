@@ -1,11 +1,11 @@
 /** PR を出した人ごとの待ち。人の名前が出るので、公開のレポートには publish に書いたときだけ出す。 */
 import { UserIcon } from '@najimu/icons/preact';
 
-import { median, round1 } from '../math.ts';
+import { median, roundHours } from '../math.ts';
 import { definePlugin } from '../plugin.ts';
 import { HOUR } from '../time.ts';
 import { originOf } from './aiWork.ts';
-import { mergedOf } from './shared.ts';
+import { mergedOf, hoursCell } from './shared.ts';
 
 type Author = {
   name: string;
@@ -66,16 +66,16 @@ export const authors = definePlugin<Data>({
           '人だけの PR',
           'AI と一緒の PR',
           '開いたまま',
-          '最初のレビューまで（時間）',
-          '入るまで（時間）',
+          '最初のレビューまで',
+          '入るまで',
         ],
         rows: list.map((a) => [
           a.name,
           a.people,
           a.withAi,
           a.open,
-          round1(median(a.first)),
-          round1(median(a.merge)),
+          hoursCell(roundHours(median(a.first))),
+          hoursCell(roundHours(median(a.merge))),
         ]),
       },
       {

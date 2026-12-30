@@ -2,13 +2,14 @@ import type { Cell, Finding, Panel } from '../plugin.ts';
 /** 同じ数字の文章。CI の Summary やチャットに貼る。 */
 import type { Page, Report } from '../report.ts';
 import { stamp } from '../time.ts';
+import { amountText } from '../units.ts';
 import { byRepo, MARK } from './changes.ts';
 import { readingOf, titleOf } from './html.ts';
 
 const cell = (value: Cell, unit = ''): string => {
   if (value === null) return '—';
-  const text = typeof value === 'number' ? value.toLocaleString('ja-JP') : value;
-  return `${text}${unit}`.replaceAll('|', String.raw`\|`).replaceAll('\n', ' ');
+  const text = typeof value === 'number' ? amountText(value, unit) : `${value}${unit}`;
+  return text.replaceAll('|', String.raw`\|`).replaceAll('\n', ' ');
 };
 const row = (cells: readonly string[]): string => `| ${cells.join(' | ')} |`;
 

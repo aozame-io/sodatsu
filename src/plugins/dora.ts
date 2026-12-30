@@ -1,7 +1,7 @@
 /** DORA の指標の数え方と、群の目安。 */
 import { ENOUGH } from '../findings.ts';
 import type { Run } from '../github/runs.ts';
-import { median, numbers, percent, round1 } from '../math.ts';
+import { median, numbers, percent, round1, roundHours } from '../math.ts';
 import { inside, type Period, type Span } from '../period.ts';
 import type { Deploy } from './deploys.ts';
 import { share } from './shared.ts';
@@ -61,7 +61,7 @@ export function measure(all: readonly Data[], span: Span) {
     reworkPct: share(deploys.map(({ rework }) => rework)).value,
     brokenPct: percent(tries.filter(({ ok }) => !ok).length, tries.length),
     tries: tries.length,
-    leadHours: lead === null ? null : round1(lead / 60),
+    leadHours: lead === null ? null : roundHours(lead / 60),
     leads: leads.length,
     failPct: percent(judged.filter(Boolean).length, judged.length),
     runs: judged.length,

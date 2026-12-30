@@ -1,9 +1,10 @@
 /** 画面に出す数字。数え方は標準の指標と同じ関数を使い、期間としきい値だけを外から受け取る。 */
 import type { Change, Side } from '../findings.ts';
-import { median, percent, round1 } from '../math.ts';
+import { median, percent, round1, roundHours } from '../math.ts';
 import { inside, type Span } from '../period.ts';
 import type { GROUPS } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
+import type { StallState } from '../plugins/stalls.ts';
 import { DAY, HOUR } from '../time.ts';
 import { lengthText } from '../units.ts';
 import type { PullRow, Rows } from './rows.ts';
@@ -34,8 +35,8 @@ export type Metric = {
 
 const during = (rows: Rows, span: Span): PullRow[] =>
   rows.pulls.filter((pr) => inside(pr.merged, span));
-const middle = (values: readonly number[]): Side => ({
-  value: round1(median(values)),
+const middle = (values: readonly number[], round = round1): Side => ({
+  value: round(median(values)),
   count: values.length,
 });
 const top = (
@@ -71,7 +72,7 @@ const leadOf = (pr: PullRow): number =>
   pr.released === null || pr.firstCommit === null ? 0 : (pr.released - pr.firstCommit) / 60_000;
 
 /** 内訳の呼び方。既定ブランチを、そのリポジトリでの名前で言う */
-export const stateText = (state: string, branch: string): string =>
+export const stateText = (state: StallState, branch: string): string =>
   state.replace('既定ブランチ', branch === '既定ブランチ' ? branch : `${branch} `);
 
 /** マージまでの時間と、その半分より多くを使った所 */
@@ -216,6 +217,7 @@ export const METRICS: readonly Metric[] = [
             ? []
             : [(pr.released - pr.firstCommit) / HOUR],
         ),
+        roundHours,
       ),
     pullsTitle: 'リリースまで長かった PR',
     pulls: (rows, span) =>
