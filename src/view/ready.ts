@@ -23,7 +23,7 @@ const READY: readonly Ready[] = [
         id: 'data:open-pulls',
         title: '開いている PR が待っているもの',
         width: 2,
-        look: 'table',
+        look: 'rank',
         query: { table: 'open-pulls', measure: { how: 'count' }, by: 'wait' },
       },
       {
@@ -68,21 +68,34 @@ const READY: readonly Ready[] = [
         id: 'data:file-changes',
         title: 'よく変わるファイル',
         width: 2,
-        look: 'table',
+        look: 'rank',
         query: { table: 'file-changes', measure: { how: 'count' }, by: 'path', limit: 10 },
       },
       {
         id: 'data:files',
         title: '長いファイル',
         width: 2,
-        look: 'table',
+        look: 'rank',
         query: { table: 'files', measure: { how: 'max', column: 'lines' }, by: 'path', limit: 10 },
+      },
+      {
+        id: 'data:code-size',
+        title: '製品コードの行数',
+        width: 2,
+        look: 'line',
+        // 同じ日を何度か数えていることがあるので、足さない
+        query: {
+          table: 'code-size',
+          measure: { how: 'max', column: 'lines' },
+          by: 'at',
+          filters: [{ column: 'category', is: 'eq', value: '製品コード' }],
+        },
       },
       {
         id: 'data:issue-labels',
         title: '開いている Issue のラベル',
-        width: 2,
-        look: 'table',
+        width: 4,
+        look: 'rank',
         query: { table: 'issue-labels', measure: { how: 'count' }, by: 'label', limit: 10 },
       },
       { id: 'falls', width: 4 },
@@ -97,6 +110,7 @@ const READY: readonly Ready[] = [
     about:
       '壊さずに出せているか。GitHub の CI とリリースから分かる分だけで、本番の稼働率や障害は入っていない。',
     panels: [
+      { id: 'report:ci-status', width: 4 },
       { id: 'mainFail' },
       { id: 'mainFail:chart', width: 3 },
       {
@@ -120,9 +134,14 @@ const READY: readonly Ready[] = [
 export function readyFor(choices: Choices, tables: readonly Table[]): Ready[] {
   const full = new Set(tables.filter(({ rows }) => rows.length > 0).map(({ id }) => id));
   const able = ({ query }: PanelPlace): boolean => query === undefined || full.has(query.table);
+  // まとめでは、動きをリポジトリごとの線に分ける。混ぜて数えると、どこの動きか分からない
+  const apart = (panel: PanelPlace): PanelPlace =>
+    choices.many && panel.query?.by === 'at' && panel.query.split === undefined
+      ? { ...panel, query: { ...panel.query, split: 'repo' } }
+      : panel;
   return READY.map((one) => ({
     ...one,
-    panels: fitting(one.panels, choices).filter(able),
+    panels: fitting(one.panels, choices).filter(able).map(apart),
   })).filter(({ panels }) => panels.length > 0);
 }
 export const isReady = (id: string): boolean => id === FIRST || READY.some((one) => one.id === id);
