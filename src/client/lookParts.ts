@@ -4,6 +4,7 @@ import type { LookId } from '../bi/look.ts';
 import type { Counted } from '../bi/shape.ts';
 import type { Level, LookStyle } from '../bi/style.ts';
 import type { Table } from '../bi/table.ts';
+import type { Happened } from '../view/events.ts';
 
 export type LookProps = {
   look: LookId;
@@ -13,6 +14,8 @@ export type LookProps = {
   source?: { table: Table } | undefined;
   style?: Readonly<Record<string, unknown>> | undefined;
   title: string;
+  /** 時間が横の軸のグラフに、印を付ける出来事 */
+  happened?: readonly Happened[] | undefined;
   /** 押した所の、元の行の番号 */
   onOpen?: ((rows: readonly number[]) => void) | undefined;
 };

@@ -5,6 +5,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 
 import type { Finding } from '../plugin.ts';
+import { marksAt } from '../view/events.ts';
 import { rowsIn } from '../view/merge.ts';
 import {
   clock,
@@ -19,7 +20,7 @@ import {
   titleOf,
 } from '../view/metrics.ts';
 import type { PullRow } from '../view/rows.ts';
-import { useApp, AppContext, useRepoName, useRows } from './context.ts';
+import { useApp, AppContext, useHappened, useRepoName, useRows } from './context.ts';
 import { DRAWER } from './drawers.ts';
 import { TONES } from './tones.ts';
 
@@ -63,6 +64,7 @@ export function ToneBadge({ tone }: { tone: Finding['tone'] }) {
 export function HalfBars({ metric, height = 120 }: { metric: Metric; height?: number }) {
   const { screen, view, term } = useApp();
   const { tz, now } = screen;
+  const happened = useHappened();
   const bars = screen.numbers[term.key]?.[metric.id].bars ?? [];
   const goal = view.goals[metric.id];
   // 目盛りが 1 時間、2 時間や 1 日、2 日と切りよく並ぶように、大きさに合う単位で渡す
@@ -107,6 +109,10 @@ export function HalfBars({ metric, height = 120 }: { metric: Metric; height?: nu
       marks={
         goal === undefined ? [] : [{ value: goal * scale, label: `目標 ${put(metric, goal)}` }]
       }
+      events={marksAt(
+        happened,
+        bars.map(({ from, to }) => ({ label: time(from), from, to })),
+      )}
       height={height}
       // 数字は、乗せるか触れると出る。表は、読み上げにはいつも渡る
       table={false}
