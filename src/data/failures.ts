@@ -11,7 +11,7 @@ import type { FailureData, JobData, RunData } from './types.ts';
 /** 読む回の数。新しい方から */
 const MOST = 60;
 /** 拾い方や伏せ方を変えたら上げる */
-const GIST = '1';
+const GIST = '2';
 
 const FELL: ReadonlySet<string | null> = new Set(['failure', 'timed_out']);
 /** 落ちた回と、やり直して通った回の 1 回目 */
