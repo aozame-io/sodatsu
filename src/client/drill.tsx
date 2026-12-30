@@ -4,7 +4,7 @@ import {
   Button,
   type Column as GridColumn,
   DataTable,
-  Drawer,
+  Dialog,
   Empty,
   Link,
   Muted,
@@ -19,7 +19,6 @@ import { stamp } from '../time.ts';
 import { amountText } from '../units.ts';
 import { useApp } from './context.ts';
 import { filtersOf, type Opened } from './opened.ts';
-import { useNarrow } from './useNarrow.ts';
 
 /** 1 度に見せる行。これより多いときは、絞ってもらう */
 const MOST_ROWS = 200;
@@ -38,7 +37,6 @@ type Props = {
 };
 export function Drill({ answer: { from, by }, opened: { rows, group }, onNarrow, onClose }: Props) {
   const { tz } = useApp().screen;
-  const isNarrow = useNarrow();
   const linkAt = from.link === undefined ? -1 : placeOf(from, from.link);
   const shown = from.columns.flatMap((column, at) => (at === linkAt ? [] : [{ column, at }]));
   // 1 列目が行の名前になる。題名があれば、それを前に出す
@@ -74,12 +72,11 @@ export function Drill({ answer: { from, by }, opened: { rows, group }, onNarrow,
   );
   const count = rows.length.toLocaleString('ja-JP');
   return (
-    <Drawer
+    <Dialog
       open
-      side={isNarrow ? 'bottom' : 'end'}
-      title={group === null || group.label === '' ? from.title : group.label}
+      wide
+      title={group === null || group.label === '' ? '元の行' : group.label}
       description={`${from.title} ${count}行`}
-      closeLabel="閉じる"
       onClose={onClose}
     >
       <Stack gap="l">
@@ -105,6 +102,6 @@ export function Drill({ answer: { from, by }, opened: { rows, group }, onNarrow,
           empty={<Empty title="行が無い">この組に入る行は無い</Empty>}
         />
       </Stack>
-    </Drawer>
+    </Dialog>
   );
 }

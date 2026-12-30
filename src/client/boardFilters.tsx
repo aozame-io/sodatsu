@@ -101,13 +101,12 @@ export function BoardFilters({ queries, filters, onChange }: Props) {
   const rest = candidates.filter((one) => !shown.includes(one));
   return (
     <Stack gap="s">
-      <Stack row gap="s">
-        <FilterBar
-          label="ボード全体の絞り込み"
-          fields={shown.map(({ field }) => field)}
-          filters={bar}
-          onFilter={(next: Filters) => onChange([...others, ...fromBar(next)])}
-        />
+      <FilterBar
+        label="ボード全体の絞り込み"
+        fields={shown.map(({ field }) => field)}
+        filters={bar}
+        onFilter={(next: Filters) => onChange([...others, ...fromBar(next)])}
+      >
         {rest.length === 0 ? null : (
           <Menu label="ほかの列で絞る" icon={<PlusIcon />}>
             {rest.map(({ field: { id, title } }) => (
@@ -115,7 +114,7 @@ export function BoardFilters({ queries, filters, onChange }: Props) {
             ))}
           </Menu>
         )}
-      </Stack>
+      </FilterBar>
       {others.length === 0 ? null : (
         <Tags
           label="グラフから絞った条件"

@@ -83,7 +83,7 @@ export function meterOf(
   if (how === 'share')
     return {
       ...base,
-      title: title ?? `${column.title}の割合`,
+      title: title ?? `${column.title}割合`,
       unit: '%',
       empty: null,
       of: (rows) => {
