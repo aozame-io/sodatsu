@@ -14,6 +14,7 @@ import {
   canAdd,
   fewSeries,
   headline,
+  linked,
   stepOf,
   trendOf,
   writerOf,
@@ -199,6 +200,24 @@ test('CSV は、式として動く文字を文字のまま残す', () => {
   expect(csvOf({ head: ['a'], rows: [['1,"2"\n3'], [-5]] })).toBe(
     '\uFEFFa\r\n"1,""2""\n3"\r\n-5\r\n',
   );
+});
+
+test('何日かおきの数字は、間を詰めて線にする', () => {
+  expect(linked([[null, 1, null, 2, null, 3, null]], 7)).toEqual([0, 1, 3, 5, 6]);
+  // となりがある点だけなら、空いた所はそのまま見せる
+  expect(linked([[1, 2, null, 3, 4]], 5)).toEqual([0, 1, 2, 3, 4]);
+  // ほかの系列に数字がある所は、抜かない
+  expect(
+    linked(
+      [
+        [1, null, 2],
+        [null, 5, null],
+      ],
+      3,
+    ),
+  ).toEqual([0, 1, 2]);
+  expect(linked([[null, 1, null]], 3)).toEqual([0, 1, 2]);
+  expect(linked([], 2)).toEqual([0, 1]);
 });
 
 test('ほかの形の書き出しと、ファイルの名前', () => {

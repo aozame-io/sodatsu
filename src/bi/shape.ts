@@ -166,6 +166,24 @@ export function fewSeries(answer: Answer, adds: boolean): Answer {
 export const beside = (values: readonly (number | null)[], length: number): (number | null)[] =>
   Array.from({ length }, (_, i) => values[values.length - length + i] ?? null);
 
+const known = (values: readonly (number | null)[], i: number): boolean =>
+  typeof values[i] === 'number';
+/**
+ * 線で結ぶ所の番号。何日かおきに数えた数字は、そのまま並べると、となりが空いて線にならない。
+ * そういう点があるときだけ、どの系列にも数字の無い所を、最初と最後の点の間から抜く。
+ */
+export function linked(lists: readonly (readonly (number | null)[])[], length: number): number[] {
+  const all = Array.from({ length }, (_, i) => i);
+  const some = all.map((i) => lists.some((values) => known(values, i)));
+  const [first, last] = [some.indexOf(true), some.lastIndexOf(true)];
+  const alone = all.some(
+    (i) =>
+      first !== last &&
+      lists.some((values) => known(values, i) && !known(values, i - 1) && !known(values, i + 1)),
+  );
+  return alone ? all.filter((i) => some[i] === true || i < first || i > last) : all;
+}
+
 /** 1 つの所の、元の行。同じ行は 1 回だけ */
 export const rowsAt = ({ series }: Answer, i: number): number[] => [
   ...new Set(series.flatMap(({ rows }) => rows[i] ?? [])),

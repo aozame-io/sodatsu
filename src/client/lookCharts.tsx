@@ -6,12 +6,14 @@ import {
   type ChartSeries,
   LineChart,
 } from '@najimu/charts/preact';
+import { Muted, Stack } from '@najimu/ui/preact';
 
 import {
   averageOf,
   beside,
   fewSeries,
   isTime,
+  linked,
   REST,
   rowsAt,
   stepOf,
@@ -105,7 +107,28 @@ export function Line({ area = false, ...given }: DrawProps & { area?: boolean })
   const props = { ...given, answer: fewSeries(given.answer, given.adds) };
   const extras = extrasOf(props);
   const frame = frameOf(props, extras);
-  return <LineChart {...frame} area={area} series={[...frame.series, ...extras.map(dashed)]} />;
+  // 傾きは、どこにでも値がある。測った数字だけを見て決める
+  const measured = [...props.answer.series, ...extras.filter(({ key }) => key === 'before')].map(
+    ({ values }) => values,
+  );
+  const kept = linked(measured, frame.data.length);
+  const chart = (
+    <LineChart
+      {...frame}
+      area={area}
+      data={frame.data.filter((_, i) => kept.includes(i))}
+      series={[...frame.series, ...extras.map(dashed)]}
+    />
+  );
+  const skipped = frame.data.length - kept.length;
+  return skipped === 0 ? (
+    chart
+  ) : (
+    <Stack gap="s">
+      {chart}
+      <Muted>数字の無い {skipped} か所は、詰めて結んでいる</Muted>
+    </Stack>
+  );
 }
 
 export function Bar({ stacked = false, ...given }: DrawProps & { stacked?: boolean | 'share' }) {
