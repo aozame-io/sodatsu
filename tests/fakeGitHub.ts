@@ -239,6 +239,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
       const failed = (tried.first ?? tried.conclusion) === 'failure';
       const [start, end] = [ago(tried.at), ago(tried.at - (tried.minutes ?? 6) / 60)];
       const job = (label: string, conclusion: string, step: string) => ({
+        id: tried.id * 10 + (label === '用意' ? 1 : 2),
         name: label,
         created_at: start,
         started_at: start,

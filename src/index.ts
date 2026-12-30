@@ -30,6 +30,7 @@ export {
   authors,
   branches,
   ciFalls,
+  ciLogs,
   ciStatus,
   ciTime,
   ciWorkflows,

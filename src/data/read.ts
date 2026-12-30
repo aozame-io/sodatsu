@@ -8,6 +8,7 @@ import type { Api } from '../github/client.ts';
 import { num, rec, str, time } from '../json.ts';
 import { once } from '../once.ts';
 import { cached } from './cache.ts';
+import { openFailures } from './failures.ts';
 import { openPublished } from './published.ts';
 import { openPulls } from './pulls.ts';
 import { openRuns } from './runs.ts';
@@ -20,6 +21,7 @@ import type {
   Coverage,
   DeploymentData,
   EventData,
+  FailureData,
   FileData,
   IncidentData,
   IssueData,
@@ -53,6 +55,11 @@ export type Data = {
   jobs: (
     runs: readonly { id: number; attempt: number; conclusion: string | null }[],
   ) => Promise<JobData[][]>;
+  /**
+   * 落ちた回の、最初に落ちたジョブと、ログから拾って伏せた行。新しい順に 60 回まで。1 回につき 2 度 API を呼ぶ。
+   * 伏せ方は完全ではないので、公開の場所には出さない
+   */
+  failures: (file?: string) => Promise<FailureData[]>;
   /** 既定ブランチのコミット。新しい順 */
   commits: () => Promise<MainCommitData[]>;
   /** コミットごとの、変えたファイル（3,000 個まで）。1 つにつき 1 度 API を呼ぶ。順番は入力と同じ */
@@ -162,10 +169,12 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     });
   };
 
+  const ran = openRuns(source);
   return {
     repo,
     ...openPulls(source),
-    ...openRuns(source),
+    ...ran,
+    ...openFailures(source, ran),
     commitFiles,
     commits,
     // PR も混ざって返るので、除く

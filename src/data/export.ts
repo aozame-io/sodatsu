@@ -16,7 +16,7 @@ import { type Coverage, type Dataset, DATASETS, type RunData } from './types.ts'
 const FORMAT = 1;
 
 /** 1 回の CI、1 つのコミットごとに API を呼ぶので、頼まれたときだけ読むもの */
-export const HEAVY: readonly Dataset[] = ['jobs', 'commitFiles'];
+export const HEAVY: readonly Dataset[] = ['jobs', 'failures', 'commitFiles'];
 
 /** 一度に書く行の数 */
 const CHUNK = 500;
@@ -84,6 +84,7 @@ function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
         (jobs[i] ?? []).map((job) => ({ run: id, attempt, ...job })),
       );
     },
+    failures: () => data.failures(),
     commits: () => data.commits(),
     commitFiles: async () => {
       const commits = await data.commits();

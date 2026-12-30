@@ -5,6 +5,7 @@ import { aiModels, aiWork, type AiLabels } from './aiWork.ts';
 import { authors } from './authors.ts';
 import { branches } from './branches.ts';
 import { ciFalls } from './ciFalls.ts';
+import { ciLogs } from './ciLogs.ts';
 import { ciStatus } from './ciStatus.ts';
 import { ciTime } from './ciTime.ts';
 import { ciWorkflows } from './ciWorkflows.ts';
@@ -57,6 +58,7 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: releaseContents },
   { plugin: rework },
   { plugin: ciFalls },
+  { plugin: ciLogs },
   { plugin: ciTime },
   { plugin: ciWorkflows },
   { plugin: ciStatus },
@@ -124,6 +126,7 @@ export {
   authors,
   branches,
   ciFalls,
+  ciLogs,
   ciStatus,
   ciTime,
   ciWorkflows,

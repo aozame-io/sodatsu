@@ -91,6 +91,8 @@ export type Plugin<Data = any> = {
    * all は、パネルが全期間か、いまの数字。省くと、collect で受け取った長さのままと考え、そう書いて見せる
    */
   follows?: 'term' | 'all';
+  /** 内側向けのレポートだけに出す。公開のレポートには、publish に書いても出さず、集めもしない */
+  internal?: true;
   /** リポジトリごとに 1 回呼ばれる。返した値が、下の 3 つに渡る */
   collect: (context: CollectContext) => Data | Promise<Data>;
   /** リポジトリのページに出すパネル */

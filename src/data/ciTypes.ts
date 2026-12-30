@@ -39,6 +39,22 @@ export type WorkflowData = {
   gone: boolean;
 };
 
+/** 落ちた回の、最初に落ちたジョブと、そのログの要点。やり直して通った回は、1 回目のもの */
+export type FailureData = {
+  run: number;
+  attempt: number;
+  workflow: string;
+  event: string;
+  branch: string;
+  /** ジョブが終わった時刻 */
+  at: number;
+  job: string;
+  step: string | null;
+  timedOut: boolean;
+  /** ログから拾った行。鍵や個人の情報らしいものは伏せてある。ログを読めなければ null */
+  lines: string[] | null;
+};
+
 export type JobData = {
   id: number;
   name: string;

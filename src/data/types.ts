@@ -227,6 +227,7 @@ export const DATASETS = {
   runs: 'CI の実行',
   attempts: 'やり直す前の CI',
   jobs: 'CI のジョブ',
+  failures: 'CI の落ちたログの要点',
   commits: '既定ブランチのコミット',
   commitFiles: 'コミットごとのファイル',
   issues: 'Issue',
