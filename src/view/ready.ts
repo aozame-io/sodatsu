@@ -117,6 +117,21 @@ const READY: readonly Ready[] = [
           limit: 10,
         },
       },
+      {
+        id: 'data:package-versions',
+        title: '直接使うパッケージの古さ',
+        width: 2,
+        look: 'rank',
+        query: { table: 'package-versions', measure: { how: 'count' }, by: 'gap' },
+      },
+      {
+        // 見つからないときも、聞けなかったときも表が無い。区別が付かないので、0 件とは見せずパネルごと出さない
+        id: 'data:advisories',
+        title: '注意の出ているパッケージ（重さごと）',
+        width: 2,
+        look: 'rank',
+        query: { table: 'advisories', measure: { how: 'count' }, by: 'level' },
+      },
       { id: 'falls', width: 4 },
       { id: 'report:ci-falls', width: 4 },
       { id: 'report:tests', width: 4 },
