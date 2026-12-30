@@ -32,3 +32,8 @@
 .whole [data-head] {
   display: none;
 }
+
+/* 足したパネルまで動かしたとき、上に貼り付いた見出しに隠れない */
+.board [data-widget] {
+  scroll-margin-block-start: calc(2 * var(--najimu-space-3xl));
+}

@@ -83,10 +83,10 @@ const PANELS: readonly PanelPlace[] = [
   { id: 'merged' },
 ];
 
-/** 「ボード」の最初の形。このページに出せないものは抜く */
-function panelsFor(choices: Choices): PanelPlace[] {
+/** こちらで決めた並びを、このページに合わせる。出せないものは抜く */
+export function fitting(panels: readonly PanelPlace[], choices: Choices): PanelPlace[] {
   const able = panelsOf({ ...choices, plugins: choices.shown });
-  return (choices.many ? comparing(PANELS) : PANELS).filter(({ id }) => able.includes(id));
+  return (choices.many ? comparing(panels) : panels).filter(({ id }) => able.includes(id));
 }
 /** まとめのページでは、数字も動きも、リポジトリを比べる形にする */
 function comparing(panels: readonly PanelPlace[]): PanelPlace[] {
@@ -130,6 +130,18 @@ function fields(value: unknown, name: string, names: readonly string[]): Record<
   return given;
 }
 
+export function readPanel(panel: unknown, choices: Choices): PanelPlace {
+  const place = fields(typeof panel === 'string' ? { id: panel } : panel, 'panels の中', [
+    'id',
+    'width',
+    'height',
+  ]);
+  const id = known(place['id'], panelsOf(choices), 'panels の');
+  const size = (name: 'width' | 'height') =>
+    place[name] === undefined ? {} : { [name]: amount(place[name], `${id} の ${name}`, 1, 4) };
+  return { id, ...size('width'), ...size('height') };
+}
+
 /** 書いてあるものを確かめる。間違いは、どこがどう違うかを文にして投げる */
 export function readView(input: unknown, choices: Choices): View {
   const given = fields(input, 'view', ['pages', 'hours', 'limits', 'goals', 'panels']);
@@ -150,18 +162,8 @@ export function readView(input: unknown, choices: Choices): View {
     if (id !== undefined) goals[id] = amount(value, `goals の ${id}`, 0, 1_000_000);
   });
 
-  const panels = listOf(given['panels'] ?? panelsFor(choices), 'panels').map(
-    (panel): PanelPlace => {
-      const place = fields(typeof panel === 'string' ? { id: panel } : panel, 'panels の中', [
-        'id',
-        'width',
-        'height',
-      ]);
-      const id = known(place['id'], panelsOf(choices), 'panels の');
-      const size = (name: 'width' | 'height') =>
-        place[name] === undefined ? {} : { [name]: amount(place[name], `${id} の ${name}`, 1, 4) };
-      return { id, ...size('width'), ...size('height') };
-    },
+  const panels = listOf(given['panels'] ?? fitting(PANELS, choices), 'panels').map((panel) =>
+    readPanel(panel, choices),
   );
   noTwice(
     panels.map(({ id }) => id),

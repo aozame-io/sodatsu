@@ -73,7 +73,7 @@ const BODIES: Record<PageId, (hash: string) => VNode> = {
   timeline: () => <TimelineView />,
   explore: () => <Explore />,
   report: (hash) => <Whole hash={hash} />,
-  board: () => <BoardView />,
+  board: (hash) => <BoardView hash={hash} />,
 };
 
 /** 「指標」の中の節を指すリンク */
@@ -196,7 +196,8 @@ export function App() {
   const page =
     (isSection(hash) && view.pages.includes('report')
       ? 'report'
-      : view.pages.find((id) => `#${id}` === hash)) ??
+      : // ボードは、「#board/」の後ろで 1 枚を選ぶ
+        view.pages.find((id) => `#${id}` === hash.split('/')[0])) ??
     view.pages[0] ??
     'report';
   const place = placeOf(page);
