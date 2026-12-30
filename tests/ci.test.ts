@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { checksOf, linksOf } from '../src/github/links.ts';
 import type { Pull } from '../src/github/pulls.ts';
-import { redSpans } from '../src/github/runs.ts';
+import { lastOf, redSpans } from '../src/github/runs.ts';
 import { idleOf, spread } from '../src/plugins/ciTime.ts';
 
 describe('CI', () => {
@@ -175,6 +175,19 @@ describe('CI の時間', () => {
     expect(idleOf(0, 100, [job(10, 50), job(20, 30), job(60, 90)])).toBe(30);
     expect(idleOf(0, 100, [])).toBe(100);
     expect(idleOf(0, 100, [job(0, 120)])).toBe(0);
+  });
+
+  test('最後に終わったジョブに、結果を待つだけのすぐ終わるジョブを数えない', () => {
+    const [long, short] = [job(0, 300_000), job(0, 200_000)];
+    const gate = { ...job(303_000, 308_000), queued: 301_000 };
+    expect(lastOf([gate, short, long])).toBe(long);
+    // 長いジョブを待ってから動く、長いジョブは数える
+    const deploy = { ...job(303_000, 400_000), queued: 301_000 };
+    expect(lastOf([long, deploy])).toBe(deploy);
+    // どれもすぐ終わる CI では、その中の最後
+    const [a, b] = [job(0, 20_000), job(0, 30_000)];
+    expect(lastOf([a, b])).toBe(b);
+    expect(lastOf([])).toBeUndefined();
   });
 
   test('回を選ぶときは、端から端まで同じ間隔で取り、同じものを 2 回取らない', () => {

@@ -187,7 +187,12 @@ test('一度も落ちていなければ、何も出さない', async () => {
 });
 
 test('手順は、先に落ちたジョブのものにする。後の「全部通ったか」のジョブに引っぱられない', () => {
-  const job = (name: string, end: number, failedStep: string | null) => ({
+  const job = (
+    name: string,
+    end: number,
+    failedStep: string | null,
+    more: { start?: number; conclusion?: string } = {},
+  ) => ({
     name,
     queued: 0,
     start: 0,
@@ -195,9 +200,17 @@ test('手順は、先に落ちたジョブのものにする。後の「全部�
     conclusion: 'failure',
     failedStep,
     runner: [],
+    ...more,
   });
   const at = (...jobs: ReturnType<typeof job>[]) => stepOf({ conclusion: 'failure', end: 9, jobs });
   expect(at(job('まとめ', 9, '全部通ったか'), job('試験', 5, 'テスト'))).toBe('テスト');
   expect(at(job('用意', 3, null))).toBe('用意');
   expect(at()).toBe('手順が分からない');
+  // 時間切れで打ち切られたジョブの後に、「全部通ったか」だけが落ちた
+  const stopped = job('窓', 7, null, { conclusion: 'cancelled' });
+  const gate = job('まとめ', 9, '全部通ったか', { start: 8 });
+  expect(at(gate, stopped)).toBe('窓（打ち切り）');
+  expect(at(stopped)).toBe('窓（打ち切り）');
+  // 先に落ちたジョブがあって、残りが打ち切られた
+  expect(at(gate, stopped, job('試験', 5, 'テスト'))).toBe('テスト');
 });
