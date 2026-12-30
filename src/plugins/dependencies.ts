@@ -4,6 +4,7 @@ import type { TreeFileData } from '../data/types.ts';
 import { sum } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { momentText, moments } from './fileParts.ts';
+import { dependenciesTable } from './fileTables.ts';
 import { countLock, type Dependency, isLock, isManifest, readManifest } from './manifests.ts';
 import { perRepo } from './shared.ts';
 
@@ -175,6 +176,7 @@ export const dependencies = definePlugin<Data>({
         : []),
     ];
   },
+  tables: ({ listed }) => (listed.length === 0 ? [] : [dependenciesTable(listed)]),
   overview: (all) =>
     all.every(({ data }) => data.listed.length === 0 && data.locks.length === 0)
       ? []
