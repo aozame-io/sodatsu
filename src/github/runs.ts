@@ -57,3 +57,14 @@ export const toRun = (run: RunData): Run => ({
   timed: run.endedAt !== null,
   conclusion: outcomeOf(run.conclusion),
 });
+
+/**
+ * 始められるようになってからこの時間までに終わったジョブは、CI の終わりを決めたとみなさない（ミリ秒）。
+ * 「全部通ったか」を見るだけのジョブはいつも最後に終わり、本当に長いジョブを隠すため
+ */
+const QUICK = 60_000;
+/** CI の終わりを決めたジョブ。どれもすぐ終わっていれば、その中の最後のもの */
+export function lastOf(jobs: readonly Job[]): Job | undefined {
+  const slow = jobs.filter((job) => job.end - job.queued > QUICK);
+  return (slow.length > 0 ? slow : jobs).toSorted((a, b) => b.end - a.end)[0];
+}
