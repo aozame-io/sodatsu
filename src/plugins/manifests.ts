@@ -1,5 +1,7 @@
 /** 依存パッケージを書いたファイルを読む。どれも、書いてある名前と版だけを取り出す。 */
+import type { Tool } from '../data/packages.ts';
 import { rec } from '../json.ts';
+import { isLockName, readLock } from './locks.ts';
 
 type Use = '本番' | '開発' | 'そのほか';
 export type Dependency = { name: string; range: string; use: Use };
@@ -114,7 +116,7 @@ function pyproject(text: string): Dependency[] {
 }
 
 type Read = (text: string, path: string) => Dependency[];
-const READERS: readonly (readonly [name: RegExp, tool: string, read: Read])[] = [
+const READERS: readonly (readonly [name: RegExp, tool: Tool, read: Read])[] = [
   [/^package\.json$/u, 'npm', packageJson],
   [/^Cargo\.toml$/u, 'Cargo', cargo],
   [/^go\.mod$/u, 'Go', goMod],
@@ -122,36 +124,17 @@ const READERS: readonly (readonly [name: RegExp, tool: string, read: Read])[] = 
   [/^requirements[\w.-]*\.txt$/u, 'Python', requirements],
 ];
 
-const count = (text: string, line: RegExp): number => [...text.matchAll(line)].length;
-/** 依存の依存まで入れた、入るパッケージの数 */
-const LOCKS: Readonly<Record<string, (text: string) => number>> = {
-  'package-lock.json': (text) =>
-    Object.entries(rec(rec(parsed(text))['packages'])).filter(
-      ([path, one]) => path.includes('node_modules/') && rec(one)['link'] !== true,
-    ).length,
-  // "名前": ["名前@版", …] の行。同じリポジトリのものは、版の所が workspace: になる
-  'bun.lock': (text) => count(text, /^ {4}"[^"]+": \["(?![^"]*@workspace:)/gmu),
-  'yarn.lock': (text) =>
-    count(text, /^\S.*:$/gmu) - count(text, /^(?:__metadata:|\S.*@workspace:.*:)$/gmu),
-  'pnpm-lock.yaml': (text) =>
-    count(/^packages:\n(.*?)(?=^\S|(?![\s\S]))/msu.exec(text)?.[1] ?? '', /^ {2}\S.*:$/gmu),
-  'Cargo.lock': (text) => count(text, /^source = /gmu),
-  'go.sum': (text) => count(text, /^\S+ v\S+(?<!\/go\.mod) /gmu),
-  'poetry.lock': (text) => count(text, /^\[\[package\]\]/gmu),
-  'uv.lock': (text) => count(text, /^source = \{ (?!editable|virtual)/gmu),
-};
-
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 /** 入れたものの写しや、試験に使う作り物は見ない */
 const FOREIGN = /(?:^|\/)(?:node_modules|vendor|dist|fixtures?|__fixtures__|testdata)\//u;
 
 export const isManifest = (path: string): boolean =>
   !FOREIGN.test(path) && READERS.some(([name]) => name.test(nameOf(path)));
-export const isLock = (path: string): boolean =>
-  !FOREIGN.test(path) && Object.hasOwn(LOCKS, nameOf(path));
+export const isLock = (path: string): boolean => !FOREIGN.test(path) && isLockName(nameOf(path));
 
-export function readManifest(path: string, text: string): { tool: string; found: Dependency[] } {
+export function readManifest(path: string, text: string): { tool: Tool; found: Dependency[] } {
   const [, tool, read] = READERS.find(([name]) => name.test(nameOf(path))) ?? [];
-  return { tool: tool ?? '', found: read?.(text, path) ?? [] };
+  return { tool: tool ?? 'npm', found: read?.(text, path) ?? [] };
 }
-export const countLock = (path: string, text: string): number => LOCKS[nameOf(path)]?.(text) ?? 0;
+/** 依存の依存まで入れた、入るパッケージの数 */
+export const countLock = (path: string, text: string): number => readLock(path, text).length;

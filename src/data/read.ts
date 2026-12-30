@@ -10,6 +10,13 @@ import { once } from '../once.ts';
 import { cached } from './cache.ts';
 import { openFailures } from './failures.ts';
 import { openFiles } from './files.ts';
+import {
+  type Advisories,
+  advisoriesOf,
+  type Installed,
+  type Latest,
+  latestOf,
+} from './packages.ts';
 import { openPublished } from './published.ts';
 import { openPulls } from './pulls.ts';
 import { openRuns } from './runs.ts';
@@ -94,6 +101,10 @@ export type Data = {
   fileHistory: () => Promise<FileHistory | null>;
   /** files の blob の中身。順番は入力と同じ */
   contents: (blobs: readonly string[]) => Promise<string[]>;
+  /** パッケージの新しい版。順番は入力と同じで、聞けなかったものは null。聞く手段が無ければ、全体が null */
+  latest: (all: readonly Installed[]) => Promise<(Latest | null)[] | null>;
+  /** 公開されている弱点。聞く手段が無ければ null */
+  advisories: (all: readonly Installed[]) => Promise<Advisories | null>;
   /** 古い順 */
   artifacts: () => Promise<ArtifactData[]>;
   /** ここまでに読んだものの、数と、取れなかったもの */
@@ -265,6 +276,10 @@ export async function openData(api: Api, options: DataOptions): Promise<Data> {
     ),
     ...openPublished(source, commits),
     ...openFiles(source, repo.defaultBranch),
+    latest: (wanted) =>
+      options.ask === undefined ? Promise.resolve(null) : latestOf(options.ask, wanted),
+    advisories: (wanted) =>
+      options.ask === undefined ? Promise.resolve(null) : advisoriesOf(options.ask, wanted, cache),
     coverage: source.coverage,
     finish: source.finish,
     tags: once(() => readTags(options.repo, (path) => api(`${base}/${path}`), options.graph)),

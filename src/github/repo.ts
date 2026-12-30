@@ -1,6 +1,7 @@
 /** プラグインに渡すリポジトリ。取ったデータ（data）に、設定の分け方を当てたもの。 */
 import { join } from 'node:path';
 
+import type { Ask } from '../data/ask.ts';
 import type { OutsideFiles } from '../data/outside.ts';
 import { type Data, openData } from '../data/read.ts';
 import type { ResultsFrom } from '../data/source.ts';
@@ -41,6 +42,11 @@ export type RepoOptions = {
    * folder は、レポートを作る前にビルドしておいた手元のフォルダ
    */
   builds?: { artifacts?: string | RegExp; folder?: string };
+  /**
+   * 依存パッケージの名前と版を、公開の置き場（npm など）と弱点の一覧（OSV）に送って調べるか。
+   * 省くと、公開リポジトリだけ調べる。非公開では、社内だけのパッケージの名前も送ることになる
+   */
+  checkPackages?: boolean;
   /** ダウンロード数を足す npm のパッケージ */
   npm?: string;
   categories?: readonly Category[];
@@ -140,6 +146,7 @@ export type ReadOptions = {
   cache: string;
   download?: Download;
   graph?: Graph;
+  ask?: Ask;
 };
 
 /** 分類ごとの、文字のファイルの数と行数 */

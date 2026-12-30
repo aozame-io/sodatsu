@@ -1,4 +1,5 @@
 /** 設定を確かめて、リポジトリを開く。 */
+import { type Ask, askWeb } from './data/ask.ts';
 import { UsageError } from './errors.ts';
 import {
   type Api,
@@ -57,6 +58,7 @@ export type BuildOptions = {
   api?: Api;
   download?: Download;
   graph?: Graph;
+  ask?: Ask;
   now?: number;
   /** API の回数が尽きたら、戻るまで待つ */
   wait?: boolean;
@@ -134,6 +136,7 @@ export async function open(config: Config, options: BuildOptions): Promise<Opene
       ? await connectDownload({ wait: options.wait ?? false })
       : undefined);
   const graph = options.graph ?? (options.api === undefined ? await connectGraph() : undefined);
+  const ask = options.ask ?? (options.api === undefined ? askWeb : undefined);
   const at = (error: RateLimitError): string => stamp(error.at, config.tz ?? 0);
   const read = {
     since: config.since === undefined ? null : Date.parse(config.since),
@@ -142,6 +145,7 @@ export async function open(config: Config, options: BuildOptions): Promise<Opene
     cache: options.cache,
     ...(download === undefined ? {} : { download }),
     ...(graph === undefined ? {} : { graph }),
+    ...(ask === undefined ? {} : { ask }),
   };
 
   // 公開リポジトリでは CI のログも公開される。読めないときも非公開のときも、名前ではなく順番で伝える

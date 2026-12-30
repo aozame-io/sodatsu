@@ -9,6 +9,7 @@ import {
 } from '../github/client.ts';
 import type { Json } from '../json.ts';
 import { once } from '../once.ts';
+import type { Ask } from './ask.ts';
 import { openLists, type Listing } from './lists.ts';
 import type { OutsideFiles } from './outside.ts';
 import type { Dataset, Coverage, Gap } from './types.ts';
@@ -39,6 +40,8 @@ export type DataOptions = {
   download?: Download;
   /** PR をまとめて読む。省くと、1 本ずつ読む */
   graph?: Graph;
+  /** パッケージのことを、外の公開の置き場に聞く。省くと、聞かない */
+  ask?: Ask;
 };
 
 /** 後から変わるもの。変わった順に並べて、前に読んだ後の分だけを読む */

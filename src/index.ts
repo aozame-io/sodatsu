@@ -25,6 +25,7 @@ export {
   type ViewContext,
 } from './plugin.ts';
 export {
+  advisories,
   agentPulls,
   type AiLabels,
   aiModels,
@@ -53,6 +54,7 @@ export {
   narrowed,
   openPulls,
   outcome,
+  outdated,
   output,
   people,
   pulls,

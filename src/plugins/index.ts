@@ -1,5 +1,6 @@
 import { UsageError } from '../errors.ts';
 import type { Plugin } from '../plugin.ts';
+import { advisories } from './advisories.ts';
 import { agentPulls } from './agentPulls.ts';
 import { aiModels, aiWork, type AiLabels } from './aiWork.ts';
 import { authors } from './authors.ts';
@@ -24,6 +25,7 @@ import { issueStates } from './issueStates.ts';
 import { type LabelGroups, labels } from './labels.ts';
 import { openPulls } from './openPulls.ts';
 import { outcome } from './outcome.ts';
+import { outdated } from './outdated.ts';
 import { output } from './output.ts';
 import { people } from './people.ts';
 import { pulls } from './pulls.ts';
@@ -78,6 +80,8 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: files },
   { plugin: fileChanges },
   { plugin: dependencies },
+  { plugin: outdated },
+  { plugin: advisories },
   { plugin: buildSize },
   { plugin: requests },
   { plugin: issueStates },
@@ -128,6 +132,7 @@ export { narrowed } from './narrowed.ts';
 export { isStandard } from './shipped.ts';
 export type { AiLabels, LabelGroups };
 export {
+  advisories,
   agentPulls,
   aiModels,
   aiWork,
@@ -153,6 +158,7 @@ export {
   labels,
   openPulls,
   outcome,
+  outdated,
   output,
   people,
   pulls,
