@@ -22,6 +22,8 @@ const STATES = [
   'CI が通った後の待ち',
 ] as const;
 export type StallState = (typeof STATES)[number];
+/** 状態ごとの割合の表の題名。画面の「概要」が、この表を読む */
+export const SPENT = '入った PR は、何に時間を使ったか';
 export type Piece = { state: StallState; from: number; to: number };
 
 /** 開いている間を、記録から分かる状態に切る。重なったら STATES の上のものを取る */
@@ -166,7 +168,7 @@ export const stalls = definePlugin<Data>({
     return [
       {
         type: 'table',
-        title: '入った PR は、何に時間を使ったか',
+        title: SPENT,
         head: [
           '状態',
           '全体に占める割合（%）',

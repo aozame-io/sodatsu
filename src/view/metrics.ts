@@ -4,7 +4,6 @@ import { median, percent, round1 } from '../math.ts';
 import { inside, type Span } from '../period.ts';
 import type { GROUPS } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
-import type { StallState } from '../plugins/stalls.ts';
 import { DAY, HOUR } from '../time.ts';
 import { lengthText } from '../units.ts';
 import type { PullRow, Rows } from './rows.ts';
@@ -72,7 +71,7 @@ const leadOf = (pr: PullRow): number =>
   pr.released === null || pr.firstCommit === null ? 0 : (pr.released - pr.firstCommit) / 60_000;
 
 /** 内訳の呼び方。既定ブランチを、そのリポジトリでの名前で言う */
-export const stateText = (state: StallState, branch: string): string =>
+export const stateText = (state: string, branch: string): string =>
   state.replace('既定ブランチ', branch === '既定ブランチ' ? branch : `${branch} `);
 
 /** マージまでの時間と、その半分より多くを使った所 */

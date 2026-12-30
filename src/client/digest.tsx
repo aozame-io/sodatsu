@@ -14,15 +14,14 @@ import {
 } from '@najimu/ui/preact';
 
 import type { Compared } from '../view/compare.ts';
-import { long, put, stateText, titleOf } from '../view/metrics.ts';
+import { put, show, stateText, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
-import { whereOf } from '../view/spent.ts';
-import { type Summary, summaryOf } from '../view/summary.ts';
+import { summaryOf } from '../view/summary.ts';
 import type { Term } from '../view/term.ts';
 import { useApp } from './context.ts';
 import { Head } from './head.tsx';
 import { Moved } from './moved.tsx';
-import { PACE, reason, STATE, WHERE } from './paceWords.ts';
+import { PACE, reason } from './paceWords.ts';
 import { HalfBars, PullList, ToneBadge } from './parts.tsx';
 import { hasSection, hrefOf, titleOfSection } from './sections.ts';
 import { TermPicker } from './termPicker.tsx';
@@ -77,29 +76,25 @@ function Wait({ item }: { item: Compared }) {
   );
 }
 
-/** どこで時間がかかったか。原因までは言わない */
-function Spent({ pace }: Pick<Summary, 'pace'>) {
-  const { screen, term } = useApp();
+/** 開いていた PR が、何を待っていたか。原因までは言わない */
+function Spent() {
+  const { spent, branch } = useApp().screen;
   const more = useMore(['stalls', 'cycle-time']);
-  const spent = screen.spent[term.key] ?? [];
-  const where = whereOf(spent, pace);
-  if (where === null) return null;
-  const { how, top } = where;
+  const [top] = spent;
+  if (top === undefined) return null;
   return (
-    <Card title={`${WHERE[how]}「${stateText(top.state, screen.branch)}」`} level={2} footer={more}>
+    <Card title={`いちばん長いのは「${stateText(top.state, branch)}」`} level={2} footer={more}>
       <Stack gap="l">
-        <Muted>{STATE[top.state]}</Muted>
+        <Muted>PR が開いていた時間の内訳。選んだ長さではなく、全期間の合計。</Muted>
         <BarList
-          label="PR 1 本あたりの、かかった時間の内訳"
-          items={spent.map(({ state, last, prev }) => ({
-            label: stateText(state, screen.branch),
-            value: last,
-            // 比べられないと言った画面で、その前の数字だけを並べない
-            ...(pace === 'unknown' || prev === null ? {} : { note: `その前 ${long(prev)}` }),
+          label="PR が開いていた時間の内訳"
+          items={spent.map(({ state, share }) => ({
+            label: stateText(state, branch),
+            value: share,
           }))}
-          format={long}
+          max={100}
+          format={(value) => `${show(value)}%`}
         />
-        <Muted>{term.name}に入った PR の、1 本あたりの平均。</Muted>
       </Stack>
     </Card>
   );
@@ -226,7 +221,7 @@ export function Digest() {
       </Head>
       <Grid column="l">
         <Wait item={wait} />
-        <Spent pace={pace} />
+        <Spent />
       </Grid>
       <Slow item={wait} />
       <Rest items={rest} />
