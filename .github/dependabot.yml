@@ -1,0 +1,40 @@
+# 週に 1 回、出てから 7 日たった版だけを PR にする。マージは人か Claude が中を見てする。
+# Bun の弱点の直し（security updates）に Dependabot は対応していないので、弱点は workflows/audit.yml が見る。
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ⬆️
+    groups:
+      # 左端の数字が変わるものは、1 つずつ別の PR になる
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # 版をそろえて上げ、画面も見る。新しい版が出た知らせを受けて、手で上げる
+      - dependency-name: '@najimu/*'
+      - dependency-name: '@soroe/*'
+      - dependency-name: '@aozame/*'
+      # CI の bun-version と一緒に上げる
+      - dependency-name: '@types/bun'
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ⬆️
+    groups:
+      actions:
+        update-types: [minor, patch]
