@@ -3,8 +3,9 @@ import type { Checks } from '../github/links.ts';
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
 import { median, numbers, percent } from '../math.ts';
+import type { Period, Span } from '../period.ts';
 import type { Cell, Panel } from '../plugin.ts';
-import { minutes, stamp } from '../time.ts';
+import { DAY, floor, HOUR, minutes, short, stamp, steps } from '../time.ts';
 /** 標準のプラグインが一緒に使うもの。 */
 import { amountText } from '../units.ts';
 
@@ -96,3 +97,28 @@ export function mid(values: readonly number[]): number | null {
 
 export const dayOf = (at: number, tz: number): string =>
   stamp(at, tz).slice(0, 10).replaceAll('-', '/');
+
+/** グラフの横に並べる数の上限。長い期間でも、これくらいにまとめる */
+const MOST_TICKS = 60;
+/** first から今までを、同じ幅に切る。端は、時か日の境目にそろえる。label は 1 つ分の幅の名前 */
+export function grid(
+  first: number,
+  { now, bucket, tz }: Pick<Period, 'now' | 'bucket' | 'tz'>,
+): { ticks: { label: string; span: Span }[]; label: string } {
+  // 何年分もある一覧を、時間で刻まない
+  const unit = bucket === 'hour' && now - first <= 7 * DAY ? 'hour' : 'day';
+  const size = unit === 'hour' ? HOUR : DAY;
+  const from = floor(first, unit, tz);
+  const least = Math.ceil((now - from) / size / MOST_TICKS);
+  // 日で切るときは、1 日か、週の倍数にする
+  const times = unit === 'hour' || least <= 1 ? Math.max(1, least) : Math.ceil(least / 7) * 7;
+  const name = unit === 'hour' ? `${times}時間` : times === 1 ? '1日' : `${times / 7}週間`;
+  return {
+    // 境目ちょうどのものを、前の区切りに入れない（inside は始まりを含まない）
+    ticks: steps(from, now, times * size).map((at) => ({
+      label: short(at, unit, tz),
+      span: [at - 1, at + times * size - 1],
+    })),
+    label: name,
+  };
+}
