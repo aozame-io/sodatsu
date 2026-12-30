@@ -13,11 +13,13 @@ import { delivery } from './delivery.ts';
 import { direct } from './direct.ts';
 import { goals } from './goals.ts';
 import { issues } from './issues.ts';
+import { issueStates } from './issueStates.ts';
 import { type LabelGroups, labels } from './labels.ts';
 import { openPulls } from './openPulls.ts';
 import { outcome } from './outcome.ts';
 import { output } from './output.ts';
 import { people } from './people.ts';
+import { pulls } from './pulls.ts';
 import { pullTable } from './pullTable.ts';
 import { releaseContents } from './releaseContents.ts';
 import { requests } from './requests.ts';
@@ -57,6 +59,7 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: ciTime },
   { plugin: tests },
   { plugin: agentPulls },
+  { plugin: pulls },
   { plugin: openPulls },
   { plugin: stalls },
   { plugin: branches, extra: true },
@@ -64,6 +67,7 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: codeChanges },
   { plugin: size },
   { plugin: requests },
+  { plugin: issueStates },
   { plugin: issues },
   { plugin: labels(groups), extra: true },
   { plugin: people },
@@ -126,12 +130,14 @@ export {
   direct,
   goals,
   issues,
+  issueStates,
   labels,
   openPulls,
   outcome,
   output,
   people,
   pullTable,
+  pulls,
   releaseContents,
   requests,
   review,
