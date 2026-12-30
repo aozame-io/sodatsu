@@ -1,12 +1,12 @@
 import { HistoryIcon } from '@najimu/icons/preact';
 
 import { changes } from '../findings.ts';
-import { median, numbers, percent, quantile, round1, sum } from '../math.ts';
+import { median, numbers, percent, quantile, roundHours, sum } from '../math.ts';
 import { byBucket, inside, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import type { Weight } from '../rules.ts';
 import { type Facts, facts, type Hours, hoursOf } from './reviewed.ts';
-import { perRepo } from './shared.ts';
+import { perRepo, hoursCell } from './shared.ts';
 
 /** 順番に並べると、始まりから入るまでが、重ならずに埋まる */
 const STAGES = [
@@ -64,13 +64,13 @@ const RANGES: readonly (readonly [until: number, label: string])[] = [
 const within = (rows: readonly Row[], span: Span): Row[] =>
   rows.filter(({ merged }) => inside(merged, span));
 const middle = (rows: readonly Row[]): number | null =>
-  round1(median(rows.map(({ total }) => total)));
+  roundHours(median(rows.map(({ total }) => total)));
 const stage = (rows: readonly Row[], name: Stage): number[] =>
   numbers(rows.map(({ stages }) => stages[name]));
 
 const side = (rows: readonly Row[], name: Stage) => {
   const values = stage(rows, name);
-  return { value: round1(median(values)), count: values.length };
+  return { value: roundHours(median(values)), count: values.length };
 };
 
 export const cycleTime = definePlugin<Row[]>({
@@ -98,23 +98,25 @@ export const cycleTime = definePlugin<Row[]>({
         label: 'サイクルタイム',
         value: middle(last),
         unit: '時間',
-        hint: `中央値。全期間は ${middle(rows) ?? '—'} 時間、遅い方の 1 割は ${
-          round1(
-            quantile(
-              rows.map(({ total }) => total),
-              0.9,
+        hint: `中央値。全期間は ${hoursCell(middle(rows)) ?? '—'}、遅い方の 1 割は ${
+          hoursCell(
+            roundHours(
+              quantile(
+                rows.map(({ total }) => total),
+                0.9,
+              ),
             ),
           ) ?? '—'
-        } 時間より長い`,
+        }より長い`,
         compare: { prev: middle(prev), better: 'down' },
       },
       ...used.map((name): Panel => ({
         type: 'stat',
         label: name,
-        value: round1(median(stage(last, name))),
+        value: roundHours(median(stage(last, name))),
         unit: '時間',
         hint: `中央値。直近の ${stage(last, name).length} 本`,
-        compare: { prev: round1(median(stage(prev, name))), better: 'down' },
+        compare: { prev: roundHours(median(stage(prev, name))), better: 'down' },
       })),
       {
         type: 'line',
@@ -129,14 +131,14 @@ export const cycleTime = definePlugin<Row[]>({
       {
         type: 'table',
         title: '段階ごとの時間（全期間）',
-        head: ['段階', '全体に占める割合（%）', '中央値（時間）', '75%点（時間）', 'PR'],
+        head: ['段階', '全体に占める割合（%）', '中央値', '75%点', 'PR'],
         rows: used.map((name) => {
           const values = stage(rows, name);
           return [
             name,
             percent(sum(values), whole),
-            round1(median(values)),
-            round1(quantile(values, 0.75)),
+            hoursCell(roundHours(median(values))),
+            hoursCell(roundHours(quantile(values, 0.75))),
             values.length,
           ];
         }),
@@ -158,16 +160,16 @@ export const cycleTime = definePlugin<Row[]>({
   overview: (all, { period }) => [
     perRepo(
       `直近${period.label}`,
-      ['マージ', 'サイクルタイム（時間）', ...STAGES.slice(0, 4).map((name) => `${name}（時間）`)],
+      ['マージ', 'サイクルタイム', ...STAGES.slice(0, 4)],
       all,
       (data) => {
         const rows = within(data.flat(), period.last);
         return [
           rows.length,
-          [middle(rows), rows.length],
+          [middle(rows), rows.length, '時間'],
           ...STAGES.slice(0, 4).map((name) => {
             const values = stage(rows, name);
-            return [round1(median(values)), values.length] as const;
+            return [roundHours(median(values)), values.length, '時間'] as const;
           }),
         ];
       },

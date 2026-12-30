@@ -3,14 +3,13 @@ import { describe, expect, test } from 'bun:test';
 import { redIn, redMinutes } from '../src/client/hours.ts';
 import { LIMITS } from '../src/findings.ts';
 import { GROUPS, standard } from '../src/index.ts';
-import { SPENT } from '../src/plugins/stalls.ts';
-import type { Section } from '../src/report.ts';
 import { HOUR } from '../src/time.ts';
 import { amountText } from '../src/units.ts';
 import { compare, compareAll } from '../src/view/compare.ts';
 import { long, metricOf, METRICS, put } from '../src/view/metrics.ts';
 import type { PullRow } from '../src/view/rows.ts';
 import { screenOf } from '../src/view/screen.ts';
+import { spentIn, tailIn, whereOf } from '../src/view/spent.ts';
 import { summaryOf } from '../src/view/summary.ts';
 import { termOf } from '../src/view/term.ts';
 import { readView, type View, viewText } from '../src/view/view.ts';
@@ -135,7 +134,7 @@ describe('概要', () => {
     Array.from({ length: each * 2 }, (_, i) =>
       i < each ? pull(i, 1 + i, last) : pull(i, 25 + i - each, prev),
     );
-  const from = (pulls: PullRow[], own: Partial<View> = {}, sections: Section[] = []) => {
+  const from = (pulls: PullRow[], own: Partial<View> = {}) => {
     const made = screenOf(
       rowsOf({ pulls }),
       period,
@@ -148,7 +147,7 @@ describe('概要', () => {
         ],
         72: [{ tone: 'bad', text: '3 日の気づき。', plugin: 'stalls' }],
       },
-      sections,
+      [],
       0,
     );
     const view = { ...made.view, ...own };
@@ -206,32 +205,76 @@ describe('概要', () => {
     expect([texts(72), texts(12)]).toEqual([['3 日の気づき。'], []]);
   });
 
-  test('何を待っていたかは、「マージの停滞」の表から、大きい順に読む。節が無ければ空', () => {
-    const section: Section = {
-      plugin: 'stalls',
-      title: 'マージの停滞',
-      icon: null,
-      group: '速さ',
-      lead: '',
-      follows: 'all',
-      failed: false,
-      panels: [
-        {
-          type: 'table',
-          title: SPENT,
-          head: ['状態', '割合'],
-          rows: [
-            ['CI を待っている', 20],
-            ['CI が落ちたまま', 0],
-            ['CI が通った後の待ち', 80],
-          ],
-        },
+  describe('どこで時間がかかったか', () => {
+    const CI = 'CI を待っている';
+    const AFTER = 'CI が通った後の待ち';
+    const spent = (ci: number, after: number): Partial<PullRow> => ({
+      wait: ci + after,
+      spent: [
+        { state: CI, minutes: ci },
+        { state: AFTER, minutes: after },
       ],
-    };
-    expect(from([], {}, [section]).made.spent).toEqual([
-      { state: 'CI が通った後の待ち', share: 80 },
-      { state: 'CI を待っている', share: 20 },
-    ]);
-    expect(from([]).made.spent).toEqual([]);
+    });
+    const shown = { shown: ['stalls'] };
+
+    test('選んだ期間とその前の、1 本あたりの分を、長い順に並べる', () => {
+      const rows = rowsOf({ pulls: halves(spent(20, 100), spent(30, 10)) });
+      expect(spentIn(rows, DAY_1, shown)).toEqual([
+        { state: AFTER, last: 100, prev: 10 },
+        { state: CI, last: 20, prev: 30 },
+      ]);
+    });
+
+    test('待っていない PR も 1 本に数えるので、足すとマージまでの平均になる', () => {
+      const rows = rowsOf({
+        pulls: [
+          pull(1, 1, spent(20, 100)),
+          pull(2, 2, { wait: 40, spent: [{ state: CI, minutes: 40 }] }),
+        ],
+      });
+      expect(spentIn(rows, DAY_1, shown)).toEqual([
+        { state: AFTER, last: 50, prev: null },
+        { state: CI, last: 30, prev: null },
+      ]);
+    });
+
+    test('長く開いていた PR が数本あっても、ふつうの PR の答えは変わらず、別に出る', () => {
+      const list = Array.from({ length: 20 }, (_, i) =>
+        pull(i + 1, 1, i < 2 ? spent(10, 2000) : spent(20 + i, 5)),
+      );
+      const rows = rowsOf({ pulls: list });
+      expect(spentIn(rows, DAY_1, shown)[0]?.state).toBe(CI);
+      expect(tailIn(rows, DAY_1, shown)).toMatchObject({ count: 2, state: AFTER });
+      expect(tailIn(rows, DAY_1, shown)?.share).toBeGreaterThan(80);
+    });
+
+    test('10 本に届かなければ、長く開いていた 1 割を言わない', () => {
+      const list = Array.from({ length: 9 }, (_, i) => pull(i + 1, 1, spent(20, 5)));
+      expect(tailIn(rowsOf({ pulls: list }), DAY_1, shown)).toBeNull();
+    });
+
+    test('「マージの停滞」を外したレポートでは空', () => {
+      const rows = rowsOf({ pulls: halves(spent(20, 100), spent(30, 10)) });
+      expect(spentIn(rows, DAY_1, { shown: ['output'] })).toEqual([]);
+    });
+
+    const all = (ci: [number, number], after: [number, number]) => [
+      { state: CI, last: ci[0], prev: ci[1] } as const,
+      { state: AFTER, last: after[0], prev: after[1] } as const,
+    ];
+    test.each([
+      ['遅くなったら、いちばん伸びた所', all([90, 80], [60, 10]), 'slower', 'grew', AFTER],
+      ['速くなったら、いちばん縮んだ所', all([90, 100], [10, 60]), 'faster', 'shrank', AFTER],
+      ['変わらなければ、いちばん長い所', all([90, 80], [60, 10]), 'same', 'longest', CI],
+      ['比べられなければ、いちばん長い所', all([90, 80], [60, 10]), 'unknown', 'longest', CI],
+      // 中央値は遅くなったのに、長い 1 本が無くなって平均は縮んだとき
+      ['合計が逆に動いたら、言い切らない', all([90, 80], [10, 60]), 'slower', 'longest', CI],
+    ] as const)('%s', (_, list, pace, how, state) => {
+      expect(whereOf(list, pace)).toMatchObject({ how, top: { state } });
+    });
+
+    test('入った PR が無ければ、何も言わない', () => {
+      expect(whereOf([], 'same')).toBeNull();
+    });
   });
 });

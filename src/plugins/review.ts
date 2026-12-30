@@ -1,12 +1,12 @@
 import { MessageIcon } from '@najimu/icons/preact';
 
 import { changes } from '../findings.ts';
-import { median, numbers, percent, round1, sum } from '../math.ts';
+import { median, numbers, percent, round1, sum, roundHours } from '../math.ts';
 import { inside, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import type { Weight } from '../rules.ts';
 import { type Facts, facts, type Hours, hoursOf } from './reviewed.ts';
-import { perRepo, share } from './shared.ts';
+import { perRepo, share, hoursCell } from './shared.ts';
 
 type Row = {
   merged: number;
@@ -59,7 +59,7 @@ function rowOf(
 const mean = (values: readonly number[]): number | null =>
   values.length === 0 ? null : round1(sum(values) / values.length);
 const middle = (values: readonly (number | null)[]): number | null =>
-  round1(median(numbers(values)));
+  roundHours(median(numbers(values)));
 const within = (rows: readonly Row[], span: Span): Row[] =>
   rows.filter(({ merged }) => inside(merged, span));
 const known = (values: readonly (number | null)[]): number => numbers(values).length;
@@ -175,7 +175,7 @@ export const review = definePlugin<Data>({
           '重さ',
           'PR',
           'レビューした（%）',
-          '最初のレビューまで（時間）',
+          '最初のレビューまで',
           '往復（平均）',
           '人のコメント（平均）',
         ],
@@ -185,7 +185,7 @@ export const review = definePlugin<Data>({
             weight,
             mine.length,
             pct(mine, (row) => row.reviewed),
-            middle(mine.map((row) => row.first)),
+            hoursCell(middle(mine.map((row) => row.first))),
             mean(numbers(mine.map((row) => row.rounds))),
             mean(mine.map((row) => row.comments)),
           ];
@@ -196,13 +196,7 @@ export const review = definePlugin<Data>({
   overview: (all, { period }) => [
     perRepo(
       `直近${period.label}`,
-      [
-        'マージ',
-        'レビューした（%）',
-        '最初のレビューまで（時間）',
-        'レビューに返すまで（時間）',
-        '往復（平均）',
-      ],
+      ['マージ', 'レビューした（%）', '最初のレビューまで', 'レビューに返すまで', '往復（平均）'],
       all,
       (data) => {
         const rows = within(
@@ -217,8 +211,8 @@ export const review = definePlugin<Data>({
         return [
           rows.length,
           [share(rows.map((row) => row.reviewed)).value, rows.length],
-          [middle(first), known(first)],
-          [middle(reply), known(reply)],
+          [middle(first), known(first), '時間'],
+          [middle(reply), known(reply), '時間'],
           [mean(numbers(rounds)), known(rounds)],
         ];
       },

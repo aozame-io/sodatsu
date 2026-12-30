@@ -5,12 +5,12 @@ import { type Period, startOf } from '../period.ts';
  */
 import { type Finding, OTHER } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
-import { SPENT, stalls } from '../plugins/stalls.ts';
 import type { Section } from '../report.ts';
 import { type Bucket, HOUR } from '../time.ts';
 import type { Counted } from './compare.ts';
 import { METRICS, numbersOf, titleOf } from './metrics.ts';
 import type { Rows } from './rows.ts';
+import { type Spent, spentIn, type Tail, tailIn } from './spent.ts';
 import { termOf } from './term.ts';
 import type { Choices, View } from './view.ts';
 
@@ -26,8 +26,10 @@ export type Screen = Counted & {
   viewpoints: { name: string; value: number | null; count: number }[];
   /** 期間（Term の key）ごとの、画面の数字に無い「変わった所」。自作のプラグインのものも入る。group は、言ったプラグインの分類 */
   findings: Record<string, (Finding & { group: string })[]>;
-  /** 入った PR が開いていた時間の内訳（%）。大きい順。「マージの停滞」の節の表と同じ数字 */
-  spent: { state: string; share: number }[];
+  /** 期間ごとの、PR が開いていた時間の内訳。名前は Term の key */
+  spent: Readonly<Record<string, readonly Spent[]>>;
+  /** 期間ごとの、長く開いていた PR。言えるだけの本数が無ければ null */
+  tail: Readonly<Record<string, Tail | null>>;
   /** 読むときの注意の数 */
   notes: number;
   /** 公開向けなら null */
@@ -64,18 +66,6 @@ export const choicesOf = (
   shown: plugins,
 });
 
-/** 「マージの停滞」の節がもう数えた割合を読む。節を出さないレポートでは空 */
-function spentOf(sections: readonly Pick<Section, 'plugin' | 'panels'>[]): Screen['spent'] {
-  const panels = sections.find(({ plugin }) => plugin === stalls.name)?.panels ?? [];
-  const table = panels.find((panel) => panel.type === 'table' && panel.title === SPENT);
-  if (table?.type !== 'table') return [];
-  return table.rows
-    .flatMap(([state, part]) =>
-      typeof part === 'number' && part > 0 ? [{ state: String(state), share: part }] : [],
-    )
-    .toSorted((a, b) => b.share - a.share);
-}
-
 /** 画面で選べる長さ */
 export const windowsOf = (
   { bucket, now }: Period,
@@ -92,7 +82,7 @@ export function screenOf(
   view: View,
   choices: Choices,
   findings: Readonly<Record<string, readonly Finding[]>>,
-  sections: readonly Pick<Section, 'plugin' | 'group' | 'panels'>[],
+  sections: readonly Pick<Section, 'plugin' | 'group'>[],
   notes: number,
   members: Screen['members'] = [],
 ): Screen {
@@ -127,7 +117,12 @@ export function screenOf(
           })),
       ]),
     ),
-    spent: spentOf(sections),
+    spent: Object.fromEntries(
+      windows.map((hours) => [hours, spentIn(rows, termOf(rows.now, hours), choices)]),
+    ),
+    tail: Object.fromEntries(
+      windows.map((hours) => [hours, tailIn(rows, termOf(rows.now, hours), choices)]),
+    ),
     notes,
     rows: choices.rows ? rows : null,
     members,

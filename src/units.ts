@@ -15,8 +15,11 @@ export function lengthText(minutes: number, days = false): string {
 }
 
 /**
- * レポートの数字に、単位を付ける。1 時間からの「分」だけを直す。
- * 「時間」はそのまま。働く時間だけを数えたものが混じり、24 時間を 1 日にすると、違う長さに読める。
+ * レポートの数字に、単位を付ける。1 時間からの「分」と、1 時間より短い「時間」を直す。
+ * 1 時間からの「時間」はそのまま。働く時間だけを数えたものが混じり、24 時間を 1 日にすると、違う長さに読める。
  */
-export const amountText = (value: number, unit = ''): string =>
-  unit === '分' && value >= 60 ? lengthText(value) : `${plain(value)}${unit}`;
+export function amountText(value: number, unit = ''): string {
+  if (unit === '分' && value >= 60) return lengthText(value);
+  if (unit === '時間' && value >= 0 && value < 1) return lengthText(value * 60);
+  return `${plain(value)}${unit}`;
+}

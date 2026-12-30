@@ -149,7 +149,7 @@ export const delivery = definePlugin<Data>({
       [
         'マージ',
         'デプロイ',
-        'リードタイム（時間）',
+        'リードタイム',
         '失敗率（%）',
         '復旧（分）',
         'やり直し（%）',
@@ -161,7 +161,7 @@ export const delivery = definePlugin<Data>({
         return [
           m.merged,
           m.deploys,
-          [m.leadHours, m.leads],
+          [m.leadHours, m.leads, '時間'],
           [m.failPct, m.runs],
           [m.recoverMin, m.reds],
           [m.reworkPct, m.deploys],
