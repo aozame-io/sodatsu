@@ -18,6 +18,7 @@ import type { Digest } from './render/digest.ts';
 import { type Bucket, stamp } from './time.ts';
 import { type TeamEvent, wrongIn } from './view/events.ts';
 import type { ViewConfig } from './view/view.ts';
+import { type Watch, wrongWatch } from './watch.ts';
 
 export type Config = {
   /**
@@ -50,6 +51,11 @@ export type Config = {
    * 内側向けのレポートにだけ出る
    */
   events?: readonly TeamEvent[];
+  /**
+   * 自分で決めた数字の見張り。線を越えたら、変わった所と digest.txt の先頭に載せる。
+   * 1 行ずつの表を数えるので、内側向けのレポートでだけ使える
+   */
+  watch?: readonly Watch[];
   /** digest.txt（変わった所だけの、短い知らせの文面）の中身 */
   digest?: Digest;
   /** `sodatsu build --live` で、Cloudflare Workers に出すときの設定 */
@@ -115,6 +121,12 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
     repos.map(({ repo }) => repo),
   );
   if (event !== null) throw new UsageError(event);
+  const { watch = [] } = config;
+  // 黙って外すと、越えても知らせが来ない
+  if (watch.length > 0 && config.audience !== 'internal')
+    throw new UsageError("watch は、audience が 'internal' のときだけ使える");
+  const line = wrongWatch(watch);
+  if (line !== null) throw new UsageError(line);
   const { url, most } = config.digest ?? {};
   if (url !== undefined && !/^https?:$/u.test(URL.parse(url)?.protocol ?? ''))
     throw new UsageError('digest の url は、http か https で始まる URL で');

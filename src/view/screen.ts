@@ -38,6 +38,8 @@ export type Screen = Counted & {
   rows: Rows | null;
   /** まとめのページで、リポジトリごとの数字。1 本ずつの行は、まとめの rows にだけ入れる */
   members: (Screen & { repo: string })[];
+  /** 見張りの線を越えたもの。まとめでは、どのリポジトリのものかが付く */
+  crossed?: (Finding & { repo?: string })[];
   /** チームに起きたこと。古い順。公開向けには入れない */
   events?: TeamEvent[];
   /** ボードで使う表。公開向けでは空。まとめでは、全部のリポジトリをつないだもの */

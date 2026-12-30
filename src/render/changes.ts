@@ -4,6 +4,7 @@ import { type ComponentChild, h } from 'preact';
 
 import type { Finding } from '../plugin.ts';
 import type { Page, Section } from '../report.ts';
+import { WATCH } from '../watch.ts';
 
 /** 節の場所。目次と「変わった所」から飛ぶ。プラグインの名前は、ほかの id と重ならないように頭に付ける */
 export const anchorOf = (plugin: string): string => `section-${plugin}`;
@@ -32,6 +33,10 @@ export const MARK: Record<Finding['tone'], string> = {
   thin: '数が足りない',
 };
 
+/** 見張りは、前と比べたのではなく、決めた線を越えたもの */
+export const markOf = ({ plugin, tone }: Finding): string =>
+  plugin === WATCH && tone === 'bad' ? '線を越えた' : MARK[tone];
+
 /** 悪くなったものを先に読む */
 const RANK = { bad: 0, neutral: 1, good: 2, thin: 3 } as const;
 export const TONE = {
@@ -57,7 +62,7 @@ const listOf = (
       children: ({ finding }) => {
         const place = placeOf(finding);
         return [
-          h(Badge, { tone: TONE[finding.tone], children: MARK[finding.tone] }),
+          h(Badge, { tone: TONE[finding.tone], children: markOf(finding) }),
           h(
             'span',
             null,

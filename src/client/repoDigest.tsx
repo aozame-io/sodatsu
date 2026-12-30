@@ -10,6 +10,7 @@ import { shareOf, whereOf } from '../view/spent.ts';
 import { type Pace, type Summary, summaryOf } from '../view/summary.ts';
 import type { Term } from '../view/term.ts';
 import { type Links, useApp, useRepoName } from './context.ts';
+import { Crossed } from './crossed.tsx';
 import { Head } from './head.tsx';
 import { Moved } from './moved.tsx';
 import { PACE } from './paceWords.ts';
@@ -153,6 +154,7 @@ export function RepoDigest() {
       >
         <TermPicker />
       </Head>
+      <Crossed />
       <Card title="リポジトリごとの、マージまでの時間" level={2}>
         <DataTable
           label="リポジトリごとの、マージまでの時間"

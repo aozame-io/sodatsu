@@ -2,7 +2,7 @@ import type { Finding } from '../plugin.ts';
 /** 変わった所だけの、短い知らせの文面。送ることはしない。どこへどう送るかは、使う側が決める。 */
 import type { Page, Report } from '../report.ts';
 import { stamp } from '../time.ts';
-import { MARK } from './changes.ts';
+import { markOf } from './changes.ts';
 import { titleOf } from './html.ts';
 
 export type Digest = {
@@ -31,8 +31,8 @@ export function digest(report: Report, page: Page): string {
     ...found
       .slice(0, most)
       .map(
-        ({ tone, text, repo }) =>
-          `・${repo === undefined ? '' : `${repo} `}${MARK[tone]}: ${text.replaceAll(/\s+/gu, ' ')}`,
+        (finding) =>
+          `・${finding.repo === undefined ? '' : `${finding.repo} `}${markOf(finding)}: ${finding.text.replaceAll(/\s+/gu, ' ')}`,
       ),
     ...(rest > 0 ? [`ほかに ${rest} 件ある。`] : []),
     ...(failed > 0 ? [`取れなかった指標が ${failed} 個ある。`] : []),

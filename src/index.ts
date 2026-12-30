@@ -76,4 +76,5 @@ export {
 export { type Category, defaultCategories, type Investment, type Kind } from './rules.ts';
 export type { TeamEvent } from './view/events.ts';
 export type { PageId, PanelId, PanelPlace, ViewConfig } from './view/view.ts';
+export type { Watch } from './watch.ts';
 export { write } from './write.ts';
