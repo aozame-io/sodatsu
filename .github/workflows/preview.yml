@@ -1,4 +1,4 @@
-# PR のコードで、作り物のデータのレポートを作る（scripts/demo.ts）。
+# PR のコードで、作り物のデータのレポート（scripts/demo.ts）と部品カタログ（catalog/）を作る。
 # ここは作って置いておくだけで、公開は pages.yml が main のコードでする。PR のコードを動かすこちらには、読む権限しか渡さない。
 # フォークからの PR も作れるかは見るが、pages.yml が載せない。
 name: Preview
@@ -25,6 +25,8 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun scripts/demo.ts preview
+      # レポートのほうがフォルダを空にするので、後に作る
+      - run: bunx --bun soroe build -o preview/catalog
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # 名前は scripts/previews.ts の artifactName と同じ

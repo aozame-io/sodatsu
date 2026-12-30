@@ -1,7 +1,7 @@
 /** PR のプレビューで、どれを載せるか */
 import { expect, test } from 'bun:test';
 
-import { comment, previewsOf } from '../scripts/previews.ts';
+import { comment, isPlaced, previewsOf } from '../scripts/previews.ts';
 import type { Json } from '../src/json.ts';
 
 const US = 'acme/web';
@@ -52,5 +52,13 @@ test('期限の切れたものと、別のブランチの実行が上げたも�
 test('コメントに、その PR の場所とコミットを書く', () => {
   const text = comment({ pr: 7, artifact: 1, sha: 'abc' });
   expect(text).toContain('/sodatsu/pr/7/)');
+  expect(text).toContain('/sodatsu/pr/7/catalog/)');
   expect(text).toContain('abc の時点');
+});
+
+test('HTML と、部品カタログが読むファイルだけを載せる', () => {
+  const paths = ['index.html', 'public/index.html', 'catalog/index.html', 'catalog/assets/a-1.js'];
+  expect(paths.filter(isPlaced)).toEqual(paths);
+  const others = ['summary.json', 'x.js', 'catalog/run.sh', 'public/catalog/a.js', 'catalog/.js'];
+  expect(others.filter(isPlaced)).toEqual([]);
 });

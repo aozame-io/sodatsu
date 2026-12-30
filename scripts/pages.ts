@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 
 import { type Json, list, num, rec, str } from '../src/json.ts';
-import { comment, MARK, type Preview, previewsOf, top } from './previews.ts';
+import { comment, isPlaced, MARK, type Preview, previewsOf, top } from './previews.ts';
 
 const [task, out] = process.argv.slice(2);
 const repository = process.env['GITHUB_REPOSITORY'];
@@ -24,7 +24,7 @@ async function read(path: string, key?: string, page = 1): Promise<Json[]> {
   return rows.length < 100 ? rows : [...rows, ...(await read(path, key, page + 1))];
 }
 
-/** 上がったものから、ふつうのファイルの HTML だけを写す。リンクなどは載せない */
+/** 上がったものから、画面に要るふつうのファイルだけを写す。リンクなどは載せない */
 async function place(to: string, { pr, artifact }: Preview): Promise<void> {
   const dir = await mkdtemp(join(tmpdir(), 'sodatsu-preview-'));
   const zip = join(dir, 'preview.zip');
@@ -34,10 +34,12 @@ async function place(to: string, { pr, artifact }: Preview): Promise<void> {
   const found = await readdir(files, { recursive: true, withFileTypes: true });
   await Promise.all(
     found
-      .filter((file) => file.isFile() && file.name.endsWith('.html'))
-      .map(async (file) => {
-        const from = join(file.parentPath, file.name);
-        const target = join(to, 'pr', String(pr), relative(files, from));
+      .filter((file) => file.isFile())
+      .map((file) => relative(files, join(file.parentPath, file.name)))
+      .filter(isPlaced)
+      .map(async (path) => {
+        const from = join(files, path);
+        const target = join(to, 'pr', String(pr), path);
         await mkdir(dirname(target), { recursive: true });
         await copyFile(from, target);
       }),

@@ -7,6 +7,9 @@ export default {
     // Cloudflare Workers で動く
     'src/live/worker.ts',
     'examples/*.config.ts',
+    // 部品カタログ。soroe が読む
+    'soroe.config.ts',
+    'catalog/{preview,*.stories}.tsx',
     // ワークフローから動かす
     'scripts/*.ts',
     // `bun fmt` が読む

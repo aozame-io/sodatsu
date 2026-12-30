@@ -9,5 +9,5 @@
     "rewriteRelativeImportExtensions": true,
     "jsxImportSource": "preact"
   },
-  "include": ["src", "scripts", "tests", "examples", "*.ts"]
+  "include": ["src", "catalog", "scripts", "tests", "examples", "*.ts"]
 }
