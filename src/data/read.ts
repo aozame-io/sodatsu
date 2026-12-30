@@ -34,6 +34,7 @@ import type {
   ReviewData,
   RunData,
   TicketData,
+  WorkflowData,
 } from './types.ts';
 
 export type Data = {
@@ -42,6 +43,10 @@ export type Data = {
   pulls: () => Promise<PullData[]>;
   /** 古い順。file（`ci.yml`）を渡すと、そのワークフローだけ */
   runs: (file?: string) => Promise<RunData[]>;
+  /** そのブランチの、新しい方から 300 回。全部を読まずに、いまの状態だけを知りたいとき */
+  branchRuns: (branch: string) => Promise<RunData[]>;
+  /** ワークフローの一覧。読めなければ空 */
+  workflows: () => Promise<WorkflowData[]>;
   /** 何回目かを決めて読む。やり直すと、runs には最後の回しか残らない。1 つにつき 1 度 API を呼ぶ */
   attempts: (wanted: readonly { id: number; attempt: number }[]) => Promise<AttemptData[]>;
   /** 回ごとの、attempt 回目のジョブ。1 つにつき 1 度 API を呼ぶ。順番は入力と同じ */

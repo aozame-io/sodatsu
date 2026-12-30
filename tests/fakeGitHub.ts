@@ -53,6 +53,8 @@ export type FakeRepo = {
   issues?: { number: number; created: number }[];
   /** ほかの一覧の答えを、そのまま書く。`labels`、`issues/events`、`pulls/1/reviews` など */
   more?: Record<string, object[]>;
+  /** 一覧でない答えを、そのまま書く。ページには分けない */
+  answers?: Record<string, unknown>;
 };
 
 export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: string[] } {
@@ -84,6 +86,8 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
     const at = rest.join('/');
     const more = repo.more?.[at];
     if (more !== undefined) return paged(more, url);
+    const answer = repo.answers?.[at];
+    if (answer !== undefined) return answer;
     if (/^pulls\/\d+\/reviews$/u.test(at)) return [];
     const one = /^pulls\/(\d+)(?:\/(\w+))?$/u.exec(at);
     if (one !== null) {
@@ -110,6 +114,9 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
       };
     }
     if (at === 'branches') return [];
+    if (at === 'contents/.github/workflows') return [{ path: '.github/workflows/ci.yml' }];
+    if (at === 'actions/workflows')
+      return { workflows: [{ id: 1, path: '.github/workflows/ci.yml', state: 'active' }] };
     if (at === '')
       return {
         private: repo.private ?? false,
@@ -246,7 +253,9 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
     const jobs = /^actions\/runs\/(\d+)\/jobs$/u.exec(at.replace(/\/attempts\/\d+/u, ''));
     if (jobs !== null) {
       // 用意に 1 分、そのあと、空きを 30 秒待ってから試験。最後の 30 秒は後片付け
-      const pull = must(pulls[(Number(jobs[1]) % SECOND) - 1]);
+      const pull = pulls[(Number(jobs[1]) % SECOND) - 1];
+      // 既定ブランチの回のジョブは、作っていない
+      if (pull === undefined) return { jobs: [] };
       const end = pull.opened - (pull.minutes ?? 6) / 60;
       const job = (label: string, queued: number, start: number, done: number) => ({
         name: label,

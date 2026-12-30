@@ -48,6 +48,7 @@ export type Panel =
 export const GROUPS = [
   '速さ',
   'CI と品質',
+  '稼働',
   'レビューと PR',
   'リリース',
   '量と大きさ',
