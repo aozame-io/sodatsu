@@ -55,15 +55,23 @@ function keptFilters(input: unknown): { filters?: Filter[] } {
   }
 }
 
+/** id のほかを読む。ほかの人から渡されたボードにも使う。ボードの形でなければ null */
+export function readKeptBoard(input: unknown, choices: Choices): Omit<Board, 'id'> | null {
+  const { name, panels, filters } = rec(input);
+  return typeof name === 'string' && Array.isArray(panels)
+    ? { name, panels: readPanels(panels, choices), ...keptFilters(filters) }
+    : null;
+}
+
 /** 残してあったものを読む。いまのレポートに無いパネルは抜き、残りは捨てない */
 export function readBoards(input: unknown, choices: Choices): Boards {
   const { last, own } = rec(input);
   const boards = (Array.isArray(own) ? own : []).flatMap((one): Board[] => {
-    const { id, name, panels, filters } = rec(one);
+    const { id } = rec(one);
     // id は URL の # の後ろにも入る
     if (typeof id !== 'string' || !/^[a-z0-9]+$/u.test(id) || id === FIRST) return [];
-    if (typeof name !== 'string' || !Array.isArray(panels)) return [];
-    return [{ id, name, panels: readPanels(panels, choices), ...keptFilters(filters) }];
+    const board = readKeptBoard(one, choices);
+    return board === null ? [] : [{ id, ...board }];
   });
   const unique = boards.filter((one, i) => boards.findIndex(({ id }) => id === one.id) === i);
   return {
@@ -114,6 +122,23 @@ export const returnBoard = ({ own }: Boards, board: Board, at: number): Boards =
   last: board.id,
   own: own.some(({ id }) => id === board.id) ? own : own.toSpliced(at, 0, board),
 });
+/** 新しい id。crypto.randomUUID は、ファイルを直に開いたときに使えないことがある */
+export const freshId = (): string =>
+  `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/** 渡されたボードを、後ろに足す。1 枚目が開く */
+export const takeBoards = (
+  { last, own }: Boards,
+  given: readonly Omit<Board, 'id'>[],
+  taken: readonly string[],
+): Boards => {
+  const names = [...taken];
+  const added = given.map((board): Board => {
+    const name = freeName(board.name, names);
+    names.push(name);
+    return { ...board, id: freshId(), name };
+  });
+  return { last: added[0]?.id ?? last, own: [...own, ...added] };
+};
 /** ほかと重ならない名前。「速さ」があれば「速さ 2」 */
 export function freeName(name: string, taken: readonly string[]): string {
   if (!taken.includes(name)) return name;
