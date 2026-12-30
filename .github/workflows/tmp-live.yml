@@ -1,0 +1,33 @@
+name: tmp live query
+on:
+  pull_request:
+permissions:
+  contents: read
+  checks: read
+  statuses: read
+  pull-requests: read
+jobs:
+  ask:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: |
+          bun - <<'X'
+          import { readRepos } from './src/live/github.ts';
+          const repos = ['aozame-io/sodatsu', 'aozame-io/soroe', 'oven-sh/bun', 'honojs/hono', 'aozame-io/does-not-exist'];
+          for (const internal of [false, true]) {
+            const t = performance.now();
+            const got = await readRepos(repos, { internal, token: process.env.GH_TOKEN ?? '', now: Date.now() });
+            console.log(internal, Math.round(performance.now() - t), 'ms', JSON.stringify(got).length, 'bytes');
+            for (const { repo, now } of got) console.log(repo, now && JSON.stringify({ ...now, pulls: now.pulls?.length ?? null }));
+          }
+          const r = await fetch('https://api.github.com/graphql', { method: 'POST', headers: { authorization: `Bearer ${process.env.GH_TOKEN}` }, body: JSON.stringify({ query: '{rateLimit{limit used cost}}' }) });
+          console.log(await r.text());
+          X
+        env:
+          GH_TOKEN: ${{ github.token }}
