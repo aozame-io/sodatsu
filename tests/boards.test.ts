@@ -5,20 +5,17 @@ import {
   type Board,
   boardsText,
   changePanel,
-  copyPanel,
   freeName,
-  keyed,
   NONE,
   putBoard,
   readBoards,
   readPanels,
   removeBoard,
   returnBoard,
-  returnPanel,
 } from '../src/view/boards.ts';
 import { FIRST, readyFor } from '../src/view/ready.ts';
 import { screenOf } from '../src/view/screen.ts';
-import { keyOf, panelsOf, readView, type View, viewText } from '../src/view/view.ts';
+import { panelsOf, readView, type View, viewText } from '../src/view/view.ts';
 import { choices, period, rowsOf } from './rows.ts';
 
 const board = (id: string, more: Partial<Board> = {}): Board => ({
@@ -91,33 +88,11 @@ describe('ボードを変える', () => {
     expect(returnBoard(back, board('a'), 0).own).toEqual(two.own);
   });
 
-  test('外したパネルを戻しても、そのあとに足したものは残る', () => {
-    const after = [{ id: 'lead' as const }, { id: 'merged' as const }];
-    const back = returnPanel(after, { id: 'wait', width: 2 }, 0);
-    expect(back.map(({ id }) => id)).toEqual(['wait', 'lead', 'merged']);
-    expect(returnPanel(back, { id: 'wait' }, 0)).toEqual(back);
-  });
-
-  test('パネルを写すと、すぐ後ろに入り、別々に変えられる', () => {
-    const [panels, key] = copyPanel([{ id: 'wait', width: 2 }, { id: 'lead' }], 'wait');
-    expect(panels.map(keyOf)).toEqual(['wait', key, 'lead']);
-    const changed = changePanel(panels, key, { hours: 72, title: '長めの待ち' });
-    expect(changed[0]).toEqual({ id: 'wait', width: 2 });
-    expect(changed[1]).toEqual({ id: 'wait', width: 2, hours: 72, title: '長めの待ち', key });
-    expect(readPanels(changed, choices)).toEqual(changed);
-    // 3 枚目も重ならない
-    expect(new Set(copyPanel(changed, key)[0].map(keyOf)).size).toBe(4);
-  });
-
-  test('見せ方を変えても同じパネルのままで、あとから足す元の見せ方とも重ならない', () => {
-    const chart = changePanel([{ id: 'wait', width: 1 }], 'wait', {
-      id: 'wait:chart',
-      width: undefined,
-    });
-    expect(chart).toEqual([{ id: 'wait:chart', key: 'wait' }]);
-    const both = [...chart, keyed(chart, { id: 'wait' })];
-    expect(readPanels(both, choices)).toEqual(both);
-    expect(changePanel(chart, 'wait', { id: 'wait' })).toEqual([{ id: 'wait' }]);
+  test('見せ方を変えても同じパネルのままで、元に戻すと key も消える', () => {
+    const chart = changePanel([{ id: 'wait', width: 1 }], 'wait', { id: 'wait:chart' });
+    expect(chart).toEqual([{ id: 'wait:chart', width: 1, key: 'wait' }]);
+    expect(readPanels(chart, choices)).toEqual(chart);
+    expect(changePanel(chart, 'wait', { id: 'wait' })).toEqual([{ id: 'wait', width: 1 }]);
   });
 
   test('重なる名前には、番号を付ける', () => {

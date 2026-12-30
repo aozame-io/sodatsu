@@ -127,26 +127,19 @@ function Opening({
     </>
   );
 }
-// 画面の前に出るので、並べたページには入れない（tags は、動かさずに読まれるので、じかに書く）
 export const パネルの設定: Story = {
-  tags: ['!autodocs'],
   render: () => (
-    <Opening name="設定を開く">
-      {(close) => (
-        <Kept<PanelPlace[]> first={[panel]}>
-          {(now, set) => (
-            <PanelSettings
-              panel={now[0] ?? panel}
-              onChange={(change) => set(changePanel(now, keyOf(panel), change))}
-              onRemove={close}
-              onClose={close}
-            />
-          )}
-        </Kept>
+    <Kept<PanelPlace[]> first={[panel]}>
+      {(now, set) => (
+        <PanelSettings
+          panel={now[0] ?? panel}
+          onChange={(change) => set(changePanel(now, keyOf(panel), change))}
+        />
       )}
-    </Opening>
+    </Kept>
   ),
 };
+// 画面の前に出るので、並べたページには入れない（tags は、動かさずに読まれるので、じかに書く）
 export const ボードを作る: Story = {
   tags: ['!autodocs'],
   render: () => (

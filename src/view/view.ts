@@ -5,6 +5,7 @@ import { LIMITS, type Limits } from '../findings.ts';
 import { rec } from '../json.ts';
 import { type Asked, isOwn, type OwnId, readAsked } from './asked.ts';
 import { METRICS, type MetricId } from './metrics.ts';
+import type { Spot } from './placing.ts';
 
 /** digest は「概要」、timeline は「PR」の時間順、explore は「PR」の絞り込み、report は「指標」、board は「ボード」 */
 export type PageId = 'digest' | 'board' | 'timeline' | 'explore' | 'report';
@@ -27,6 +28,8 @@ export type PanelPlace = Asked & {
   width?: number;
   /** 1〜4 */
   height?: number;
+  /** 画面で動かしたあとの場所と大きさ。広い画面の 12 列で数える。あれば width と height より優先する */
+  at?: Spot;
   /** 省くと、中身の名前 */
   title?: string;
   /** このパネルだけの「直近」の長さ（時間）。省くと、ページで選んだ期間 */
@@ -171,11 +174,23 @@ function idOf(id: unknown, choices: Choices): PanelId {
   if (choices.rows || id.startsWith('text:')) return id;
   throw new Error(`panels の「${id}」は、1 行ずつの表が要るので、公開のレポートでは出せない`);
 }
+function readSpot(value: unknown, name: string): Spot {
+  const given = fields(value, name, ['column', 'row', 'width', 'height']);
+  const cells = (side: string, max: number): number =>
+    Math.round(amount(given[side], `${name} の ${side}`, 1, max));
+  return {
+    column: cells('column', 1000),
+    row: cells('row', 10_000),
+    width: cells('width', 200),
+    height: cells('height', 200),
+  };
+}
 export function readPanel(panel: unknown, choices: Choices): PanelPlace {
   const place = fields(typeof panel === 'string' ? { id: panel } : panel, 'panels の中', [
     'id',
     'width',
     'height',
+    'at',
     'title',
     'hours',
     'repo',
@@ -195,6 +210,7 @@ export function readPanel(panel: unknown, choices: Choices): PanelPlace {
     id,
     ...size('width'),
     ...size('height'),
+    ...(place['at'] === undefined ? {} : { at: readSpot(place['at'], `${id} の at`) }),
     ...(title === undefined ? {} : { title: words(title, `${id} の title`) }),
     ...(hours === undefined ? {} : { hours: readHours(hours, `${id} の hours`, choices) }),
     ...(repo === undefined || typeof repo !== 'string' ? {} : { repo }),

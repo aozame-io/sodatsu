@@ -33,9 +33,14 @@
   display: none;
 }
 
-/* 足したパネルまで動かしたとき、上に貼り付いた見出しに隠れない */
-.board [data-widget] {
-  scroll-margin-block-start: calc(2 * var(--najimu-space-3xl));
+/* グラフの端の日付は、数 px だけ外に出ることがある。それだけで、パネルが横に動くのを防ぐ */
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--najimu-space-s);
+  padding-inline: var(--najimu-space-2xs);
+  margin-inline: calc(-1 * var(--najimu-space-2xs));
+  overflow-x: clip;
 }
 
 /* 文章のパネルでは、書いた改行のとおりに折る */

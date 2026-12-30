@@ -77,16 +77,8 @@ export function readBoards(input: unknown, choices: Choices): Boards {
 
 const placeIn = (panels: readonly PanelPlace[], key: string): number =>
   panels.findIndex((panel) => keyOf(panel) === key);
-/** 重ならない key を付ける。1 つ目は id のままでよいので、付けない */
-export function keyed(panels: readonly PanelPlace[], panel: PanelPlace): PanelPlace {
-  const { key: _, ...rest } = panel;
-  const key = freeName(panel.id, panels.map(keyOf));
-  return key === panel.id ? rest : { ...rest, key };
-}
 export type PanelChange = {
-  [Name in 'title' | 'hours' | 'repo' | 'width' | 'height' | keyof Asked]?:
-    | PanelPlace[Name]
-    | undefined;
+  [Name in 'hours' | 'repo' | keyof Asked]?: PanelPlace[Name] | undefined;
 } & { id?: PanelId };
 /** 1 つのパネルの設定を変える。undefined を渡したものは、省いた形に戻る */
 export function changePanel(
@@ -102,15 +94,6 @@ export function changePanel(
     return { id, ...set, ...(id === key ? {} : { key }) };
   });
 }
-/** 同じ設定のパネルを、すぐ後ろに足す */
-export function copyPanel(panels: readonly PanelPlace[], key: string): [PanelPlace[], string] {
-  const at = placeIn(panels, key);
-  const from = panels[at];
-  if (from === undefined) return [[...panels], key];
-  const copy = keyed(panels, from);
-  return [panels.toSpliced(at + 1, 0, copy), keyOf(copy)];
-}
-
 export const addBoard = ({ own }: Boards, board: Board): Boards => ({
   last: board.id,
   own: [...own, board],
@@ -131,14 +114,6 @@ export const returnBoard = ({ own }: Boards, board: Board, at: number): Boards =
   last: board.id,
   own: own.some(({ id }) => id === board.id) ? own : own.toSpliced(at, 0, board),
 });
-/** 外したパネルを、元の場所に戻す。そのあとの変更は残す */
-export const returnPanel = (
-  panels: readonly PanelPlace[],
-  panel: PanelPlace,
-  at: number,
-): PanelPlace[] =>
-  placeIn(panels, keyOf(panel)) === -1 ? panels.toSpliced(at, 0, panel) : [...panels];
-
 /** ほかと重ならない名前。「速さ」があれば「速さ 2」 */
 export function freeName(name: string, taken: readonly string[]): string {
   if (!taken.includes(name)) return name;
