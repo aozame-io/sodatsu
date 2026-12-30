@@ -17,8 +17,23 @@ export type PanelId =
   | 'falls'
   | 'viewpoints'
   | `report:${string}`;
-/** width と height は 1〜4。幅は、4 列のうち何列を使うか */
-export type PanelPlace = { id: PanelId; width?: number; height?: number };
+export type PanelPlace = {
+  id: PanelId;
+  /** 1〜4。4 列のうち何列を使うか */
+  width?: number;
+  /** 1〜4 */
+  height?: number;
+  /** 省くと、中身の名前 */
+  title?: string;
+  /** このパネルだけの「直近」の長さ（時間）。省くと、ページで選んだ期間 */
+  hours?: number;
+  /** まとめのページで、このリポジトリだけの数字にする */
+  repo?: string;
+  /** 同じ id のパネルを 2 つ以上置くときに、見分ける名前 */
+  key?: string;
+};
+export const TITLE_LIMIT = 60;
+export const keyOf = ({ id, key }: PanelPlace): string => key ?? id;
 export type View = {
   /** 出す見せ方。1 つ目が、開いたときの画面 */
   pages: PageId[];
@@ -130,16 +145,43 @@ function fields(value: unknown, name: string, names: readonly string[]): Record<
   return given;
 }
 
+/** 数字が用意してある長さか、これから数えられる長さか */
+function readHours(value: unknown, name: string, { min, windows }: Choices): number {
+  const hours = amount(value, name, min, 24 * 366);
+  if (windows !== null && !windows.includes(hours))
+    throw new Error(`${name} は ${windows.join('、')} のどれかにする`);
+  return hours;
+}
+function words(value: unknown, name: string): string {
+  if (typeof value !== 'string' || value.trim() === '' || value.length > TITLE_LIMIT)
+    throw new Error(`${name} は 1 文字から ${TITLE_LIMIT} 文字までにする`);
+  return value;
+}
 export function readPanel(panel: unknown, choices: Choices): PanelPlace {
   const place = fields(typeof panel === 'string' ? { id: panel } : panel, 'panels の中', [
     'id',
     'width',
     'height',
+    'title',
+    'hours',
+    'repo',
+    'key',
   ]);
+  const { title, hours, repo, key } = place;
   const id = known(place['id'], panelsOf(choices), 'panels の');
   const size = (name: 'width' | 'height') =>
     place[name] === undefined ? {} : { [name]: amount(place[name], `${id} の ${name}`, 1, 4) };
-  return { id, ...size('width'), ...size('height') };
+  if (repo !== undefined && !choices.many)
+    throw new Error(`${id} の repo は、まとめのページ（設定の overview）でだけ使える`);
+  return {
+    id,
+    ...size('width'),
+    ...size('height'),
+    ...(title === undefined ? {} : { title: words(title, `${id} の title`) }),
+    ...(hours === undefined ? {} : { hours: readHours(hours, `${id} の hours`, choices) }),
+    ...(repo === undefined || typeof repo !== 'string' ? {} : { repo }),
+    ...(key === undefined ? {} : { key: words(key, `${id} の key`) }),
+  };
 }
 
 /** 書いてあるものを確かめる。間違いは、どこがどう違うかを文にして投げる */
@@ -151,9 +193,7 @@ export function readView(input: unknown, choices: Choices): View {
   if (pages.length === 0) throw new Error('pages が空。見せ方を 1 つは書く');
   noTwice(pages, 'pages');
 
-  const hours = amount(given['hours'] ?? choices.hours, 'hours', choices.min, 24 * 366);
-  if (choices.windows !== null && !choices.windows.includes(hours))
-    throw new Error(`hours は ${choices.windows.join('、')} のどれかにする`);
+  const hours = readHours(given['hours'] ?? choices.hours, 'hours', choices);
 
   const limits = { ...LIMITS, ...fields(given['limits'] ?? {}, 'limits', Object.keys(LIMITS)) };
   const goals: View['goals'] = {};
@@ -165,10 +205,8 @@ export function readView(input: unknown, choices: Choices): View {
   const panels = listOf(given['panels'] ?? fitting(PANELS, choices), 'panels').map((panel) =>
     readPanel(panel, choices),
   );
-  noTwice(
-    panels.map(({ id }) => id),
-    'panels',
-  );
+  // 同じものを、期間やリポジトリを変えて並べるときは、key で見分ける
+  noTwice(panels.map(keyOf), 'panels');
   return {
     pages,
     hours,

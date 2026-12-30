@@ -5,17 +5,22 @@ import {
   type Board,
   boardsText,
   changeBoard,
+  changePanel,
+  copyPanel,
   FIRST,
   freeName,
+  keyed,
   NONE,
   readBoards,
+  readPanels,
   removeBoard,
   returnBoard,
   returnPanel,
   templatesFor,
 } from '../src/view/boards.ts';
-import { panelsOf } from '../src/view/view.ts';
-import { choices } from './rows.ts';
+import { screenOf } from '../src/view/screen.ts';
+import { keyOf, panelsOf, readView, type View, viewText } from '../src/view/view.ts';
+import { choices, period, rowsOf } from './rows.ts';
 
 const board = (id: string, more: Partial<Board> = {}): Board => ({
   id,
@@ -38,6 +43,22 @@ describe('残したボード', () => {
     const panels = [{ id: 'wait' }, { id: 'report:gone' }, { id: 'wait', width: 9 }, 'wait', 3];
     const read = readBoards({ last: 'a', own: [{ id: 'a', name: '自分用', panels }] }, choices);
     expect(read.own).toEqual([{ id: 'a', name: '自分用', panels: [{ id: 'wait' }] }]);
+  });
+
+  test('選べなくなった長さは、ページの期間に戻す。パネルは残す', () => {
+    const now = { ...choices, windows: [24, 72] };
+    expect(
+      readPanels(
+        [
+          { id: 'wait', title: '待ち', hours: 168 },
+          { id: 'lead', hours: 72 },
+        ],
+        now,
+      ),
+    ).toEqual([
+      { id: 'wait', title: '待ち' },
+      { id: 'lead', hours: 72 },
+    ]);
   });
 
   test.each([
@@ -75,6 +96,28 @@ describe('ボードを変える', () => {
     expect(returnPanel(back, { id: 'wait' }, 0)).toEqual(back);
   });
 
+  test('パネルを写すと、すぐ後ろに入り、別々に変えられる', () => {
+    const [panels, key] = copyPanel([{ id: 'wait', width: 2 }, { id: 'lead' }], 'wait');
+    expect(panels.map(keyOf)).toEqual(['wait', key, 'lead']);
+    const changed = changePanel(panels, key, { hours: 72, title: '長めの待ち' });
+    expect(changed[0]).toEqual({ id: 'wait', width: 2 });
+    expect(changed[1]).toEqual({ id: 'wait', width: 2, hours: 72, title: '長めの待ち', key });
+    expect(readPanels(changed, choices)).toEqual(changed);
+    // 3 枚目も重ならない
+    expect(new Set(copyPanel(changed, key)[0].map(keyOf)).size).toBe(4);
+  });
+
+  test('見せ方を変えても同じパネルのままで、あとから足す元の見せ方とも重ならない', () => {
+    const chart = changePanel([{ id: 'wait', width: 1 }], 'wait', {
+      id: 'wait:chart',
+      width: undefined,
+    });
+    expect(chart).toEqual([{ id: 'wait:chart', key: 'wait' }]);
+    const both = [...chart, keyed(chart, { id: 'wait' })];
+    expect(readPanels(both, choices)).toEqual(both);
+    expect(changePanel(chart, 'wait', { id: 'wait' })).toEqual([{ id: 'wait' }]);
+  });
+
   test('重なる名前には、番号を付ける', () => {
     expect(freeName('速さ', [])).toBe('速さ');
     expect(freeName('速さ', ['速さ', '速さ 2'])).toBe('速さ 3');
@@ -92,5 +135,25 @@ test.each([
     const ids = panels.map(({ id }) => id);
     expect(ids.filter((id) => !panelsOf(able).includes(id))).toEqual([]);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('設定に書くパネル', () => {
+  test('同じパネルは、key を付ければ、期間を変えて 2 つ置ける。その長さの数字も用意する', () => {
+    const panels = [{ id: 'wait' }, { id: 'wait', key: '長め', hours: 100, title: '長めの待ち' }];
+    const view = readView({ panels }, choices);
+    expect(view.panels).toEqual(panels as View['panels']);
+    expect(readView(JSON.parse(viewText(view)), choices)).toEqual(view);
+    const made = screenOf(rowsOf({}), period, view, choices, {}, [], 0);
+    expect(made.choices.windows).toContain(100);
+    expect(made.numbers['100']).toBeDefined();
+  });
+
+  test.each([
+    [{ title: '' }, 'title は 1 文字から'],
+    [{ hours: 0 }, 'wait の hours は'],
+    [{ repo: 'acme/web' }, 'まとめのページ'],
+  ])('設定の間違いを文で返す: %j', (own, message) => {
+    expect(() => readView({ panels: [{ id: 'wait', ...own }] }, choices)).toThrow(message);
   });
 });
