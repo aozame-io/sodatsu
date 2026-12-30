@@ -1,0 +1,31 @@
+# 使っているパッケージに、知られている弱点が無いかを毎日見る。
+# 公開のログに中身を出さない。落ちたら、手元の `bun audit` で見る。
+name: Audit
+on:
+  schedule:
+    - cron: '23 21 * * *'
+  pull_request:
+    paths: [bun.lock, .github/workflows/audit.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      # bun.lock だけを読むので、パッケージは入れない
+      - run: |
+          if ! bun audit --audit-level=moderate > /dev/null 2>&1; then
+            echo '::error::中くらい以上の弱点があるか、調べられなかった。手元で bun audit を動かして見る'
+            exit 1
+          fi
