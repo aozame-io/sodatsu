@@ -173,7 +173,7 @@ export function PullDrawer({ pull }: { pull: PullRow | null }) {
           ...(pull.firstCommit === null
             ? []
             : [{ name: '書く', minutes: (pull.created - pull.firstCommit) / 60_000 }]),
-          { name: 'マージ待ち', minutes: pull.wait },
+          { name: 'マージまでの時間', minutes: pull.wait },
           ...(pull.released === null
             ? []
             : [{ name: 'リリース待ち', minutes: (pull.released - pull.merged) / 60_000 }]),

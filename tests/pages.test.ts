@@ -6,6 +6,7 @@ import { FlagIcon } from '@najimu/icons/preact';
 
 import { LIMITS } from '../src/findings.ts';
 import { build, type Config, definePlugin, write } from '../src/index.ts';
+import { sum } from '../src/math.ts';
 import { HOUR } from '../src/time.ts';
 import { compareAll } from '../src/view/compare.ts';
 import { METRICS, titleOf } from '../src/view/metrics.ts';
@@ -80,8 +81,10 @@ describe('書き出したページ', () => {
     const { report, html } = await page({ audience: 'internal' });
     expect(report.pages[0]?.screen?.rows?.pulls).toHaveLength(24);
     expect(html).toContain('秘密の題名');
-    // 「概要」が読む表の形が、「マージの停滞」の節とそろっている
-    expect(report.pages[0]?.screen?.spent.length).toBeGreaterThan(0);
+    // 内訳を足すと、マージまでの時間になる
+    report.pages[0]?.screen?.rows?.pulls.forEach(({ wait, spent }) => {
+      expect(sum(spent.map(({ minutes }) => minutes))).toBeCloseTo(wait, 0);
+    });
   });
 
   test('report だけにすると、画面のプログラムを入れない', async () => {

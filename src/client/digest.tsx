@@ -14,7 +14,7 @@ import {
 } from '@najimu/ui/preact';
 
 import type { Compared } from '../view/compare.ts';
-import { put, show, titleOf } from '../view/metrics.ts';
+import { put, show, stateText, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
 import { summaryOf } from '../view/summary.ts';
 import type { Term } from '../view/term.ts';
@@ -50,15 +50,13 @@ const pullsOf = ({ rows }: Screen, { last }: Term, { metric }: Compared) =>
 
 /** 見出しの答えの元になる、いちばん大きい数字 */
 function Wait({ item }: { item: Compared }) {
-  const { screen, term } = useApp();
   const { metric, last, prev, finding } = item;
-  const pulls = pullsOf(screen, term, item);
   return (
-    <Card footer={useMore([metric.plugin])}>
+    <Card>
       <Stack gap="l">
         <Stat
           size="l"
-          label="マージ待ちの中央値"
+          label="PR を開いてからマージまで（中央値）"
           value={put(metric, last.value)}
           {...(prev.value === null ? {} : { before: put(metric, prev.value) })}
           {...(finding === null ||
@@ -73,11 +71,6 @@ function Wait({ item }: { item: Compared }) {
               })}
         />
         <HalfBars metric={metric} height={160} />
-        {pulls.length === 0 ? null : (
-          <Disclosure title={metric.pullsTitle}>
-            <PullList items={pulls} />
-          </Disclosure>
-        )}
       </Stack>
     </Card>
   );
@@ -85,21 +78,36 @@ function Wait({ item }: { item: Compared }) {
 
 /** 開いていた PR が、何を待っていたか。原因までは言わない */
 function Spent() {
-  const { spent } = useApp().screen;
+  const { spent, branch } = useApp().screen;
   const more = useMore(['stalls', 'cycle-time']);
   const [top] = spent;
   if (top === undefined) return null;
   return (
-    <Card title={`いちばん長いのは「${top.state}」`} level={2} footer={more}>
+    <Card title={`いちばん長いのは「${stateText(top.state, branch)}」`} level={2} footer={more}>
       <Stack gap="l">
         <Muted>PR が開いていた時間の内訳。選んだ長さではなく、全期間の合計。</Muted>
         <BarList
           label="PR が開いていた時間の内訳"
-          items={spent.map(({ state, share }) => ({ label: state, value: share }))}
+          items={spent.map(({ state, share }) => ({
+            label: stateText(state, branch),
+            value: share,
+          }))}
           max={100}
           format={(value) => `${show(value)}%`}
         />
       </Stack>
+    </Card>
+  );
+}
+
+/** 時間がかかった PR。次に見る 1 本を、押さなくても選べるように出しておく */
+function Slow({ item }: { item: Compared }) {
+  const { screen, term } = useApp();
+  const pulls = pullsOf(screen, term, item);
+  if (pulls.length === 0) return null;
+  return (
+    <Card title={`${term.name}で、${item.metric.pullsTitle}`} level={2}>
+      <PullList items={pulls} />
     </Card>
   );
 }
@@ -215,6 +223,7 @@ export function Digest() {
         <Wait item={wait} />
         <Spent />
       </Grid>
+      <Slow item={wait} />
       <Rest items={rest} />
       {others.length === 0 ? null : (
         <Disclosure title={`指標ごとの気づき（${others.length}）`}>

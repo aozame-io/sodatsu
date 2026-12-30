@@ -120,7 +120,7 @@ export const delivery = definePlugin<Data>({
           ]),
       {
         type: 'stat',
-        label: 'マージ待ち',
+        label: 'マージまでの時間',
         value: last.waitMin,
         unit: '分',
         hint: 'PR を開いてからマージまで（中央値）',
@@ -133,7 +133,7 @@ export const delivery = definePlugin<Data>({
         rows: [
           stage('コミットからPRまで', numbers(data.rows.map((row) => row.coding))),
           stage(
-            'マージ待ち',
+            'マージまでの時間',
             data.rows.map((row) => row.wait),
           ),
           stage('公開待ち', numbers(data.rows.map((row) => row.release))),
@@ -152,7 +152,7 @@ export const delivery = definePlugin<Data>({
         '失敗率（%）',
         '復旧（分）',
         'やり直し（%）',
-        'マージ待ち（分）',
+        'マージまでの時間（分）',
       ],
       all,
       (data) => {
@@ -192,7 +192,7 @@ export const delivery = definePlugin<Data>({
           prev: { value: prev.failPct, count: prev.runs },
         },
         {
-          label: 'マージ待ち',
+          label: 'マージまでの時間',
           kind: 'amount',
           unit: '分',
           better: 'down',

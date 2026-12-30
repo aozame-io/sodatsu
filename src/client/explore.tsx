@@ -27,12 +27,12 @@ type Filter = { viewpoint: string; weight: string; result: string; when: string 
 type Order = 'wait' | 'lines' | 'fails' | 'new';
 const ALL: Filter = { viewpoint: '', weight: '', result: '', when: '' };
 const ASKS: readonly { title: string; filter: Partial<Filter>; order: Order }[] = [
-  { title: '大きい PR は待つ？', filter: { weight: '大' }, order: 'wait' },
+  { title: '大きい PR は時間がかかる？', filter: { weight: '大' }, order: 'wait' },
   { title: 'テストの PR は落ちやすい？', filter: { viewpoint: 'テスト' }, order: 'fails' },
   { title: '直近で落ちたのは？', filter: { result: 'fell', when: 'last' }, order: 'fails' },
 ];
 const ORDERS: Record<Order, { title: string; by: (pr: PullRow) => number }> = {
-  wait: { title: '待ちが長い順', by: (pr) => pr.wait },
+  wait: { title: '時間がかかった順', by: (pr) => pr.wait },
   lines: { title: '行が多い順', by: (pr) => pr.lines },
   fails: { title: 'CI 落ちが多い順', by: (pr) => (pr.fails ?? 0) + Number(pr.brokeMain === true) },
   new: { title: '新しい順', by: (pr) => pr.merged },
@@ -161,7 +161,7 @@ function Search() {
           </thead>
           <tbody>
             {compared('一発で通った割合', mine.pass, other.pass, (v) => `${show(v)}%`)}
-            {compared('マージ待ち', mine.wait, other.wait, long)}
+            {compared('マージまでの時間', mine.wait, other.wait, long)}
             {compared('行数', mine.lines, other.lines, (v) => `${show(v)}行`)}
           </tbody>
         </Table>
@@ -174,7 +174,7 @@ function Search() {
           ) : null}
         </Muted>
       )}
-      <Card title="大きさと、マージ待ち" level={2}>
+      <Card title="大きさと、マージまでの時間" level={2}>
         <Scatter pulls={rows.pulls} chosen={chosen} />
       </Card>
       <Card
