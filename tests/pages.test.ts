@@ -32,7 +32,8 @@ describe('書き出したページ', () => {
       main: 'success',
       ...(fails && i < 6 ? { ci: ['failure', 'success'] } : {}),
     }));
-  const pulls = [...many(25, 0.5, false), ...many(1, 3.217, true)];
+  // その前の 24 時間より前から、PR がある
+  const pulls = [...many(25, 0.5, false), ...many(1, 3.217, true), { title: '前から', opened: 60 }];
   async function page(config: Partial<Config>) {
     const dir = await temp();
     const { api } = fakeGitHub({ 'acme/web': { pulls } });

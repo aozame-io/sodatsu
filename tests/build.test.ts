@@ -64,6 +64,7 @@ describe('標準の指標', () => {
         ...many(2, 9),
         { ...slow, ci: ['failure'] },
         { ...slow, rerun: true },
+        { title: '前から', opened: 60, ci: [] },
       ],
     };
     const cache = await temp();
@@ -160,13 +161,40 @@ describe('複数のリポジトリ', () => {
         merged: hours - 1,
         ci: ci ?? [],
       }));
-    const worse: FakeRepo = { pulls: [...dozen(30, ['success']), ...dozen(5, ['failure'])] };
+    const worse: FakeRepo = {
+      pulls: [...dozen(30, ['success']), ...dozen(5, ['failure']), { title: '前から', opened: 60 }],
+    };
     const { report } = await run({ 'acme/worse': worse, 'acme/web': web }, { bucket: 'hour' });
     const out = await temp();
     await write(report, out);
     const text = await readFile(join(out, 'report.md'), 'utf8');
     expect(text).toContain('### acme/worse\n\n- 悪くなった: 一発で通った PR の割合が');
     expect(text).toContain('acme/web には、大きく変わった数字が無いか');
+  });
+
+  test('その前のデータがそろっていないリポジトリでは、変わったと言わず、そう書く', async () => {
+    const dozen = (hours: number, ci: FakePull['ci']): FakePull[] =>
+      Array.from({ length: 12 }, () => ({
+        title: '✨ 足す',
+        opened: hours,
+        merged: hours - 1,
+        ci: ci ?? [],
+      }));
+    // 直近とその前に 12 本ずつあっても、その前の 24 時間のうち 6 時間ぶんしか無い
+    const young: FakeRepo = { pulls: [...dozen(30, ['success']), ...dozen(5, ['failure'])] };
+    const old: FakeRepo = { pulls: [...(young.pulls ?? []), { title: '前から', opened: 60 }] };
+    const { report } = await run({ 'acme/young': young, 'acme/old': old }, { bucket: 'hour' });
+    const [first, second] = report.pages;
+    expect(first?.findings).toEqual([]);
+    expect(first?.lack).toContain('その前の24時間のデータがそろっていない');
+    expect(second?.findings.map(({ tone }) => tone)).toContain('bad');
+    expect(second?.lack).toBe('');
+    expect(report.overview?.lack).toContain('acme/young は、');
+    const out = await temp();
+    await write(report, out);
+    const digest = await readFile(join(out, 'digest.txt'), 'utf8');
+    expect(digest).toContain('acme/young は、その前の24時間のデータがそろっていない');
+    expect(digest).toContain('acme/old 悪くなった');
   });
 
   test('まとめのページから、リポジトリのページへ行ける', async () => {

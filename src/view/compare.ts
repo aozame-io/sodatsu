@@ -1,5 +1,6 @@
 /** 画面の数字を、直近とその前で比べる。 */
 import { change, type Limits, type Side } from '../findings.ts';
+import { lackOf } from '../period.ts';
 import type { Finding } from '../plugin.ts';
 import { HOUR } from '../time.ts';
 import { type MetricId, type Metric, type Numbers, titleOf, METRICS } from './metrics.ts';
@@ -21,17 +22,21 @@ export type Compared = {
 /** 数字を引くのに要るもの。画面に渡す Screen の一部 */
 export type Counted = {
   branch: string;
-  /** データが始まる日の、0 時 */
+  /** データの始まり */
   first: number;
+  tz: number;
   /** 期間ごとの数字。名前は Term の key */
   numbers: Readonly<Record<string, Readonly<Record<MetricId, Numbers>>>>;
 };
 
 export function compare(from: Counted, metric: Metric, term: Term, limits: Limits): Compared {
-  const { last, prev } = from.numbers[term.key]?.[metric.id] ?? {
+  const lack = lackOf(term.prev, from.first, from.tz, term.before);
+  const { last, prev: got } = from.numbers[term.key]?.[metric.id] ?? {
     last: { value: null, count: 0 },
     prev: { value: null, count: 0 },
   };
+  // 途中からの数字を並べると、比べたように見える
+  const prev: Side = lack === '' ? got : { ...got, value: null };
   const { kind, unit, counter, better, least } = metric;
   const found = change(
     {
@@ -48,11 +53,7 @@ export function compare(from: Counted, metric: Metric, term: Term, limits: Limit
     spanName((term.last[1] - term.last[0]) / HOUR),
     limits,
   );
-  // 前の期間の途中からしかデータが無ければ、本数は必ず増えて見える
-  const finding: Finding | null =
-    metric.id === 'merged' && term.prev[0] < from.first && last.count > 0
-      ? { tone: 'thin', text: `${titleOf(metric, from.branch)}は、前の期間のデータが足りない。` }
-      : found;
+  const finding: Finding | null = lack === '' ? found : { tone: 'thin', text: lack };
   let size = 0;
   if (last.value !== null && prev.value !== null) {
     const [low, high] = [Math.min(last.value, prev.value), Math.max(last.value, prev.value)];

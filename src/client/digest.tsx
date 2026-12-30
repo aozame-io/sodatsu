@@ -17,7 +17,7 @@ import type { Compared } from '../view/compare.ts';
 import { put, show, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
 import { summaryOf } from '../view/summary.ts';
-import { lackOf, type Term } from '../view/term.ts';
+import type { Term } from '../view/term.ts';
 import { useApp } from './context.ts';
 import { Head } from './head.tsx';
 import { Moved } from './moved.tsx';
@@ -208,10 +208,7 @@ export function Digest() {
   const { pace, wait, rest, others } = summary;
   return (
     <Stack gap="xl">
-      <Head
-        title={PACE[pace]}
-        lead={`${reason(summary, view, term)}${lackOf(term, screen.first, screen.tz)}`}
-      >
+      <Head title={PACE[pace]} lead={reason(summary, screen, view, term)}>
         <TermPicker />
       </Head>
       <Grid column="l">

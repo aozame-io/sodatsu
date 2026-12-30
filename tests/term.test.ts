@@ -2,13 +2,13 @@ import { describe, expect, test } from 'bun:test';
 
 import { countIn } from '../src/client/term.ts';
 import { LIMITS } from '../src/findings.ts';
-import { inside } from '../src/period.ts';
+import { lackOf } from '../src/period.ts';
 import { DAY, HOUR } from '../src/time.ts';
 import { compare } from '../src/view/compare.ts';
 import { mergeRows } from '../src/view/merge.ts';
 import { metricOf, numbersOf } from '../src/view/metrics.ts';
 import { summaryOf } from '../src/view/summary.ts';
-import { daysOf, lackOf, readDays, type Term, termOf, termOfDays } from '../src/view/term.ts';
+import { daysOf, readDays, type Term, termOf, termOfDays } from '../src/view/term.ts';
 import { NOW, pull, rowsOf, screen } from './rows.ts';
 
 // NOW は 2026-01-10 12:30（UTC）、日本では 21:30
@@ -116,32 +116,44 @@ describe('選んだ期間の数字', () => {
     const made = countIn(screen(web), term);
     expect(summaryOf(made, made.view, term)).toMatchObject({
       pace: 'unknown',
-      longer: null,
+      able: null,
       others: [],
     });
   });
 });
 
-describe('データの始まりより前が入るとき', () => {
-  const first = at('2026-01-04T00:00');
+describe('その前のデータがそろっていないとき', () => {
+  const lack = (hours: number, first: number): string => {
+    const { prev, before } = termOf(NOW, hours);
+    return lackOf(prev, first, TZ, before);
+  };
 
-  test('その前の期間が、全部入る、途中から、まったく無い、を言い分ける', () => {
-    expect(lackOf(termOf(NOW, 72), first, TZ)).toBe('');
-    expect(lackOf(termOf(NOW, 96), first, TZ)).toContain('途中からしか入っていない');
-    expect(lackOf(termOf(NOW, 168), first, TZ)).toContain('1/4 からなので、その前とは比べられない');
+  test('できて 9 日のリポジトリの 7 日は、比べない。欠けが 1 割までなら比べる', () => {
+    expect(lack(168, NOW - 9 * DAY)).toBe(
+      'PR は 1/1 からで、その前の7日のデータがそろっていないので、まだ比べられない。',
+    );
+    expect(lack(168, NOW - 14 * DAY)).toBe('');
+    expect(lack(168, NOW - 14 * DAY + 16 * HOUR)).toBe('');
+    expect(lack(168, NOW - 14 * DAY + 17 * HOUR)).not.toBe('');
+    // 短い期間では、同じ時間の欠けでも大きい
+    expect(lack(24, NOW - 2 * DAY + 3 * HOUR)).not.toBe('');
   });
 
-  test('マージした本数は、比べない。中央値は、数が足りれば比べる', () => {
-    const pulls = [
-      ...Array.from({ length: 40 }, (_, i) => pull(i, i + 1, { wait: 300 })),
-      ...Array.from({ length: 12 }, (_, i) => pull(50 + i, 97 + i, { wait: 20 })),
-    ];
+  test('どの数字も変わったと言わず、比べられる短い長さを教える', () => {
+    // 4 日ぶんでは、その前が 1 日しか無い。1 日なら、12 本ずつある
+    const pulls = Array.from({ length: 60 }, (_, i) =>
+      pull(i, i * 2 + 1, { wait: i < 12 ? 300 : 20 }),
+    );
     const made = screen(rowsOf({ pulls, first: NOW - 120 * HOUR }));
     const long = termOf(NOW, 96);
     const counted = countIn(made, long);
-    expect(compare(counted, metricOf('merged'), long, LIMITS).finding?.tone).toBe('thin');
-    expect(compare(counted, metricOf('wait'), long, LIMITS).finding?.tone).toBe('bad');
-    expect(inside(NOW - 110 * HOUR, long.prev)).toBe(true);
+    const summary = summaryOf(counted, counted.view, long);
+    expect(summary).toMatchObject({ pace: 'unknown', able: 24 });
+    expect(summary.rest.map(({ finding }) => finding?.tone)).toEqual(
+      summary.rest.map(() => 'thin'),
+    );
+    expect(summary.wait.prev.value).toBeNull();
+    expect(compare(counted, metricOf('wait'), termOf(NOW, 24), LIMITS).finding?.tone).toBe('bad');
   });
 });
 

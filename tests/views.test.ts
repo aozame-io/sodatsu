@@ -176,12 +176,12 @@ describe('概要', () => {
     // 24 時間では 6 本ずつ、36 時間でも、その前と合わせて足りない
     expect(from(halves({ wait: 300 }, { wait: 20 }, 6)).summary).toMatchObject({
       pace: 'unknown',
-      longer: null,
+      able: null,
     });
     expect(from([]).summary.pace).toBe('unknown');
     // 12 時間では足りず、24 時間なら 12 本ずつある
     const spread = Array.from({ length: 24 }, (_, i) => pull(i, i * 2 + 0.5));
-    expect(from(spread, { hours: 12 }).summary).toMatchObject({ pace: 'unknown', longer: 24 });
+    expect(from(spread, { hours: 12 }).summary).toMatchObject({ pace: 'unknown', able: 24 });
   });
 
   test('ほかの数字は、マージ待ちのほか全部を、悪くなったものから並べる。気づきも同じ', () => {

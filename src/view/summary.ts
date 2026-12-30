@@ -10,8 +10,8 @@ export type Pace = 'slower' | 'faster' | 'same' | 'unknown';
 export type Summary = {
   /** 直近は、その前より速いか。unknown は、比べるだけの数が無い */
   pace: Pace;
-  /** unknown のとき、比べられるようになる、いちばん短い長さ。無ければ null */
-  longer: number | null;
+  /** unknown のとき、比べられる長さ。長いほうへ探し、無ければ短いほうへ。どちらも無ければ null */
+  able: number | null;
   /** pace の元の、マージ待ち */
   wait: Compared;
   /** ほかの数字。悪くなったものから、変化の大きい順。変わらなかったものは後ろ */
@@ -42,16 +42,17 @@ export function summaryOf(screen: Screen, { limits }: View, term: Term): Summary
   const wait = waitIn(term);
   const { hours } = term;
   const pace = paceOf(wait);
+  const ableNear = (from: number): number | null => {
+    const known = screen.choices.windows.filter(
+      (length) => paceOf(waitIn(termOf(screen.now, length))) !== 'unknown',
+    );
+    return known.find((length) => length > from) ?? known.at(-1) ?? null;
+  };
   // 画面に無い気づきは、レポートと同じ長さで比べているときだけ出せる
   const others = hours === screen.choices.hours ? screen.findings : [];
   return {
     pace,
-    longer:
-      pace === 'unknown' && hours !== null
-        ? (screen.choices.windows.find(
-            (length) => length > hours && paceOf(waitIn(termOf(screen.now, length))) !== 'unknown',
-          ) ?? null)
-        : null,
+    able: pace === 'unknown' && hours !== null ? ableNear(hours) : null,
     wait,
     rest: compareAll(screen, term, limits).filter(({ metric }) => metric.id !== 'wait'),
     others: others.toSorted((a, b) => RANK[a.tone] - RANK[b.tone]),

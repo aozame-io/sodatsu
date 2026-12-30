@@ -225,6 +225,7 @@ export const tests = definePlugin<Data>({
       period.label,
       { ...LIMITS, points: POINTS, count: 1 },
     );
-    return found === null || found.tone === 'thin' ? [] : [found];
+    // その前の 1 回と比べているので、PR がそろっているかには左右されない。compared を付けない
+    return found === null || found.tone === 'thin' ? [] : [{ tone: found.tone, text: found.text }];
   },
 });

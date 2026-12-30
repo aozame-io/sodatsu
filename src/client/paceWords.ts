@@ -1,3 +1,5 @@
+import { lackOf } from '../period.ts';
+import type { Screen } from '../view/screen.ts';
 /** 「概要」の見出しと、その根拠の言葉。 */
 import type { Pace, Summary } from '../view/summary.ts';
 import { spanName, type Term } from '../view/term.ts';
@@ -11,11 +13,14 @@ export const PACE: Record<Pace, string> = {
 };
 /** 何を比べたか。比べられないときは、その訳と、比べられる長さ */
 export function reason(
-  { pace, wait, longer }: Summary,
+  { pace, wait, able }: Summary,
+  { first, tz }: Screen,
   { limits }: View,
-  { name, before }: Term,
+  { name, before, prev }: Term,
 ): string {
+  const lack = lackOf(prev, first, tz, before);
+  const hint = able === null ? '' : `${spanName(able)}にすると比べられる。`;
+  if (lack !== '') return `${lack}${hint}`;
   if (pace !== 'unknown') return `${name}と、${before}で、PR を開いてからマージまでを比べた。`;
-  const hint = longer === null ? '' : `${spanName(longer)}にすると比べられる。`;
   return `マージした PR は、${name}が ${wait.last.count}本、${before}が ${wait.prev.count}本。どちらも ${limits.count}本ないと比べない。${hint}`;
 }

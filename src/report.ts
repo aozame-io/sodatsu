@@ -23,6 +23,8 @@ export type Page = {
   findings: (Finding & { repo?: string })[];
   sections: Section[];
   notes: string[];
+  /** 直近とその前を比べなかった訳。比べたなら空 */
+  lack: string;
   /** 触れる見せ方に渡すもの。全部の指標だけのページでは null */
   screen: Screen | null;
 };

@@ -1,4 +1,4 @@
-import type { Period } from '../period.ts';
+import { type Period, startOf } from '../period.ts';
 /**
  * 画面に渡すもの。公開向けでは、数えた後の数字だけを渡す。PR の題名と 1 本ごとの時刻は、
  * ページのどこかに入っていれば誰でも読めるので、出さないだけでなく、入れない。
@@ -7,7 +7,7 @@ import { type Finding, OTHER } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
 import { SPENT, stalls } from '../plugins/stalls.ts';
 import type { Section } from '../report.ts';
-import { type Bucket, floor, HOUR } from '../time.ts';
+import { type Bucket, HOUR } from '../time.ts';
 import type { Counted } from './compare.ts';
 import { METRICS, numbersOf, titleOf } from './metrics.ts';
 import type { Rows } from './rows.ts';
@@ -104,7 +104,7 @@ export function screenOf(
     bucket: period.bucket,
     view,
     choices: { ...choices, windows },
-    first: floor(rows.first, 'day', rows.tz),
+    first: startOf(rows.first, rows.tz),
     numbers: Object.fromEntries(
       windows.map((hours) => [hours, numbersOf(rows, termOf(rows.now, hours))]),
     ),

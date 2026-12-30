@@ -120,13 +120,3 @@ export function daysOf({ last: [from, to] }: Term, { first, tz }: Able): Days {
   const start = Math.max(first, Math.min(to, from + DAY));
   return { start: dayText(start, tz), end: dayText(to, tz) };
 }
-
-/** その前の期間に、データの始まりより前が入るとき、そう断る文。入らなければ空 */
-export function lackOf({ prev }: Term, first: number, tz: number): string {
-  if (prev[0] >= first) return '';
-  const [, month, day] = dayText(first, tz).split('-').map(Number);
-  // 始まりの日だけが入っていても、比べるものは無いのと同じ
-  return prev[1] <= first + DAY
-    ? `データは ${month}/${day} からなので、その前とは比べられない。`
-    : `データは ${month}/${day} からなので、その前の期間は途中からしか入っていない。`;
-}

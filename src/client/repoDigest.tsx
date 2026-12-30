@@ -2,11 +2,12 @@
 import { Sparkline } from '@najimu/charts/preact';
 import { Badge, Card, type Column, DataTable, Link, Muted, Stack } from '@najimu/ui/preact';
 
+import { lackOf } from '../period.ts';
 import type { Compared } from '../view/compare.ts';
 import { put, show, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
 import { type Pace, type Summary, summaryOf } from '../view/summary.ts';
-import { lackOf, type Term } from '../view/term.ts';
+import type { Term } from '../view/term.ts';
 import { type Links, useApp, useRepoName } from './context.ts';
 import { Head } from './head.tsx';
 import { Moved } from './moved.tsx';
@@ -138,7 +139,10 @@ export function RepoDigest() {
     <Stack gap="xl">
       <Head
         title={overall(all)}
-        lead={`${term.name}と、${term.before}で、PR を開いてからマージまでを比べた。${lackOf(term, screen.first, screen.tz)}`}
+        lead={
+          lackOf(term.prev, screen.first, screen.tz, term.before) ||
+          `${term.name}と、${term.before}で、PR を開いてからマージまでを比べた。`
+        }
       >
         <TermPicker />
       </Head>
