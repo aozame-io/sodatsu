@@ -7,6 +7,7 @@ import { definePlugin, type Panel } from '../plugin.ts';
 import { categoryOf, isCounted } from '../rules.ts';
 import { DAY } from '../time.ts';
 import { heaviest, totalOf } from './fileParts.ts';
+import { changesTable } from './fileTables.ts';
 import { dayOf, mergedOf, perRepo } from './shared.ts';
 
 type File = Pick<TreeFileData, 'path' | 'lines' | 'bytes'> & {
@@ -17,6 +18,8 @@ type File = Pick<TreeFileData, 'path' | 'lines' | 'bytes'> & {
 };
 type Data = {
   files: File[];
+  /** 新しい順 */
+  changes: (FileChangeData & { category: string })[];
   /** 全部の履歴を見たか。違えば、入った PR のファイルだけを見ている */
   whole: boolean;
   now: number;
@@ -49,7 +52,7 @@ const ageOf = ({ times }: File, now: number): number => (now - (times[0] ?? now)
 const oldest = ({ files, now }: Pick<Data, 'files' | 'now'>): number =>
   files.reduce((days, { times }) => Math.max(days, (now - (times.at(-1) ?? now)) / DAY), 0);
 /** できてからそこまで経っていないリポジトリでは、どれも新しいのが当たり前なので、出さない */
-const still = ({ files, whole, now }: Data): number | null =>
+const still = ({ files, whole, now }: Omit<Data, 'changes'>): number | null =>
   whole && oldest({ files, now }) > STILL
     ? percent(files.filter((file) => ageOf(file, now) > STILL).length, files.length)
     : null;
@@ -75,7 +78,8 @@ export const fileChanges = definePlugin<Data>({
             deletions,
           })),
         );
-    const changes = Map.groupBy(history?.changes ?? (await fromPulls()), ({ path }) => path);
+    const every = history?.changes ?? (await fromPulls());
+    const changes = Map.groupBy(every, ({ path }) => path);
     const found = await data.files();
     return {
       files: found
@@ -85,6 +89,7 @@ export const fileChanges = definePlugin<Data>({
           const moved = sum(mine.map((one) => (one.additions ?? 0) + (one.deletions ?? 0)));
           return { path, lines, bytes, times: mine.map(({ at }) => at), moved };
         }),
+      changes: every.map((one) => ({ ...one, category: categoryOf(one.path, categories) })),
       whole: history !== null,
       now: period.now,
     };
@@ -170,6 +175,7 @@ export const fileChanges = definePlugin<Data>({
     );
     return panels;
   },
+  tables: ({ changes, whole }) => (changes.length === 0 ? [] : [changesTable(changes, whole)]),
   overview: (all) => [
     perRepo(
       '全期間',

@@ -99,7 +99,11 @@ test('クローンがあれば、行、増え方、長いファイル、触ら�
   commit(0.5);
   const { report } = await run(
     { 'acme/web': { pulls: [{ title: '✨ a', opened: 9, merged: 5 }] } },
-    { repos: [{ repo: 'acme/web', clone: dir }], plugins: [files, fileChanges] },
+    {
+      audience: 'internal',
+      repos: [{ repo: 'acme/web', clone: dir }],
+      plugins: [files, fileChanges],
+    },
   );
   expect(report.failures).toEqual([]);
   const [page] = report.pages;
@@ -115,6 +119,21 @@ test('クローンがあれば、行、増え方、長いファイル、触ら�
     .flatMap((p) => (p.type === 'stacked' ? p.points.map(({ values }) => values[0]) : []));
   expect(totals[0]).toBe(410);
   expect(totals.at(-1)).toBe(620);
+  // ボードで集計するための表。変わった回数と、最後に変わった日も入る
+  const tables = new Map(must(page).tables.map((one) => [one.id, one.rows]));
+  expect([...tables.keys()]).toEqual(['files', 'code-size', 'file-changes']);
+  expect(tables.get('files')?.find(([path]) => path === 'src/long.ts')).toEqual([
+    'src/long.ts',
+    'src/',
+    '製品コード',
+    'TypeScript',
+    600,
+    2.4,
+    2,
+    NOW - DAY / 2,
+    'https://github.com/acme/web/blob/main/src/long.ts',
+  ]);
+  expect(tables.get('file-changes')).toHaveLength(5);
 });
 
 test('クローンが無ければ、GitHub から大きさだけを取り、行数は出さず、そう書く', async () => {

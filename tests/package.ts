@@ -64,6 +64,14 @@ export default defineConfig({
     throw new Error('自作のパネルか、Najimu の部品が出ていない');
   if (!/<script type="module">.{10000}/su.test(html) || !/\.item\s*\{/u.test(html))
     throw new Error('触れる見せ方の、プログラムかスタイルが入っていない');
+  // Cloudflare Workers に出す形。固めた Worker が、配るものに入っている
+  await $`bunx --bun --no-install sodatsu build --live --out live`.cwd(project).env(env);
+  const worker = await readFile(join(project, 'live/worker.js'), 'utf8');
+  if (
+    !/scheduled/u.test(worker) ||
+    !(await Bun.file(join(project, 'live/site/index.html')).exists())
+  )
+    throw new Error('配信する形が欠けている');
   await $`bunx --bun --no-install sodatsu data --out data --with jobs`.cwd(project).env(env);
   // 記録のコマンドは、入れたものからも動く
   const seen =
