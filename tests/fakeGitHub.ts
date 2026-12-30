@@ -55,6 +55,12 @@ export type FakeRepo = {
   pulls?: FakePull[];
   releases?: number[];
   issues?: { number: number; created: number }[];
+  /** 既定ブランチのファイル。GitHub の git/trees の行 */
+  tree?: object[];
+  /** 中身の名前（sha）ごとの、ファイルの中身 */
+  blobs?: Record<string, string>;
+  /** CI の成果物。新しい順 */
+  artifacts?: object[];
   /** ほかの一覧の答えを、そのまま書く。`labels`、`issues/events`、`pulls/1/reviews` など */
   more?: Record<string, object[]>;
 };
@@ -115,6 +121,14 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
       };
     }
     if (at === 'branches') return [];
+    if (at === 'git/trees/main') return { tree: repo.tree ?? [] };
+    const blob = /^git\/blobs\/(.+)$/u.exec(at)?.[1];
+    if (blob !== undefined) return { content: btoa(repo.blobs?.[blob] ?? '') };
+    if (at === 'actions/artifacts')
+      return {
+        total_count: repo.artifacts?.length ?? 0,
+        artifacts: paged(repo.artifacts ?? [], url),
+      };
     if (at === '')
       return {
         private: repo.private ?? false,

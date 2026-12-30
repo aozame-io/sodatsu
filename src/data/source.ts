@@ -31,6 +31,8 @@ export type DataOptions = {
   cache: string;
   /** CI が残したテスト結果とカバレッジの場所 */
   results?: ResultsFrom;
+  /** 手元のクローン。省くと、ファイルは GitHub から読む */
+  clone?: string;
   /** GitHub の外の課題と障害のファイル */
   files?: OutsideFiles;
   /** 成果物を読む。省くと、成果物は読めない */
