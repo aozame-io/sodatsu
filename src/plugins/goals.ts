@@ -23,8 +23,8 @@ type Goals = {
   wanted: NonNullable<RepoOptions['goals']>;
   merged: Merged[];
   open: Open[];
-  /** 1 つ前の期間の終わりに、開いていた本数。下書きだったかは分からないので、入れて数える */
-  before: number;
+  /** どの PR も、開いてから閉じるまで。開いていれば null。下書きだったかは分からないので、入れておく */
+  spans: { from: number; to: number | null }[];
 };
 
 type Rule = {
@@ -72,9 +72,7 @@ async function read({ repo, period }: CollectContext): Promise<Goals | null> {
             },
           ],
     ),
-    before: all.filter(
-      ({ pull }) => pull.created <= period.prev[1] && (pull.closed ?? Infinity) > period.prev[1],
-    ).length,
+    spans: all.map(({ pull }) => ({ from: pull.created, to: pull.closed })),
   };
 }
 
@@ -112,11 +110,16 @@ export const goals = definePlugin<Goals | null>({
   title: '決めた目標',
   icon: FlagIcon,
   group: '速さ',
+  follows: 'term',
   lead: '設定の goals に書いた目標を、どれだけ守れたか。PR ごとに数え、人ごとには数えない。',
   collect: read,
   panels(data, { period }) {
     if (data === null) return [];
-    const { wanted, merged, open, before } = data;
+    const { wanted, merged, open, spans } = data;
+    /** 1 つ前の期間の終わりに、開いていた本数 */
+    const before = spans.filter(
+      ({ from, to }) => from <= period.prev[1] && (to ?? Infinity) > period.prev[1],
+    ).length;
     const rules = rulesOf(wanted);
     const panels: Panel[] = [];
     const most = wanted.openPulls;

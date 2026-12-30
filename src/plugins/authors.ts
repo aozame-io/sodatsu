@@ -22,6 +22,7 @@ export const authors = definePlugin<Data>({
   title: 'PR を出した人ごとの待ち',
   icon: UserIcon,
   group: '人と AI',
+  follows: 'all',
   lead: '人を比べる表ではない。並びは名前の順。誰の PR が長く待たされているかを見つけるためのもの。',
   async collect({ repo }) {
     const all = await repo.pulls();

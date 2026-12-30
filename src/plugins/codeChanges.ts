@@ -78,6 +78,7 @@ export const codeChanges = definePlugin<Data>({
   title: 'コミットと変更した行',
   icon: CodeIcon,
   group: '量と大きさ',
+  follows: 'all',
   lead: '多いほど良いという数字ではない。生成物などの、数えない種類は除く。',
   async collect({ repo, period }) {
     const { categories } = repo;

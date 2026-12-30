@@ -102,6 +102,7 @@ export const velocity = definePlugin<Data>({
   title: '開発の速さと、力の配り方',
   icon: ChartLineIcon,
   group: '速さ',
+  follows: 'term',
   lead: '速さは量の数字で、価値ではない。前の自分たちとだけ比べる。',
   async collect({ repo }) {
     const { investments, points: pattern } = repo.options;

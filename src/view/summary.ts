@@ -48,8 +48,7 @@ export function summaryOf(screen: Screen, { limits }: View, term: Term): Summary
     );
     return known.find((length) => length > from) ?? known.at(-1) ?? null;
   };
-  // 画面に無い気づきは、レポートと同じ長さで比べているときだけ出せる
-  const others = hours === screen.choices.hours ? screen.findings : [];
+  const others = screen.findings[term.key] ?? [];
   return {
     pace,
     able: pace === 'unknown' && hours !== null ? ableNear(hours) : null,

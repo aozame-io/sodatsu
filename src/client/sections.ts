@@ -20,12 +20,19 @@ export const leadOfSection = (plugin: string): string | undefined =>
 export const titleOfSection = (plugin: string): string =>
   sections.get(plugin)?.dataset['title'] ?? plugin;
 
+/** 選んだ長さ（時間）の中身だけを見せる */
+export const showTerm = (root: ParentNode, hours: number): void =>
+  root.querySelectorAll<HTMLElement>('[data-terms]').forEach((el) => {
+    el.hidden = !(el.dataset['terms'] ?? '').split(' ').includes(String(hours));
+  });
+
 /** 節の中身の写し。見出しは、置く側が付ける */
-export function copyOf(plugin: string): Node[] {
+export function copyOf(plugin: string, hours: number): Node[] {
   const own = sections.get(plugin)?.firstElementChild ?? null;
   if (own === null) return [document.createTextNode('いまは出すものが無い')];
   const copy = document.importNode(own, true);
   copy.firstElementChild?.remove();
+  showTerm(copy, hours);
   return [copy];
 }
 

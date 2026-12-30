@@ -3,14 +3,15 @@ import { messageOf, UsageError } from './errors.ts';
 import { RateLimitError } from './github/client.ts';
 import { worked, loose, missing } from './notes.ts';
 import { type Config, type BuildOptions, open, limited } from './open.ts';
-import { lackOf, periodOf, startOf } from './period.ts';
+import { lackOf, type Period, periodOf, startOf } from './period.ts';
 import { OTHER, type Panel, type ViewContext } from './plugin.ts';
 import { isStandard, standard } from './plugins/index.ts';
 import type { Page, Report, Section } from './report.ts';
 import { pickBucket } from './time.ts';
+import { fill, saidBy, type Variant, variantsOf } from './variants.ts';
 import { mergeRows } from './view/merge.ts';
 import { type Rows, rowsOf } from './view/rows.ts';
-import { choicesOf, screenOf } from './view/screen.ts';
+import { choicesOf, screenOf, windowsOf } from './view/screen.ts';
 import { type Choices, readView, type View, type ViewConfig } from './view/view.ts';
 
 function viewFrom(name: 'view' | 'overview', given: ViewConfig, able: Choices): View {
@@ -20,14 +21,44 @@ function viewFrom(name: 'view' | 'overview', given: ViewConfig, able: Choices): 
     throw new UsageError(`設定の ${name} が読めない。${messageOf(error)}`);
   }
 }
-const emptyPage = (repo: string | null, lack: string): Page => ({
+const emptyPage = (repo: string | null, lack: string, variants: Variant[]): Page => ({
   lack,
+  variants,
   repo,
   findings: [],
   sections: [],
   notes: [],
   screen: null,
 });
+/** start は、最初の PR を開いた時刻。PR が無ければ null */
+const lackFrom =
+  (start: number | null) =>
+  ({ prev, tz, label }: Period): string =>
+    start === null ? '' : lackOf(prev, startOf(start, tz), tz, `その前の${label}`);
+/** 期間ごとの「変わった所」。画面は、選んだ長さのものを出す */
+const allSaid = ({ findings, variants }: Page, hours: number) => ({
+  [hours]: findings,
+  ...Object.fromEntries(variants.map((variant) => [variant.hours, variant.findings])),
+});
+/** まとめの「変わった所」と、比べなかった訳。リポジトリごとのものから作る */
+function gathered(
+  lack: string,
+  pages: readonly Pick<Page, 'repo' | 'findings' | 'lack'>[],
+  label: string,
+): Pick<Page, 'findings' | 'lack'> {
+  const short = pages.filter((page) => page.lack !== '').map(({ repo }) => repo);
+  return {
+    findings: pages.flatMap(({ repo, findings }) =>
+      findings
+        .filter(({ tone }) => tone !== 'thin')
+        .map((finding) => (repo === null ? finding : { ...finding, repo })),
+    ),
+    lack:
+      lack !== '' || short.length === 0
+        ? lack
+        : `${short.join('、')} は、その前の${label}のデータがそろっていないので、まだ比べられない。`,
+  };
+}
 /** 並べただけのもの（report）のほかに、出す見せ方があるか */
 const touched = ({ pages }: View): boolean => pages.some((id) => id !== 'report');
 
@@ -81,15 +112,18 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
   const both = viewFrom('overview', together, { ...choices, many: true });
 
   const failures: Report['failures'] = [];
-  const lackFrom = (start: number | null): string =>
-    start === null
-      ? ''
-      : lackOf(period.prev, startOf(start, period.tz), period.tz, `その前の${period.label}`);
-  const pages = repos.map((repo, i) => emptyPage(repo.name, lackFrom(starts[i] ?? null)));
+  const comparing = repos.length > 1 && touched(both);
+  const lengths = [view, both]
+    .filter(touched)
+    .flatMap((one) => windowsOf(period, one, choices))
+    .filter((hours, i, all) => hours !== choices.hours && all.indexOf(hours) === i);
+  const pageOf = (repo: string | null, start: number | null): Page => {
+    const lackIn = lackFrom(start);
+    return emptyPage(repo, lackIn(period), variantsOf(lengths, period, lackIn));
+  };
+  const pages = repos.map((repo, i) => pageOf(repo.name, starts[i] ?? null));
   const overview =
-    repos.length > 1
-      ? emptyPage(null, lackFrom(starts.every((start) => start === null) ? null : first))
-      : null;
+    repos.length > 1 ? pageOf(null, starts.every((start) => start === null) ? null : first) : null;
 
   // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ集める。前の指標が読んだものを使い回し、API を一度に呼びすぎない
   for (const plugin of used) {
@@ -99,6 +133,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       icon: plugin.icon ?? null,
       group: plugin.group ?? OTHER,
       lead: plugin.lead ?? '',
+      follows: plugin.follows,
       panels,
       failed,
     });
@@ -114,13 +149,10 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       try {
         // oxlint-disable-next-line no-await-in-loop -- 上と同じ
         const data: unknown = await plugin.collect({ repo, period });
-        const whole = target.lack === '';
         const panels = plugin.panels?.(data, context) ?? [];
-        const findings = (plugin.findings?.(data, context) ?? []).filter(
-          ({ compared }) => whole || compared !== true,
-        );
         if (panels.length > 0) target.sections.push(section(panels));
-        target.findings.push(...findings.map((finding) => ({ ...finding, plugin: plugin.name })));
+        target.findings.push(...saidBy(plugin, data, context, target.lack));
+        fill(target.variants, plugin, data, context);
         all.push({ repo: repo.name, data });
       } catch (error) {
         // 残りの指標も同じ所で落ちる。欠けだらけのレポートを書かずに止まる
@@ -135,6 +167,10 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       const panels = all.length === repos.length ? plugin.overview(all, { period }) : null;
       if (panels === null) overview.sections.push({ ...section([], true), lead: '' });
       else if (panels.length > 0) overview.sections.push({ ...section(panels), lead: '' });
+      if (panels !== null && plugin.follows === 'term')
+        overview.variants.forEach((variant) => {
+          variant.panels[plugin.name] = plugin.overview?.(all, { period: variant.period }) ?? [];
+        });
     } catch (error) {
       fail(error);
       overview.sections.push({ ...section([], true), lead: '' });
@@ -150,7 +186,6 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       ...(await loose(repo)),
       ...missing(repo.data.coverage()),
     );
-  const comparing = overview !== null && touched(both);
   const read: Rows[] = [];
   if (touched(view) || comparing)
     // oxlint-disable-next-line no-restricted-syntax -- 1 つずつ読み、API を一度に呼びすぎない
@@ -162,14 +197,14 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
         const rows = await rowsOf(repo, now, period.tz, choices.rows);
         read.push(rows);
         if (!touched(view)) continue;
-        const { findings, sections, notes } = target;
+        const { sections, notes } = target;
         const own = { ...choices, shown: sections.map(({ plugin }) => plugin) };
         target.screen = screenOf(
           rows,
           period,
           readView(config.view ?? {}, own),
           own,
-          findings,
+          allSaid(target, choices.hours),
           sections,
           notes.length,
         );
@@ -189,9 +224,17 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       const members = read.flatMap((rows, i) => {
         const target = pages[i];
         if (target === undefined) return [];
-        const { findings, sections, notes, repo } = target;
+        const { sections, notes, repo } = target;
         const single = { ...choices, rows: false, shown: sections.map(({ plugin }) => plugin) };
-        const shown = screenOf(rows, period, whole, single, findings, sections, notes.length);
+        const shown = screenOf(
+          rows,
+          period,
+          whole,
+          single,
+          allSaid(target, choices.hours),
+          sections,
+          notes.length,
+        );
         return [{ ...shown, repo: repo ?? '' }];
       });
       overview.screen = screenOf(
@@ -199,25 +242,22 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
         period,
         whole,
         own,
-        [],
+        {},
         overview.sections,
         overview.notes.length,
         members,
       );
     }
   }
-  if (overview !== null)
-    overview.findings.push(
-      ...pages.flatMap(({ repo, findings }) =>
-        findings
-          .filter(({ tone }) => tone !== 'thin')
-          .map((finding) => (repo === null ? finding : { ...finding, repo })),
-      ),
-    );
-  if (overview !== null && overview.lack === '') {
-    const short = pages.filter(({ lack }) => lack !== '').map(({ repo }) => repo);
-    if (short.length > 0)
-      overview.lack = `${short.join('、')} は、その前の${period.label}のデータがそろっていないので、まだ比べられない。`;
+  if (overview !== null) {
+    Object.assign(overview, gathered(overview.lack, pages, period.label));
+    overview.variants.forEach((variant, i) => {
+      const own = pages.flatMap(({ repo, variants }) => {
+        const found = variants[i];
+        return found === undefined ? [] : [{ repo, findings: found.findings, lack: found.lack }];
+      });
+      Object.assign(variant, gathered(variant.lack, own, variant.period.label));
+    });
   }
   await Promise.all(repos.map((repo) => repo.data.finish()));
   return { audience, period, overview, pages, dropped, failures, digest: config.digest ?? {} };

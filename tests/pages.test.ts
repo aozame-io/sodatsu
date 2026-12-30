@@ -114,7 +114,9 @@ describe('書き出したページ', () => {
       publish: ['mine'],
       view: { panels: ['report:mine'] },
     });
-    expect(report.pages[0]?.screen?.findings.map(({ text }) => text)).toEqual(['自作の気づき。']);
+    expect(report.pages[0]?.screen?.findings['24']?.map(({ text }) => text)).toEqual([
+      '自作の気づき。',
+    ]);
     expect(html).toContain('data-section="mine"');
     // アイコンは見出しに付く。JSON には関数も SVG も書かない
     expect(/<h2[^>]*><svg[^>]*>.*?自作の節<\/h2>/u.test(html)).toBe(true);

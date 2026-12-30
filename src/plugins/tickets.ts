@@ -111,6 +111,7 @@ export const tickets = definePlugin<Data>({
   title: '課題',
   icon: ListChecksIcon,
   group: '速さ',
+  follows: 'term',
   lead: 'GitHub の外の課題。設定の files に書いたファイルから読む。',
   async collect({ repo, period }) {
     const all = await repo.data.tickets();

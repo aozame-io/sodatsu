@@ -78,6 +78,7 @@ export const cycleTime = definePlugin<Row[]>({
   title: 'サイクルタイム',
   icon: HistoryIcon,
   group: '速さ',
+  follows: 'term',
   lead: '最初のコミットから、PR が入るまで。どの段階で時間がかかっているかを見る。',
   async collect({ repo, period }) {
     const hours = hoursOf(repo, period);

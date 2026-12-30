@@ -20,6 +20,7 @@ export const delivery = definePlugin<Data>({
   title: 'デリバリーの 5 指標（DORA）',
   icon: TruckIcon,
   group: 'リリース',
+  follows: 'term',
   lead: '直近と、その前の同じ長さの期間を比べる。',
   async collect({ repo }) {
     const pulls = await repo.pulls();

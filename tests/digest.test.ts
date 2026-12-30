@@ -11,6 +11,7 @@ const page = (findings: Page['findings'], repo: string | null = 'acme/web'): Pag
   sections: [],
   notes: [],
   lack: '',
+  variants: [],
   screen: null,
 });
 const report = (top: Page, more: Partial<Report> = {}): Report => ({

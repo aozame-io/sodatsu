@@ -92,7 +92,7 @@ bun run --bun sodatsu build --repo acme/web --internal
 - 最初の PR が新しく、その前の期間の 1 割より多くが欠けるときは、速いとも遅いとも言わない。その訳と、比べられる長さを画面の上に出す。「指標」のページと、変わった所の知らせでも同じ。
 - 選んだ日付は、開いているタブの間だけ残り、同じレポートのほかのリポジトリへ移っても変わらない。
 - 「日付で選ぶ」は、`--internal` を付けたレポートにだけ出る。公開のレポートには、数え終えた数字だけが入っているため。
-- 「指標」のページの数字は、最初の長さのまま変わらない。
+- 「指標」のページも、選んだ長さの数字に変わる。変わらない節には、いつの数字かを見出しの下に書いてある。日付で選んだときは数え直せないので、最初の長さの数字を出し、そう断る。
 
 ### ほかのページ
 
@@ -179,7 +179,7 @@ export default defineConfig({
 
 ```ts
 // big-pulls.ts
-import { byBucket, changes, definePlugin, percent, type Pull } from 'sodatsu';
+import { byBucket, changes, definePlugin, percent, type Period, type Pull } from 'sodatsu';
 
 // 生成物などを除いて、1,000 行以上変えた PR
 const isBig = (pr: Pull) => pr.netAdditions + pr.netDeletions >= 1000;
@@ -188,42 +188,50 @@ const share = (pulls: Pull[]) => ({
   count: pulls.length,
 });
 
+// 選んだ期間と、その前の期間の数字
+const sharesOf = (merged: Pull[], period: Period) => {
+  const between = ([from, to]: readonly [number, number]) =>
+    merged.filter((pr) => pr.merged! > from && pr.merged! <= to);
+  return { last: share(between(period.last)), prev: share(between(period.prev)) };
+};
+
 export const bigPulls = definePlugin({
   name: 'big-pulls',
   title: '大きすぎる PR',
   group: '量と大きさ',
+  follows: 'term', // 画面で選んだ期間の数字に変わる
 
-  // GitHub から読んで、数える材料にする
-  async collect({ repo, period }) {
-    const merged = (await repo.pulls()).filter((pr) => pr.merged !== null);
-    const between = ([from, to]: readonly [number, number]) =>
-      merged.filter((pr) => pr.merged! > from && pr.merged! <= to);
-    return { merged, last: share(between(period.last)), prev: share(between(period.prev)) };
+  // GitHub から読んで、数える材料にする。1 回だけ呼ばれる
+  async collect({ repo }) {
+    return (await repo.pulls()).filter((pr) => pr.merged !== null);
   },
 
-  // 画面に出すパネル
-  panels: ({ merged, last, prev }, { period }) => [
-    {
-      type: 'stat',
-      label: '1,000 行以上の PR',
-      value: last.value,
-      unit: '%',
-      hint: `直近${period.label}に入った ${last.count} 本のうち`,
-      compare: { prev: prev.value, better: 'down' },
-    },
-    {
-      type: 'bars',
-      title: `${period.bucketLabel}ごとの、1,000 行以上の PR`,
-      unit: '本',
-      points: byBucket(merged, (pr) => pr.merged!, period).map(({ label, items }) => ({
-        label,
-        value: items.filter(isBig).length,
-      })),
-    },
-  ],
+  // 画面に出すパネル。選べる期間ごとに呼ばれる
+  panels: (merged, { period }) => {
+    const { last, prev } = sharesOf(merged, period);
+    return [
+      {
+        type: 'stat',
+        label: '1,000 行以上の PR',
+        value: last.value,
+        unit: '%',
+        hint: `直近${period.label}に入った ${last.count} 本のうち`,
+        compare: { prev: prev.value, better: 'down' },
+      },
+      {
+        type: 'bars',
+        title: `${period.bucketLabel}ごとの、1,000 行以上の PR`,
+        unit: '本',
+        points: byBucket(merged, (pr) => pr.merged!, period).map(({ label, items }) => ({
+          label,
+          value: items.filter(isBig).length,
+        })),
+      },
+    ];
+  },
 
   // 大きく動いたときだけ「変わった所」に出す文
-  findings: ({ last, prev }, { period }) =>
+  findings: (merged, { period }) =>
     changes(
       [
         {
@@ -231,8 +239,7 @@ export const bigPulls = definePlugin({
           kind: 'percent',
           unit: '%',
           better: 'down',
-          last,
-          prev,
+          ...sharesOf(merged, period),
         },
       ],
       period.label,

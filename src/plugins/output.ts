@@ -30,6 +30,7 @@ export const output = definePlugin<Data>({
   title: 'アウトプット',
   icon: AppsIcon,
   group: '量と大きさ',
+  follows: 'all',
   async collect({ repo }) {
     const [pulls, releases, commits] = [
       await repo.pulls(),

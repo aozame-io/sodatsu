@@ -93,6 +93,7 @@ export const ciFalls = definePlugin<Data>({
   title: 'CI が落ちてから通るまで',
   icon: CircleXIcon,
   group: 'CI と品質',
+  follows: 'all',
   lead: 'PR の CI がどこで落ちて、何をして通ったか。',
   async collect({ repo }) {
     const pulls = await repo.pulls();
