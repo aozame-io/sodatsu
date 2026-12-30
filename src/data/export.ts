@@ -100,6 +100,8 @@ function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
     releases: () => data.releases(),
     deployments: () => data.deployments(),
     results: () => data.results(),
+    files: () => data.files(),
+    artifacts: () => data.artifacts(),
     tickets: () => data.tickets(),
     incidents: () => data.incidents(),
   };

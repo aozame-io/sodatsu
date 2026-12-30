@@ -3,7 +3,6 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
 import { type Category, categoryOf, isCounted } from '../rules.ts';
-import { command } from '../run.ts';
 
 export type Fate = { category: string; added: number; rewritten: number };
 /** 1 回の変更で変えた行。fresh は純粋に増えた行、young は入ってすぐの行、old は前からあった行を、消したか書き換えたもの */
@@ -85,12 +84,6 @@ export async function walk(
     if (at + window <= now) row.added += born;
   }
   return { fates: [...out.values()], works };
-}
-
-/** 履歴が途中までしか無いクローン。古い行が、いま入ったように見えてしまう */
-export async function isShallow(clone: string): Promise<boolean> {
-  const { stdout } = await command('git', ['-C', clone, 'rev-parse', '--is-shallow-repository']);
-  return stdout.trim() === 'true';
 }
 
 export async function readHistory(
