@@ -9,6 +9,7 @@ import { share } from '../plugins/shared.ts';
 import type { Section } from '../report.ts';
 import { type Bucket, HOUR } from '../time.ts';
 import type { Counted } from './compare.ts';
+import type { TeamEvent } from './events.ts';
 import { METRICS, numbersOf, titleOf } from './metrics.ts';
 import type { Rows } from './rows.ts';
 import { type Spent, spentIn, type Tail, tailIn } from './spent.ts';
@@ -37,6 +38,8 @@ export type Screen = Counted & {
   rows: Rows | null;
   /** まとめのページで、リポジトリごとの数字。1 本ずつの行は、まとめの rows にだけ入れる */
   members: (Screen & { repo: string })[];
+  /** チームに起きたこと。古い順。公開向けには入れない */
+  events?: TeamEvent[];
   /** ボードで使う表。公開向けでは空。まとめでは、全部のリポジトリをつないだもの */
   tables: Table[];
 };

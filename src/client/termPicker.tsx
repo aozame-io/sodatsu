@@ -1,7 +1,16 @@
 /** 見る期間を選ぶ。「直近 7 日」のような長さか、始めと終わりの日で決める。 */
-import { DateRangePicker, Fieldset, SegmentedControl, Stack } from '@najimu/ui/preact';
+import {
+  DateRangePicker,
+  Fieldset,
+  Menu,
+  MenuItem,
+  Muted,
+  SegmentedControl,
+  Stack,
+} from '@najimu/ui/preact';
 import { useState } from 'preact/hooks';
 
+import { afterEvent, eventsIn, type TeamEvent } from '../view/events.ts';
 import { dayText, type Days, daysOf, readDays, spanName } from '../view/term.ts';
 import { useApp } from './context.ts';
 
@@ -37,12 +46,60 @@ function DayFields({ days }: { days: Days }) {
   );
 }
 
+const NO_EVENTS: readonly TeamEvent[] = [];
+/** 並べて読める数。残りは数だけを書く */
+const MOST_NAMED = 3;
+const slashed = (day: string): string => day.slice(5).split('-').map(Number).join('/');
+const written = ({ day, title }: TeamEvent): string => `${slashed(day)} ${title}`;
+
+/** 起きたことの前と後を比べる。新しいものから並べる */
+function EventMenu({
+  events,
+  onPick,
+}: {
+  events: readonly TeamEvent[];
+  onPick: (days: Days) => void;
+}) {
+  const { screen } = useApp();
+  const able = events.flatMap((event) => {
+    const days = afterEvent(event, screen);
+    return days === null ? [] : [{ event, days }];
+  });
+  return able.length === 0 ? null : (
+    <Menu label="出来事の前後">
+      {able.toReversed().map(({ event, days }) => (
+        <MenuItem
+          key={`${event.day} ${event.title}`}
+          title={written(event)}
+          onClick={() => onPick(days)}
+        />
+      ))}
+    </Menu>
+  );
+}
+/** グラフの動きと見くらべられるように、出ている期間に起きたことを書く */
+function EventNote({ events }: { events: readonly TeamEvent[] }) {
+  const { screen, term } = useApp();
+  const seen = eventsIn(events, term, screen.tz);
+  if (seen.length === 0) return null;
+  const rest = seen.length - MOST_NAMED;
+  return (
+    <Muted>
+      この間とその前の出来事: {seen.slice(-MOST_NAMED).map(written).join('、')}
+      {rest > 0 ? `、ほか ${rest} つ` : ''}
+    </Muted>
+  );
+}
+
 export function TermPicker() {
   const { screen, view, saveView, term, days, pickDays } = useApp();
+  const { events = NO_EVENTS } = screen;
+  /** 出来事を選んだ回数。日付の欄を、その日で作り直す。打っている間に作り直すと、欄から外れてしまう */
+  const [picked, setPicked] = useState(0);
   return (
     <Stack gap="m">
       {/* 日付の欄と同じ幅まで伸びないように、行に入れる */}
-      <Stack row>
+      <Stack row gap="s">
         <SegmentedControl
           label="見る期間"
           items={[
@@ -62,8 +119,16 @@ export function TermPicker() {
             }
           }}
         />
+        <EventMenu
+          events={events}
+          onPick={(next) => {
+            pickDays(next);
+            setPicked(picked + 1);
+          }}
+        />
       </Stack>
-      {days === null ? null : <DayFields days={days} />}
+      {days === null ? null : <DayFields key={picked} days={days} />}
+      <EventNote events={events} />
     </Stack>
   );
 }

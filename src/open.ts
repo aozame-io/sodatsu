@@ -16,6 +16,7 @@ import type { Plugin } from './plugin.ts';
 import { standard } from './plugins/index.ts';
 import type { Digest } from './render/digest.ts';
 import { type Bucket, stamp } from './time.ts';
+import { type TeamEvent, wrongIn } from './view/events.ts';
 import type { ViewConfig } from './view/view.ts';
 
 export type Config = {
@@ -44,6 +45,11 @@ export type Config = {
   view?: ViewConfig;
   /** まとめのページの見せ方。書かなかったものは view と同じ。panels だけは引き継がず、リポジトリを比べる形になる */
   overview?: ViewConfig;
+  /**
+   * チームに起きたこと（AI ツールを入れた、レビューの決まりを変えた、など）。画面で、その日の前後を比べられる。
+   * 内側向けのレポートにだけ出る
+   */
+  events?: readonly TeamEvent[];
   /** digest.txt（変わった所だけの、短い知らせの文面）の中身 */
   digest?: Digest;
   /** `sodatsu build --live` で、Cloudflare Workers に出すときの設定 */
@@ -104,6 +110,11 @@ function check(config: Config, plugins: readonly Plugin[]): RepoOptions[] {
   if (config.tz !== undefined && !Number.isFinite(config.tz)) throw new UsageError('tz は数字で');
   if (config.since !== undefined && Number.isNaN(Date.parse(config.since)))
     throw new UsageError('since は YYYY-MM-DD で');
+  const event = wrongIn(
+    config.events ?? [],
+    repos.map(({ repo }) => repo),
+  );
+  if (event !== null) throw new UsageError(event);
   const { url, most } = config.digest ?? {};
   if (url !== undefined && !/^https?:$/u.test(URL.parse(url)?.protocol ?? ''))
     throw new UsageError('digest の url は、http か https で始まる URL で');

@@ -11,6 +11,7 @@ import { isStandard, standard } from './plugins/index.ts';
 import type { Page, Report, Section } from './report.ts';
 import { pickBucket } from './time.ts';
 import { fill, saidBy, type Variant, variantsOf } from './variants.ts';
+import { eventsFor } from './view/events.ts';
 import { mergeRows } from './view/merge.ts';
 import { type Rows, rowsOf } from './view/rows.ts';
 import { choicesOf, screenOf, windowsOf } from './view/screen.ts';
@@ -288,6 +289,11 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
       Object.assign(variant, gathered(variant.lack, own, variant.period.label));
     });
   }
+  if (audience === 'internal')
+    [...pages, ...(overview === null ? [] : [overview])].forEach(({ repo, screen }) => {
+      const events = eventsFor(config.events ?? [], repo);
+      if (screen !== null && events.length > 0) screen.events = events;
+    });
   await Promise.all(repos.map((repo) => repo.data.finish()));
   return { audience, period, overview, pages, dropped, failures, digest: config.digest ?? {} };
 }
