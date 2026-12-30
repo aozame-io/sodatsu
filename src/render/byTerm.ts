@@ -1,10 +1,10 @@
 /** 選べる長さごとに違う所だけを、長さの数だけ書き出す。画面は、選んだ長さのものだけを見せる。 */
 import { chartsJa } from '@najimu/charts/preact';
 import { ja, Stack, UiProvider } from '@najimu/ui/preact';
-import { type ComponentChild, h } from 'preact';
+import { type ComponentChild, type ComponentProps, h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 
-export const WORDS = { ja: [ja, chartsJa] };
+export const WORDS: ComponentProps<typeof UiProvider>['words'] = { ja: [ja, chartsJa] };
 type Version = { hours: number; nodes: readonly ComponentChild[] };
 
 const textOf = (node: ComponentChild): string =>
