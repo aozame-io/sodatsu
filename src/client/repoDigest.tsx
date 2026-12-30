@@ -3,15 +3,15 @@ import { Sparkline } from '@najimu/charts/preact';
 import { Badge, Card, type Column, DataTable, Link, Muted, Stack } from '@najimu/ui/preact';
 
 import type { Compared } from '../view/compare.ts';
-import { put, show, spanName, titleOf } from '../view/metrics.ts';
+import { put, show, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
 import { type Pace, type Summary, summaryOf } from '../view/summary.ts';
-import type { View } from '../view/view.ts';
+import { lackOf, type Term } from '../view/term.ts';
 import { type Links, useApp, useRepoName } from './context.ts';
 import { Head } from './head.tsx';
 import { Moved } from './moved.tsx';
 import { PACE } from './paceWords.ts';
-import { SpanPicker } from './parts.tsx';
+import { TermPicker } from './termPicker.tsx';
 import { useNarrow } from './useNarrow.ts';
 
 const PACE_BADGE: Record<Pace, { tone: 'danger' | 'success' | 'neutral'; text: string }> = {
@@ -55,10 +55,10 @@ const nameColumn = (links: Links): Column<Row> => ({
 const paceOf = ({ summary: { pace } }: Row) => (
   <Badge tone={PACE_BADGE[pace].tone}>{PACE_BADGE[pace].text}</Badge>
 );
-const trendOf = ({ name, member }: Row, view: View) => (
+const trendOf = ({ name, member }: Row, term: Term) => (
   <Sparkline
     label={`${name}のマージ待ちの動き`}
-    values={(member.numbers[view.hours]?.wait.bars ?? []).map(({ value }) => value)}
+    values={(member.numbers[term.key]?.wait.bars ?? []).map(({ value }) => value)}
   />
 );
 const spentOf = ({ member: { spent } }: Row): string =>
@@ -68,18 +68,18 @@ const SPENT = 'いちばん長い待ち（全期間）';
 const BAD = 'ほかに悪くなった数字';
 
 /** スマホの幅では、値と印を 1 列にまとめる。残りの列は、行を開くと見られる */
-const narrowColumnsOf = (links: Links): Column<Row>[] => [
+const narrowColumnsOf = (links: Links, term: Term): Column<Row>[] => [
   nameColumn(links),
   {
     id: 'moved',
-    title: 'その前 → 直近',
+    title: `その前 → ${term.short}`,
     end: true,
     cell: (row) => <Moved item={row.summary.wait}>{paceOf(row)}</Moved>,
   },
 ];
-const narrowDetailOf = (row: Row, view: View) => (
+const narrowDetailOf = (row: Row, term: Term) => (
   <Stack gap="m">
-    {trendOf(row, view)}
+    {trendOf(row, term)}
     <div>
       <Muted>{SPENT}</Muted>
       <div>{spentOf(row)}</div>
@@ -91,12 +91,12 @@ const narrowDetailOf = (row: Row, view: View) => (
   </Stack>
 );
 
-const columnsOf = (links: Links, view: View): Column<Row>[] => [
+const columnsOf = (links: Links, term: Term): Column<Row>[] => [
   nameColumn(links),
   { id: 'pace', title: '変化', nowrap: true, cell: paceOf },
   {
     id: 'last',
-    title: '直近',
+    title: term.short,
     end: true,
     nowrap: true,
     cell: ({ summary: { wait } }) => <strong>{put(wait.metric, wait.last.value)}</strong>,
@@ -108,19 +108,19 @@ const columnsOf = (links: Links, view: View): Column<Row>[] => [
     nowrap: true,
     cell: ({ summary: { wait } }) => put(wait.metric, wait.prev.value),
   },
-  { id: 'trend', title: '動き', cell: (row) => trendOf(row, view) },
+  { id: 'trend', title: '動き', cell: (row) => trendOf(row, term) },
   { id: 'spent', title: SPENT, cell: spentOf },
   { id: 'bad', title: BAD, cell: badOf },
 ];
 
 /** 遅くなったリポジトリから並べ、くわしくはそのページで見る */
 export function RepoDigest() {
-  const { screen, view, links } = useApp();
+  const { screen, view, term, links } = useApp();
   const nameOf = useRepoName();
   const narrow = useNarrow();
   const all = screen.members
     .map((member) => {
-      const summary = summaryOf(member, view);
+      const summary = summaryOf(member, view, term);
       return {
         id: member.repo,
         name: nameOf(member.repo),
@@ -134,21 +134,20 @@ export function RepoDigest() {
         ORDER.indexOf(a.summary.pace) - ORDER.indexOf(b.summary.pace) ||
         b.bad.length - a.bad.length,
     );
-  const span = spanName(view.hours);
   return (
     <Stack gap="xl">
       <Head
         title={overall(all)}
-        lead={`直近${span}と、その前の${span}で、PR を開いてからマージまでを比べた。`}
+        lead={`${term.name}と、${term.before}で、PR を開いてからマージまでを比べた。${lackOf(term, screen.first, screen.tz)}`}
       >
-        <SpanPicker />
+        <TermPicker />
       </Head>
       <Card title="リポジトリごとのマージ待ち" level={2}>
         <DataTable
           label="リポジトリごとのマージ待ち"
           rows={all}
-          columns={narrow ? narrowColumnsOf(links) : columnsOf(links, view)}
-          details={narrow ? (row) => narrowDetailOf(row, view) : undefined}
+          columns={narrow ? narrowColumnsOf(links, term) : columnsOf(links, term)}
+          details={narrow ? (row) => narrowDetailOf(row, term) : undefined}
           detailsLabel={({ name }) => `${name}をくわしく`}
         />
       </Card>

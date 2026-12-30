@@ -7,10 +7,11 @@ import { type Finding, OTHER } from '../plugin.ts';
 import { share } from '../plugins/shared.ts';
 import { SPENT, stalls } from '../plugins/stalls.ts';
 import type { Section } from '../report.ts';
-import { type Bucket, HOUR } from '../time.ts';
+import { type Bucket, floor, HOUR } from '../time.ts';
 import type { Counted } from './compare.ts';
-import { METRICS, type MetricId, numbersOf, titleOf } from './metrics.ts';
+import { METRICS, numbersOf, titleOf } from './metrics.ts';
 import type { Rows } from './rows.ts';
+import { termOf } from './term.ts';
 import type { Choices, View } from './view.ts';
 
 export type Screen = Counted & {
@@ -35,16 +36,25 @@ export type Screen = Counted & {
   members: (Screen & { repo: string })[];
 };
 
-/** 選べる「直近」の長さ（時間） */
+/** 選べる「直近」の長さ（時間）。1 日より短いと、たまたまの差しか見えないので並べない */
 const WINDOWS: Record<Bucket, readonly number[]> = {
-  hour: [6, 12, 24, 36],
-  day: [7 * 24, 14 * 24, 28 * 24],
-  week: [28 * 24, 56 * 24, 112 * 24],
+  hour: [24, 3 * 24, 7 * 24],
+  day: [7 * 24, 14 * 24, 28 * 24, 90 * 24],
+  week: [7 * 24, 14 * 24, 28 * 24, 90 * 24],
 };
+/** データより長いものは、全部が入るいちばん短いもの 1 つだけを残す */
+const reaching = (windows: readonly number[], since: number, now: number): number[] =>
+  windows.filter((_, i) => i === 0 || now - (windows[i - 1] ?? 0) * HOUR > since);
 /** 公開向けの棒は、標準のグラフの区切り（1 時間）より細かくしない */
 const PUBLIC_MIN = 8;
 
-export const choicesOf = (period: Period, rows: boolean, plugins: readonly string[]): Choices => ({
+export const choicesOf = (
+  period: Period,
+  rows: boolean,
+  plugins: readonly string[],
+  since: number,
+): Choices => ({
+  since,
   hours: (period.last[1] - period.last[0]) / HOUR,
   windows: null,
   many: false,
@@ -76,7 +86,13 @@ export function screenOf(
   notes: number,
   members: Screen['members'] = [],
 ): Screen {
-  const windows = [...new Set([...WINDOWS[period.bucket], view.hours])]
+  const windows = [
+    ...new Set([
+      ...reaching(WINDOWS[period.bucket], choices.since, rows.now),
+      choices.hours,
+      view.hours,
+    ]),
+  ]
     .filter((hours) => hours >= choices.min)
     .toSorted((a, b) => a - b);
   const own = METRICS.map((metric) => titleOf(metric, rows.branch));
@@ -88,15 +104,9 @@ export function screenOf(
     bucket: period.bucket,
     view,
     choices: { ...choices, windows },
+    first: floor(rows.first, 'day', rows.tz),
     numbers: Object.fromEntries(
-      windows.map((hours) => [
-        hours,
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- METRICS は、全部の MetricId を 1 つずつ持つ
-        Object.fromEntries(METRICS.map((m) => [m.id, numbersOf(rows, m, hours)])) as Record<
-          MetricId,
-          ReturnType<typeof numbersOf>
-        >,
-      ]),
+      windows.map((hours) => [hours, numbersOf(rows, termOf(rows.now, hours))]),
     ),
     viewpoints: [...Map.groupBy(rows.pulls, (pr) => pr.viewpoint)]
       .map(([name, pulls]) => ({ name, ...share(pulls.map((pr) => pr.firstPass)) }))

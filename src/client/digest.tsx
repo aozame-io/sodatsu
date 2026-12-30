@@ -14,16 +14,17 @@ import {
 } from '@najimu/ui/preact';
 
 import type { Compared } from '../view/compare.ts';
-import { put, show, spans, titleOf } from '../view/metrics.ts';
+import { put, show, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
 import { summaryOf } from '../view/summary.ts';
-import type { View } from '../view/view.ts';
+import { lackOf, type Term } from '../view/term.ts';
 import { useApp } from './context.ts';
 import { Head } from './head.tsx';
 import { Moved } from './moved.tsx';
 import { PACE, reason } from './paceWords.ts';
-import { HalfBars, PullList, SpanPicker, ToneBadge } from './parts.tsx';
+import { HalfBars, PullList, ToneBadge } from './parts.tsx';
 import { hasSection, hrefOf, titleOfSection } from './sections.ts';
+import { TermPicker } from './termPicker.tsx';
 import { useNarrow } from './useNarrow.ts';
 
 /** くわしい数字のある節へのリンク。出せるものが無ければ空 */
@@ -44,14 +45,14 @@ function useMore(plugins: readonly string[]) {
 }
 
 /** その数字を動かした側の PR。公開向けには無い */
-const pullsOf = ({ rows, now }: Screen, { hours }: View, { metric }: Compared) =>
-  rows === null ? [] : metric.pulls(rows, spans(now, hours).last);
+const pullsOf = ({ rows }: Screen, { last }: Term, { metric }: Compared) =>
+  rows === null ? [] : metric.pulls(rows, last);
 
 /** 見出しの答えの元になる、いちばん大きい数字 */
 function Wait({ item }: { item: Compared }) {
-  const { screen, view } = useApp();
+  const { screen, term } = useApp();
   const { metric, last, prev, finding } = item;
-  const pulls = pullsOf(screen, view, item);
+  const pulls = pullsOf(screen, term, item);
   return (
     <Card footer={useMore([metric.plugin])}>
       <Stack gap="l">
@@ -105,8 +106,8 @@ function Spent() {
 
 /** 行を開くと出る、その数字の動きと PR */
 function Detail({ item }: { item: Compared }) {
-  const { screen, view } = useApp();
-  const pulls = pullsOf(screen, view, item);
+  const { screen, term } = useApp();
+  const pulls = pullsOf(screen, term, item);
   const more = useMore([item.metric.plugin]);
   return (
     <Stack gap="l">
@@ -141,16 +142,16 @@ const toneOf = ({ finding }: Compared) =>
   );
 
 /** スマホの幅では、値と印を 1 列にまとめる。動きは、行を開くと見られる */
-const narrowColumnsOf = (screen: Screen): Column<Row>[] => [
+const narrowColumnsOf = (screen: Screen, term: Term): Column<Row>[] => [
   nameColumn(screen),
   {
     id: 'moved',
-    title: 'その前 → 直近',
+    title: `その前 → ${term.short}`,
     end: true,
     cell: ({ item }) => <Moved item={item}>{toneOf(item)}</Moved>,
   },
 ];
-const columnsOf = (screen: Screen, view: View): Column<Row>[] => [
+const columnsOf = (screen: Screen, term: Term): Column<Row>[] => [
   nameColumn(screen),
   {
     id: 'tone',
@@ -160,7 +161,7 @@ const columnsOf = (screen: Screen, view: View): Column<Row>[] => [
   },
   {
     id: 'last',
-    title: '直近',
+    title: term.short,
     end: true,
     nowrap: true,
     cell: ({ item }) => <strong>{put(item.metric, item.last.value)}</strong>,
@@ -178,7 +179,7 @@ const columnsOf = (screen: Screen, view: View): Column<Row>[] => [
     cell: ({ item: { metric } }) => (
       <Sparkline
         label={`${titleOf(metric, screen.branch)}の動き`}
-        values={(screen.numbers[view.hours]?.[metric.id].bars ?? []).map(({ value }) => value)}
+        values={(screen.numbers[term.key]?.[metric.id].bars ?? []).map(({ value }) => value)}
       />
     ),
   },
@@ -187,13 +188,13 @@ const columnsOf = (screen: Screen, view: View): Column<Row>[] => [
 const detailOf = ({ item }: Row) => <Detail item={item} />;
 
 function Rest({ items }: { items: readonly Compared[] }) {
-  const { screen, view } = useApp();
+  const { screen, term } = useApp();
   return (
     <Card title="ほかの数字" level={2}>
       <DataTable
         label="ほかの数字"
         rows={items.map((item) => ({ id: item.metric.id, item }))}
-        columns={useNarrow() ? narrowColumnsOf(screen) : columnsOf(screen, view)}
+        columns={useNarrow() ? narrowColumnsOf(screen, term) : columnsOf(screen, term)}
         details={detailOf}
         detailsLabel={({ item }) => `${titleOf(item.metric, screen.branch)}をくわしく`}
       />
@@ -202,13 +203,16 @@ function Rest({ items }: { items: readonly Compared[] }) {
 }
 
 export function Digest() {
-  const { screen, view } = useApp();
-  const summary = summaryOf(screen, view);
+  const { screen, view, term } = useApp();
+  const summary = summaryOf(screen, view, term);
   const { pace, wait, rest, others } = summary;
   return (
     <Stack gap="xl">
-      <Head title={PACE[pace]} lead={reason(summary, view)}>
-        <SpanPicker />
+      <Head
+        title={PACE[pace]}
+        lead={`${reason(summary, view, term)}${lackOf(term, screen.first, screen.tz)}`}
+      >
+        <TermPicker />
       </Head>
       <Grid column="l">
         <Wait item={wait} />

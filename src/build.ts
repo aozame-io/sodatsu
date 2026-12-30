@@ -69,6 +69,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Repo
     period,
     audience === 'internal',
     used.map(({ name }) => name),
+    first,
   );
   const view = viewFrom('view', config.view ?? {}, choices);
   const { panels: _, ...shared } = config.view ?? {};

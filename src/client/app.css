@@ -1,5 +1,7 @@
 /* 部品の見た目は Najimu に任せる。ここに置くのは、並べ方だけ */
-#app * {
+
+/* 部品が自分で決めた box-sizing には勝たせない。日付の欄は、勝つと数字が切れる */
+:where(#app *) {
   box-sizing: border-box;
 }
 

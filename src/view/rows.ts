@@ -31,6 +31,7 @@ export type PullRow = {
   firstPass: boolean | null;
 };
 export type RunRow = {
+  repo: string;
   start: number;
   minutes: number;
   ok: boolean;
@@ -88,10 +89,15 @@ async function directOf(repo: Repo, first: number): Promise<DirectRow[]> {
     }));
 }
 
-const runs = (all: readonly Run[], pull: (run: Run) => number | undefined): RunRow[] =>
+const runs = (
+  repo: string,
+  all: readonly Run[],
+  pull: (run: Run) => number | undefined,
+): RunRow[] =>
   all
     .filter((run) => run.conclusion === 'success' || run.conclusion === 'failure')
     .map((run) => ({
+      repo,
       start: run.start,
       minutes: minutes(run.start, run.end),
       ok: run.conclusion === 'success',
@@ -142,8 +148,8 @@ export async function rowsOf(repo: Repo, now: number, tz: number, titles = true)
         },
       ];
     }),
-    pullRuns: runs(await repo.pullRuns(), (run) => pullOfRun.get(run.id)),
-    mainRuns: runs(await repo.mainRuns(), (run) => mergedAs.get(run.sha)),
+    pullRuns: runs(repo.name, await repo.pullRuns(), (run) => pullOfRun.get(run.id)),
+    mainRuns: runs(repo.name, await repo.mainRuns(), (run) => mergedAs.get(run.sha)),
     red: red.map(({ from, minutes: long }) => ({
       repo: repo.name,
       from,

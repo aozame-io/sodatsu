@@ -9,6 +9,7 @@ import { build, type Config, definePlugin, write } from '../src/index.ts';
 import { HOUR } from '../src/time.ts';
 import { compareAll } from '../src/view/compare.ts';
 import { METRICS, titleOf } from '../src/view/metrics.ts';
+import { termOf } from '../src/view/term.ts';
 import { ago, fakeGitHub, type FakePull, NOW as FAKE_NOW } from './fakeGitHub.ts';
 import { must } from './must.ts';
 import { temp } from './temp.ts';
@@ -96,9 +97,10 @@ describe('書き出したページ', () => {
     const fromReport = findings.filter(({ text }) =>
       own.some((title) => text.startsWith(`${title}が、`)),
     );
-    const fromScreen = compareAll(must(shown), 24, LIMITS).flatMap(({ metric, finding }) =>
-      // 本数の増減は、レポートでは文にしない
-      finding === null || finding.tone === 'thin' || metric.id === 'merged' ? [] : [finding],
+    const fromScreen = compareAll(must(shown), termOf(FAKE_NOW, 24), LIMITS).flatMap(
+      ({ metric, finding }) =>
+        // 本数の増減は、レポートでは文にしない
+        finding === null || finding.tone === 'thin' || metric.id === 'merged' ? [] : [finding],
     );
     const texts = (list: readonly { text: string }[]) => list.map(({ text }) => text).toSorted();
     expect(texts(fromScreen)).toEqual(texts(fromReport));
