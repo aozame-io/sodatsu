@@ -1,4 +1,4 @@
-/** GitHub の REST を読む。gh があれば gh api、無ければ GITHUB_TOKEN か GH_TOKEN で fetch する。 */
+/** GitHub の REST を読む。GH_TOKEN か GITHUB_TOKEN があれば fetch、無ければ gh api。くわしくは usesGh。 */
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { rec, str } from '../json.ts';

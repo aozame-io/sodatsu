@@ -25,7 +25,8 @@ export type JobRow = {
 export const runsTable = (runs: readonly Row[], repo: { name: string; branch: string }): Table => ({
   id: 'ci-runs',
   title: 'CI の実行',
-  about: 'CI の 1 回が 1 行。取り消した回と、まだ終わっていない回は入らない。',
+  about:
+    'CI の 1 回が 1 行。取り消した回と、まだ終わっていない回は入らない。きっかけは問わない。push の回だけを数える「既定ブランチの CI」の数字とは、違うことがある。',
   time: 'at',
   link: 'url',
   columns: [

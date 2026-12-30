@@ -17,7 +17,7 @@ sodatsu を入れて、自分のリポジトリのレポートを出し、読ん
 要るものは 2 つ。
 
 - [Bun](https://bun.sh) 1.5.0 以上
-- GitHub を読む手段。[`gh`](https://cli.github.com) を入れて `gh auth login` を済ませておく。`gh` が無ければ、環境変数 `GH_TOKEN` にトークンを入れる
+- GitHub を読む手段。[`gh`](https://cli.github.com) を入れて `gh auth login` を済ませておく。`gh` を使わないなら、環境変数 `GH_TOKEN` にトークンを入れる
 
 sodatsu はまだ npm に出していない。npm に同じ名前のものがあっても別物なので、このリポジトリから固めて入れる。
 

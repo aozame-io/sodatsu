@@ -8,7 +8,7 @@ import { type Grouping, groupingOf, labelOf } from './groups.ts';
 import { type Meter, meterOf } from './measure.ts';
 import { prepare } from './prepare.ts';
 import type { Filter, Query } from './query.ts';
-import type { Column, Table, Value } from './table.ts';
+import { type Column, lackIn, type Table, type Value } from './table.ts';
 
 export type Group = {
   value: Value;
@@ -115,9 +115,15 @@ export function answer(tables: readonly Table[], query: Query, context: Asking):
           return typeof at === 'number' && inside(at, span);
         });
   const now = during(term.last);
-  const lacks = since !== undefined && since - term.prev[0] > (term.prev[1] - term.prev[0]) / 10;
+  /** 行が多すぎて切った表なら、残した行の始まり */
+  const kept = timeId === table.time ? (table.lack?.from ?? 0) : 0;
+  const start = Math.max(since ?? 0, kept);
+  const lacks = start - term.prev[0] > (term.prev[1] - term.prev[0]) / 10;
   if (query.compare === true && time !== null && lacks)
     notes.push(`${term.before}のデータがそろっていないので、比べていない`);
+
+  const lost = lackIn(table, timeId, term.last[0]);
+  if (lost !== '') notes.push(lost);
 
   const by = query.by === undefined ? null : columnOf(table, query.by);
   const isTerm = by !== null && by.index === time?.index;

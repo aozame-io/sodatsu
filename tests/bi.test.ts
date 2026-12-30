@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { answer } from '../src/bi/answer.ts';
 import { readQuery } from '../src/bi/readQuery.ts';
-import { cut, joined, type Table } from '../src/bi/table.ts';
+import { cut, joined, type Table, tableAbout } from '../src/bi/table.ts';
 import { HOUR } from '../src/time.ts';
 import { boardsText, readBoards } from '../src/view/boards.ts';
 import { termOf } from '../src/view/term.ts';
@@ -89,11 +89,46 @@ describe('表', () => {
     expect(got.series[0]?.rows).toEqual([[4, 5, 6]]);
   });
 
-  test('多すぎる行は新しい方から残し、そう書く', () => {
-    const many = Array.from({ length: 5001 }, (_, i) => [i, 'x', 1, true]);
-    const { rows, about } = cut({ ...runs, rows: many });
-    expect([rows.length, rows[0]?.[0]]).toEqual([5000, 5000]);
-    expect(about).toContain('5,001 行のうち');
+  /** 1 時間に 10 行ずつ、新しい順 */
+  const hourly = (count: number): Table => ({
+    ...runs,
+    rows: Array.from({ length: count }, (_, i) => [at(i / 10), 'x', 1, true]),
+  });
+
+  test('多すぎる行は新しい方から残し、入れなかった行が期間に入るときだけ、そう言う', () => {
+    const table = cut(hourly(9000));
+    expect(table.rows).toHaveLength(5000);
+    expect(table.rows[0]?.[0]).toBe(at(0));
+    expect(tableAbout(table)).toContain('9,000 行のうち 5,000 行');
+    const notes = (hours: number, query: object = {}): string[] =>
+      answer([table], readQuery({ table: 'runs', ...query }), { term: termOf(NOW, hours), tz: 9 })
+        .notes;
+    // 5,000 行で 500 時間。7 日は全部あり、28 日は途中から無い
+    expect(notes(168)).toEqual([]);
+    expect(notes(672).join('')).toContain('少なく数えている');
+    // その前の 14 日は、途中から無い
+    expect(notes(336, { compare: true }).join('')).toContain('比べていない');
+  });
+
+  test('つないだ表も、いちばん早く切れたリポジトリより前は、そろっていないと言う', () => {
+    const [all] = joined([
+      { repo: 'a/x', tables: [cut(hourly(9000))] },
+      { repo: 'a/y', tables: [{ ...runs, rows: [[at(1), 'y', 1, true]] }] },
+    ]);
+    expect(all?.rows).toHaveLength(5000);
+    expect(all?.lack?.all).toBe(9001);
+    const { notes } = answer(all === undefined ? [] : [all], readQuery({ table: 'runs' }), {
+      term: termOf(NOW, 672),
+      tz: 9,
+    });
+    expect(notes).toHaveLength(1);
+  });
+
+  test('時刻の無い表は、つないで多すぎても、後ろのリポジトリが消えない', () => {
+    const { time: _, ...still } = hourly(4000);
+    const [all] = joined(['a/x', 'a/y'].map((repo) => ({ repo, tables: [still] })));
+    const counts = Map.groupBy(all?.rows ?? [], ([repo]) => repo);
+    expect([...counts.values()].map(({ length }) => length)).toEqual([2500, 2500]);
   });
 });
 

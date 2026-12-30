@@ -1,10 +1,9 @@
 /** PR の表。ボードで絞ったり集計したりする。題名が入るので、内側向けだけ。人の名前は入れない。 */
 import type { Table } from '../bi/table.ts';
 import type { Pull } from '../github/pulls.ts';
-import { round1 } from '../math.ts';
-import { DAY, minutes } from '../time.ts';
+import { minutes } from '../time.ts';
 import { lines } from './shared.ts';
-import { type Field, tableOf } from './tabled.ts';
+import { daysTo, type Field, tableOf } from './tabled.ts';
 import type { Ci, Wait } from './waiting.ts';
 
 export type PullFact = {
@@ -40,7 +39,6 @@ export type OpenFact = PullFact & {
 };
 
 const STATES = { merged: '入った', open: '開いている', closed: '閉じた' } as const;
-const daysTo = (from: number, to: number): number | null => round1(Math.max(0, to - from) / DAY);
 
 const NAMES: readonly Field<PullFact>[] = [
   { id: 'number', title: '番号', type: 'number', of: ({ pull }) => pull.number },

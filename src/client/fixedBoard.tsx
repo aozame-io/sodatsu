@@ -3,7 +3,7 @@ import { Stack, TabPanel, Tabs } from '@najimu/ui/preact';
 import { useState } from 'preact/hooks';
 
 import type { Filter } from '../bi/query.ts';
-import { FIRST, type Ready, readyFor } from '../view/ready.ts';
+import { firstOf, readyFor } from '../view/ready.ts';
 import { BoardBody } from './boardBody.tsx';
 import { useApp } from './context.ts';
 import { Head } from './head.tsx';
@@ -16,13 +16,7 @@ export function FixedBoard({ hash }: { hash: string }) {
   const { screen, view } = useApp();
   /** 見る人が変えた絞り込み。残さず、開いている間だけ効く */
   const [narrowing, setNarrowing] = useState<Readonly<Record<string, readonly Filter[]>>>({});
-  const first: Ready = {
-    id: FIRST,
-    name: '状況',
-    about: 'いま何が変わったかと、いつも見る数字。',
-    panels: view.panels,
-    ...(view.filters === undefined ? {} : { filters: view.filters }),
-  };
+  const first = firstOf(view);
   const all = [first, ...readyFor(screen.choices, screen.tables)];
   const open = all.find(({ id }) => id === hash.split('/')[1]) ?? first;
   return (
