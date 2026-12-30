@@ -145,7 +145,7 @@ test('表から作るパネルは、その表に行があるときだけ、付�
     readyFor(able, [{ id: 'open-pulls', title: '', about: '', columns: [], rows }])
       .flatMap(({ panels }) => panels.map(({ id }) => id))
       .filter((id) => id.startsWith('data:'));
-  expect(idsOf([['レビュー']])).toEqual(['data:open-pulls']);
+  expect(idsOf([['レビュー']])).toEqual(['data:open-pulls', 'data:open-pulls-age']);
   expect(idsOf([])).toEqual([]);
   expect(idsOf([['レビュー']], { ...choices, rows: false })).toEqual([]);
 });
