@@ -102,15 +102,16 @@ export function Goals() {
   );
 }
 
-export function ConfigFile() {
-  const { screen, view, saveView } = useApp();
+/** いま開いているボードの並びを、view の形で書き出す。書き換えると、そのボードに入る */
+export function ConfigFile({ view, onSave }: { view: View; onSave: (view: View) => void }) {
+  const { screen } = useApp();
   const toast = useToast();
   const [draft, setDraft] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const text = draft ?? viewText(view);
   const apply = (): void => {
     try {
-      saveView(readView(JSON.parse(text), screen.choices));
+      onSave(readView(JSON.parse(text), screen.choices));
       setDraft(null);
       setProblem(null);
       toast('設定のとおりにした');
@@ -133,7 +134,7 @@ export function ConfigFile() {
   return (
     <Stack gap="l">
       <p>
-        画面で変えた形が、そのまま入っている。sodatsu.config.ts の{' '}
+        いま開いているボードの形が、そのまま入っている。sodatsu.config.ts の{' '}
         {screen.repo === null ? 'overview' : 'view'} に貼ると、開いた人みんなの最初の形になる。
       </p>
       <FormField
