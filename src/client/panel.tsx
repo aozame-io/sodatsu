@@ -29,7 +29,7 @@ function MetricPanel({ id }: { id: MetricId }) {
   return (
     <Stack gap="m">
       <Stat
-        label={nameOf(metric, screen.branch)}
+        label={term.name}
         value={put(metric, last.value)}
         change={prev.value === null ? 'その前は数字が無い' : `その前は ${put(metric, prev.value)}`}
         {...(same || last.value === null || prev.value === null
@@ -38,7 +38,7 @@ function MetricPanel({ id }: { id: MetricId }) {
         tone={tone}
         hint={
           met === null || goal === undefined
-            ? `${term.name}の ${show(last.count)}${metric.counter}`
+            ? `数えたのは ${show(last.count)}${metric.counter}`
             : `目標 ${put(metric, goal)}${met ? 'に届いている' : metric.better === 'down' ? 'を越えている' : 'に届いていない'}`
         }
       />
