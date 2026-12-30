@@ -11,15 +11,18 @@ import { UsageError } from './errors.ts';
 import { rec } from './json.ts';
 import { check, writeLive } from './live/write.ts';
 import { type BuildOptions, type Config, open } from './open.ts';
+import { checkSites, ping, record } from './ping.ts';
 import { EXTRA, standard } from './plugins/index.ts';
 import { write } from './write.ts';
 
 const HELP = `使い方: sodatsu build [オプション]   レポートを作る
         sodatsu data [オプション]    取ったデータを、そのままファイルに書き出す
+        sodatsu ping [オプション]    設定の sites を 1 回ずつ確かめて、結果をファイルに足す
 
   --config <ファイル>   設定。省くと sodatsu.config.ts（.mjs、.js）を探す
   --repo <owner/name>   見るリポジトリ。何回でも書ける。設定の repos より優先する
-  --out <フォルダ>      書き出す先（既定 sodatsu-report。data なら sodatsu-data）
+  --out <フォルダ>      書き出す先（既定 sodatsu-report。data なら sodatsu-data）。
+                        ping なら結果を足すファイル（既定は設定の files の uptime）
   --clone <フォルダ>    手元のクローン。行数を数える。見るリポジトリが 1 つのときだけ
   --cache <フォルダ>    閉じた PR の控え（既定 .sodatsu-cache）
   --wait                GitHub の API の回数が尽きたら、戻るまで待って続ける（最長 1 時間ほど）
@@ -35,6 +38,7 @@ const HELP = `使い方: sodatsu build [オプション]   レポートを作る
 
 設定も --repo も無ければ、GITHUB_REPOSITORY（GitHub Actions が入れる）を見る。
 GitHub は gh で読む。gh が無ければ GH_TOKEN か GITHUB_TOKEN を使う。
+ping は GitHub を読まない。サイトが落ちていても、記録できれば 0 で終わる。
 終了コード: 0 書けた、1 書けたが、落ちたプラグインか、取れなかったデータがある、2 書かずに止まった。`;
 
 async function configFile(given: string | undefined): Promise<string | undefined> {
@@ -111,6 +115,36 @@ async function data(
   return complete ? 0 : 1;
 }
 
+async function pings(repos: Config['repos'], out: string | undefined): Promise<number> {
+  const watched = repos.flatMap((repo) =>
+    typeof repo === 'string' || (repo.sites ?? []).length === 0 ? [] : [repo],
+  );
+  if (watched.length === 0) throw new UsageError('設定の sites に、確かめるサイトを書いていない');
+  if (out !== undefined && watched.length > 1)
+    throw new UsageError(
+      '--out は、sites を書いたリポジトリが 1 つのときだけ。複数なら files の uptime に書く',
+    );
+  const files = watched.map(({ files: from }) =>
+    resolve(out ?? from?.uptime ?? 'sodatsu-uptime.jsonl'),
+  );
+  if (new Set(files).size < files.length)
+    throw new UsageError(
+      '同じファイルに、2 つのリポジトリの記録を書こうとしている。files の uptime で分ける',
+    );
+  watched.forEach(({ sites = [] }) => checkSites(sites));
+  await Promise.all(
+    watched.map(async ({ sites = [] }, i) => {
+      const rows = await ping(sites);
+      await record(files[i] ?? '', rows);
+      // 公開の CI のログに出ることがあるので、名前と URL は書かない
+      console.error(
+        `${rows.length} 個を確かめた。落ちているもの ${rows.filter(({ ok }) => !ok).length} 個`,
+      );
+    }),
+  );
+  return 0;
+}
+
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -133,11 +167,12 @@ async function main(): Promise<number> {
     return 0;
   }
   const command = positionals.join(' ');
-  if (command !== 'build' && command !== 'data') {
+  if (!['build', 'data', 'ping'].includes(command)) {
     console.error(HELP);
     return 2;
   }
   const config = await load(await configFile(values.config));
+  if (command === 'ping') return pings(config.repos ?? [], values.out);
   const env = process.env['GITHUB_REPOSITORY'];
   let repos = values.repo ?? config.repos ?? (env === undefined ? [] : [env]);
   if (values.clone !== undefined) {

@@ -42,20 +42,29 @@ export const shownOf = (panel: StatPanel, { label }: Period) => ({
 const card = (title: string, body: ComponentChild): ComponentChild =>
   h(Card, { title, level: 3 }, body);
 
+/** これより短い文は折り返さない。狭い列で 1 文字ずつ縦に並ぶため */
+const SHORT = 14;
+/** 数字や時刻で始まらない文が入る列は、左にそろえる */
+const isWords = (rows: readonly (readonly Cell[])[], i: number): boolean =>
+  rows.some((row) => typeof row[i] === 'string' && !/^[\d#-]/u.test(row[i]));
+
 function table({
   title,
   head,
   rows: body,
   folded,
 }: Extract<Panel, { type: 'table' }>): ComponentChild {
-  const headRow = head.map((text, i) => h('th', { scope: 'col', class: i > 0 ? 'num' : '' }, text));
+  const sides = head.map((_, i) => (i === 0 ? '' : isWords(body, i) ? 'words' : 'num'));
+  const headRow = head.map((text, i) => h('th', { scope: 'col', class: sides[i] }, text));
+  const cellOf = (value: Cell, i: number): ComponentChild => {
+    const text = cell(value);
+    return h('td', { class: `${sides[i]}${text.length <= SHORT ? ' short' : ''}` }, text);
+  };
   const bodyRows = body.map((row) =>
     h(
       'tr',
       null,
-      row.map((value, i) =>
-        i > 0 ? h('td', { class: 'num' }, cell(value)) : h('th', { scope: 'row' }, cell(value)),
-      ),
+      row.map((value, i) => (i > 0 ? cellOf(value, i) : h('th', { scope: 'row' }, cell(value)))),
     ),
   );
   const made = h(Table, {

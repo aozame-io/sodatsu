@@ -105,6 +105,7 @@ function readers(data: Data): Record<Dataset, () => Promise<object[]>> {
     artifacts: () => data.artifacts(),
     tickets: () => data.tickets(),
     incidents: () => data.incidents(),
+    uptime: () => data.uptime(),
   };
 }
 

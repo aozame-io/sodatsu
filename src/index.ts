@@ -11,7 +11,7 @@ export type { ResultsFrom } from './data/source.ts';
 export type * from './data/types.ts';
 export type { Checks } from './github/links.ts';
 export type { FirstTry, Job, Red, Run } from './github/runs.ts';
-export type { Issue, Repo, RepoOptions, Size } from './github/repo.ts';
+export type { Issue, Repo, RepoOptions, Site, Size } from './github/repo.ts';
 export { median, percent, quantile, round1, sum } from './math.ts';
 export { byBucket, inside, type Period, perBucket, type Point, type Span } from './period.ts';
 export {
@@ -42,6 +42,7 @@ export {
   cycleTime,
   delivery,
   dependencies,
+  deployStatus,
   direct,
   fileChanges,
   files,
@@ -66,6 +67,7 @@ export {
   type StandardOptions,
   tests,
   tickets,
+  uptime,
   velocity,
 } from './plugins/index.ts';
 export { type Category, defaultCategories, type Investment, type Kind } from './rules.ts';
