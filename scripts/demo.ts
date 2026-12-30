@@ -26,6 +26,14 @@ const KINDS: readonly Kind[] = [
   { mark: '✅', does: '試す', file: 'tests/flow.test.ts', branch: 'codex/tests' },
 ];
 const THINGS = ['検索', '一覧', '設定', '通知', '支払い', 'ログイン', '画像', '表'];
+const LABELS = ['バグ', '要望', '質問', '文書'];
+/** 開いたままの PR に持たせる、マージできるかと、頼んだレビュー */
+const HELD = [
+  { mergeable: 'dirty' },
+  { mergeable: 'blocked', more: { requested_reviewers: [{ login: 'ben' }] } },
+  { mergeable: 'clean' },
+  { mergeable: 'blocked', draft: true },
+];
 const STEPS = ['型の検査', '試験', '整形'];
 
 /** 0 以上 1 未満の、いつも同じ並びの数 */
@@ -34,6 +42,41 @@ function numbers(seed: number): () => number {
   return () => {
     state = (state * 48_271) % 2_147_483_647;
     return state / 2_147_483_647;
+  };
+}
+
+/** Issue と、その返事。半分くらいは閉じていて、返事の無いものも混ぜる */
+function talks(next: () => number, count: number, days: number): Record<string, object[]> {
+  const issues = Array.from({ length: count }, (_, i) => {
+    const opened = next() * days * 24;
+    const took = next() ** 2 * 200;
+    const closed = opened > took && next() < 0.7 ? opened - took : null;
+    const replied = next() < 0.6 ? opened - Math.min(took, opened) * next() : null;
+    return { number: 1000 + i, opened, closed, replied, label: LABELS[Math.floor(next() * 5)] };
+  }).toSorted((a, b) => a.opened - b.opened);
+  return {
+    issues: issues.map(({ number, opened, closed, replied, label }) => ({
+      number,
+      title: `${THINGS[number % THINGS.length]}について`,
+      state: closed === null ? 'open' : 'closed',
+      state_reason: closed === null ? null : number % 6 === 0 ? 'not_planned' : 'completed',
+      created_at: ago(opened),
+      updated_at: ago(closed ?? replied ?? opened),
+      closed_at: closed === null ? null : ago(closed),
+      user: { login: 'visitor', type: 'User' },
+      author_association: 'NONE',
+      labels: label === undefined ? [] : [{ name: label }],
+      comments: replied === null ? 0 : 1,
+    })),
+    'issues/comments': issues
+      .flatMap(({ number, replied }) => (replied === null ? [] : [{ number, replied }]))
+      .toSorted((a, b) => a.replied - b.replied)
+      .map(({ number, replied }) => ({
+        id: number,
+        user: { login: 'someone', type: 'User' },
+        created_at: ago(replied),
+        issue_url: `https://api.github.com/issues/${number}`,
+      })),
   };
 }
 
@@ -50,10 +93,12 @@ function repo(seed: number, count: number, days: number, broken: number): FakeRe
     const lines = 5 + Math.round(next() ** 2 * 600);
     const active = 120 + Math.round(next() * 3000);
     const byAi = next() < 0.7;
+    // 8 本に 1 本は、開いたまま残す。前からの PR の数字が変わらないように、乱数は引かない
+    const held = i % 8 === 5 ? HELD[Math.floor(i / 8) % HELD.length] : undefined;
     return {
       title: `${kind.mark} ${pick(THINGS)}を${kind.does}`,
       opened,
-      ...(opened > took ? { merged: opened - took } : {}),
+      ...(held ?? (opened > took ? { merged: opened - took } : {})),
       branch: `${kind.branch}-${i + 1}`,
       files: [
         { filename: kind.file, additions: lines, deletions: Math.round(lines * next()) },
@@ -82,10 +127,7 @@ function repo(seed: number, count: number, days: number, broken: number): FakeRe
       created_at: ago(i * 24 + 3),
       workflow_run: { id: i + 1, head_branch: 'main' },
     })),
-    issues: Array.from({ length: Math.ceil(count / 4) }, (_, i) => ({
-      number: 1000 + i,
-      created: next() * days * 24,
-    })),
+    more: talks(numbers(seed + 1), Math.ceil(count / 2), days),
   };
 }
 

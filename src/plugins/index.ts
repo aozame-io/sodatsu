@@ -17,11 +17,13 @@ import { fileChanges } from './fileChanges.ts';
 import { files } from './files.ts';
 import { goals } from './goals.ts';
 import { issues } from './issues.ts';
+import { issueStates } from './issueStates.ts';
 import { type LabelGroups, labels } from './labels.ts';
 import { openPulls } from './openPulls.ts';
 import { outcome } from './outcome.ts';
 import { output } from './output.ts';
 import { people } from './people.ts';
+import { pulls } from './pulls.ts';
 import { releaseContents } from './releaseContents.ts';
 import { requests } from './requests.ts';
 import { review } from './review.ts';
@@ -60,6 +62,7 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: ciTime },
   { plugin: tests },
   { plugin: agentPulls },
+  { plugin: pulls },
   { plugin: openPulls },
   { plugin: stalls },
   { plugin: branches, extra: true },
@@ -71,6 +74,7 @@ const list = ({ ai, labels: groups }: StandardOptions): { plugin: Plugin; extra?
   { plugin: dependencies },
   { plugin: buildSize },
   { plugin: requests },
+  { plugin: issueStates },
   { plugin: issues },
   { plugin: labels(groups), extra: true },
   { plugin: people },
@@ -136,11 +140,13 @@ export {
   files,
   goals,
   issues,
+  issueStates,
   labels,
   openPulls,
   outcome,
   output,
   people,
+  pulls,
   releaseContents,
   requests,
   review,

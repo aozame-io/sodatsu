@@ -34,6 +34,10 @@ export type FakePull = {
   commits?: (string[] | null)[];
   /** PR の CI を 1 回ずつ書く。書くと ci は使わない */
   tries?: FakeTry[];
+  /** 開いている PR の、マージできるか。`dirty`、`blocked` など。省くと分からない */
+  mergeable?: string;
+  /** 一覧の行に足すもの。`requested_reviewers` など */
+  more?: Record<string, unknown>;
 };
 /** first は、やり直す前の 1 回目の結果。書くと、2 回目の回になる */
 export type FakeTry = {
@@ -113,6 +117,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
         merged_by:
           pull.mergedBy === null ? null : { login: 'someone', type: pull.mergedBy ?? 'User' },
         commits: pull.commits?.length ?? 1,
+        mergeable_state: pull.mergeable ?? 'unknown',
       };
     }
     if (at === 'branches') return [];
@@ -141,7 +146,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
             title: p.title,
             draft: p.draft ?? false,
             body: p.body ?? '',
-            head: { ref: p.branch ?? 'work' },
+            head: { ref: p.branch ?? 'work', sha: sha(p.number, (p.commits?.length ?? 1) - 1) },
             labels: (p.labels ?? []).map((label) => ({ name: label })),
             state: p.merged === undefined ? 'open' : 'closed',
             user: { login: p.author ?? 'someone', type: 'User' },
@@ -149,6 +154,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { api: Api; calls: 
             closed_at: p.merged === undefined ? null : ago(p.merged),
             merged_at: p.merged === undefined ? null : ago(p.merged),
             merge_commit_sha: `${name}-merge-${p.number}`,
+            ...p.more,
           }))
           .toReversed(),
         url,
