@@ -1,14 +1,12 @@
 /** 問い合わせ。表のどの行を、どう分けて、何を数えるか。設定ファイルとブラウザに残すので、名前と意味は変えず、足すだけにする。 */
 import type { Value } from './table.ts';
 
-/** over と under はその値を含まず、least と most は含む。has と lacks は、文字を含むか。empty と filled は、値が空か */
+/** over は以上、under は以下。has と lacks は、文字を含むか。in は、並べた値のどれか。empty と filled は、値が空か */
 export const COMPARES = [
   'eq',
   'not',
   'over',
   'under',
-  'least',
-  'most',
   'has',
   'lacks',
   'in',

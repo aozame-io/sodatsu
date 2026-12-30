@@ -1,8 +1,17 @@
 /** 見る人が作ったボード。ブラウザの中に残す。最初から付いてくるボードも、ここで決める。 */
+import type { Filter } from '../bi/query.ts';
+import { readFilters } from '../bi/readQuery.ts';
 import { rec } from '../json.ts';
+import type { Asked } from './asked.ts';
 import { type Choices, fitting, keyOf, type PanelId, type PanelPlace, readPanel } from './view.ts';
 
-export type Board = { id: string; name: string; panels: PanelPlace[] };
+export type Board = {
+  id: string;
+  name: string;
+  panels: PanelPlace[];
+  /** 表から作ったパネル全部に効く絞り込み */
+  filters?: Filter[];
+};
 export type Boards = {
   /** 最後に開いていたボード。次に開いたとき、ここから始める */
   last: string;
@@ -37,15 +46,25 @@ export function readPanels(panels: readonly unknown[], choices: Choices): PanelP
   return read.filter((panel, i) => placeIn(read, keyOf(panel)) === i);
 }
 
+/** 読めない絞り込みは、外して始める */
+function keptFilters(input: unknown): { filters?: Filter[] } {
+  try {
+    const filters = readFilters(input ?? [], 'ボード');
+    return filters.length === 0 ? {} : { filters };
+  } catch {
+    return {};
+  }
+}
+
 /** 残してあったものを読む。いまのレポートに無いパネルは抜き、残りは捨てない */
 export function readBoards(input: unknown, choices: Choices): Boards {
   const { last, own } = rec(input);
   const boards = (Array.isArray(own) ? own : []).flatMap((one): Board[] => {
-    const { id, name, panels } = rec(one);
+    const { id, name, panels, filters } = rec(one);
     // id は URL の # の後ろにも入る
     if (typeof id !== 'string' || !/^[a-z0-9]+$/u.test(id) || id === FIRST) return [];
     if (typeof name !== 'string' || !Array.isArray(panels)) return [];
-    return [{ id, name, panels: readPanels(panels, choices) }];
+    return [{ id, name, panels: readPanels(panels, choices), ...keptFilters(filters) }];
   });
   const unique = boards.filter((one, i) => boards.findIndex(({ id }) => id === one.id) === i);
   return {
@@ -66,7 +85,9 @@ export function keyed(panels: readonly PanelPlace[], panel: PanelPlace): PanelPl
   return key === panel.id ? rest : { ...rest, key };
 }
 export type PanelChange = {
-  [Name in 'title' | 'hours' | 'repo' | 'width' | 'height']?: PanelPlace[Name] | undefined;
+  [Name in 'title' | 'hours' | 'repo' | 'width' | 'height' | keyof Asked]?:
+    | PanelPlace[Name]
+    | undefined;
 } & { id?: PanelId };
 /** 1 つのパネルの設定を変える。undefined を渡したものは、省いた形に戻る */
 export function changePanel(

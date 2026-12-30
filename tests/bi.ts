@@ -9,7 +9,7 @@ const term = {
   prev: [NOW - 14 * DAY, NOW - 7 * DAY],
   before: 'その前の7日',
 } as const;
-export const context = { term, tz: 0 };
+export const context = { term: { ...term, bars: [] }, tz: 0 };
 
 /** 番号、開いた、入った、種類、行数、一発で通った、リポジトリ */
 const PULLS: Value[][] = [

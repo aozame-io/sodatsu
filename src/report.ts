@@ -1,6 +1,7 @@
 /** 作ったレポートの形。 */
 import type { Icon } from '@najimu/icons/preact';
 
+import type { Table } from './bi/table.ts';
 import type { Period } from './period.ts';
 import type { Finding, Panel } from './plugin.ts';
 import type { Digest } from './render/digest.ts';
@@ -32,6 +33,8 @@ export type Page = {
   variants: Variant[];
   /** 触れる見せ方に渡すもの。全部の指標だけのページでは null */
   screen: Screen | null;
+  /** ボードで使う表。公開向けでは空 */
+  tables: Table[];
 };
 export type Report = {
   audience: 'public' | 'internal';

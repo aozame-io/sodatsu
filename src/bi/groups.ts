@@ -1,5 +1,5 @@
 /** 分ける列の値から、組を作る。 */
-import type { Span } from '../period.ts';
+import { inside, type Span } from '../period.ts';
 import { DAY, floor, HOUR, short, stamp } from '../time.ts';
 import type { Group } from './answer.ts';
 import { hourOf, WEEKDAYS, weekdayOf } from './functions.ts';
@@ -57,7 +57,10 @@ function everyFor([from, to]: Span): Step {
   return days <= 190 ? 'week' : 'month';
 }
 
-function byTime(times: readonly number[], every: Every | undefined, tz: number, span?: Span) {
+/** ページで選んだ期間と、ほかのグラフと同じ棒の区切り */
+type Range = { span: Span; bars: readonly Span[] };
+
+function byTime(times: readonly number[], every: Every | undefined, tz: number, range?: Range) {
   if (every === 'weekday')
     return listed(
       WEEKDAYS.map((label, value) => ({ value, label })),
@@ -70,8 +73,9 @@ function byTime(times: readonly number[], every: Every | undefined, tz: number, 
       true,
       (at) => (typeof at === 'number' ? hourOf(at, tz) : null),
     );
+  if (every === undefined && range !== undefined) return byBars(range, tz);
   // 期間があれば、何も無かった所も 0 で並べる。期間は (from, to] なので、始まりちょうどは入らない
-  const [from, to] = span ?? [
+  const [from, to] = range?.span ?? [
     times.reduce((a, b) => Math.min(a, b), Infinity) - 1,
     times.reduce((a, b) => Math.max(a, b), -Infinity),
   ];
@@ -93,6 +97,23 @@ function byTime(times: readonly number[], every: Every | undefined, tz: number, 
     true,
     (value) => (typeof value === 'number' ? stepStart(value, step, tz) : null),
   );
+}
+/** 刻みを選んでいなければ、ページのほかのグラフと同じ区切りにする */
+function byBars({ span: [from, to], bars }: Range, tz: number): Grouping {
+  const spans = bars.filter(([start]) => start >= from && start < to);
+  const isFine = spans.some(([start, end]) => end - start < DAY);
+  return {
+    groups: spans.map(([value, end]) => ({
+      value,
+      to: end,
+      label: short(value, isFine ? 'hour' : 'day', tz),
+    })),
+    ordered: true,
+    placeOf: (at) => {
+      const place = spans.findIndex((bar) => typeof at === 'number' && inside(at, bar));
+      return place === -1 ? undefined : place;
+    },
+  };
 }
 /** 刻みが細かすぎたら、並べきれる粗さにする */
 const fitting = (step: Step, length: number): Step =>
@@ -142,10 +163,10 @@ export function groupingOf(
   values: readonly Value[],
   { every, step }: Pick<Query, 'every' | 'step'>,
   tz: number,
-  span?: Span,
+  range?: Range,
 ): Grouping {
   const digits = values.filter((value) => typeof value === 'number');
-  if (column.type === 'time') return withNone(byTime(digits, every, tz, span), values);
+  if (column.type === 'time') return withNone(byTime(digits, every, tz, range), values);
   if (column.type === 'number') return withNone(byNumber(digits, step, column.unit), values);
   return listed(
     [...new Set(values)].map((value) => ({ value, label: labelOf(value, column, tz) })),

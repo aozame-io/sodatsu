@@ -16,7 +16,7 @@ export type Joined = {
 const joinedId = (table: string, column: string): string => `${table}.${column}`;
 const indexOf = (columns: readonly Column[], id: string, title: string): number => {
   const index = columns.findIndex((column) => column.id === id);
-  if (index === -1) throw new Error(`「${title}」の表に、「${id}」という列は無い`);
+  if (index === -1) throw new Error(`「${title}」に「${id}」という列は無い`);
   return index;
 };
 

@@ -13,7 +13,7 @@ export type Meter = {
   of: (rows: readonly number[]) => number | null;
 };
 
-const HOW_NAMES: Record<How, string> = {
+export const HOW_NAMES: Record<How, string> = {
   count: '件数',
   share: '割合',
   sum: '合計',
@@ -26,7 +26,7 @@ const HOW_NAMES: Record<How, string> = {
   distinct: '種類の数',
 };
 /** その集計を使える列か */
-function suits(how: How, type: Column['type']): boolean {
+export function suits(how: How, type: Column['type']): boolean {
   if (how === 'share') return type === 'flag';
   return how === 'distinct' || type === 'number';
 }

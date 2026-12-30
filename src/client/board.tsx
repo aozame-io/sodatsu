@@ -24,6 +24,7 @@ import {
 } from '@najimu/ui/preact';
 import { useState } from 'preact/hooks';
 
+import type { Filter } from '../bi/query.ts';
 import {
   addBoard,
   type Board,
@@ -45,6 +46,7 @@ import { ConfigFile, Goals, Limits } from './settings.tsx';
 import { TermPicker } from './termPicker.tsx';
 import { useBoards } from './useBoards.ts';
 
+const NO_FILTERS: readonly Filter[] = [];
 const go = (id: string): void => {
   location.hash = `board/${id}`;
 };
@@ -61,13 +63,15 @@ export function BoardView({ hash }: { hash: string }) {
     name: '状況',
     about: 'いま何が変わったかと、いつも見る数字。',
     panels: view.panels,
+    ...(view.filters === undefined ? {} : { filters: view.filters }),
   };
   const ready = readyFor(screen.choices);
   const all: (Board & { about?: string })[] = [
     first,
     ...ready.map((one) => ({
       ...one,
-      panels: boards.own.find(({ id }) => id === one.id)?.panels ?? one.panels,
+      ...boards.own.find(({ id }) => id === one.id),
+      name: one.name,
     })),
     ...boards.own.filter(({ id }) => !isReady(id)),
   ];
@@ -79,14 +83,34 @@ export function BoardView({ hash }: { hash: string }) {
     ? viewText(view) !== viewText(screen.view)
     : boards.own.some(({ id }) => id === open.id);
 
+  /** いま開いているボードを、設定ファイルに書く形で見たもの */
+  const { filters: _, ...common } = view;
+  const shown: View = {
+    ...common,
+    panels: open.panels,
+    ...(open.filters === undefined ? {} : { filters: open.filters }),
+  };
+
   const save = (next: View): void => {
     if (isFirst) {
       saveView(next);
       return;
     }
-    const { panels, ...rest } = next;
-    saveView({ ...rest, panels: view.panels });
-    change((now) => putBoard(now, { id: open.id, name: open.name, panels }));
+    const { panels, filters, ...rest } = next;
+    const { panels: kept, filters: keptFilters } = view;
+    saveView({
+      ...rest,
+      panels: kept,
+      ...(keptFilters === undefined ? {} : { filters: keptFilters }),
+    });
+    change((now) =>
+      putBoard(now, {
+        id: open.id,
+        name: open.name,
+        panels,
+        ...(filters === undefined ? {} : { filters }),
+      }),
+    );
   };
   const make = (board: Board): void => {
     change((now) => addBoard(now, board));
@@ -159,8 +183,7 @@ export function BoardView({ hash }: { hash: string }) {
               value={open.name}
               onSave={(text) => {
                 const name = text.trim().slice(0, NAME_LIMIT);
-                if (name !== '')
-                  change((now) => putBoard(now, { id: open.id, name, panels: open.panels }));
+                if (name !== '') change((now) => putBoard(now, { ...open, name }));
               }}
             />
           ) : null}
@@ -201,7 +224,12 @@ export function BoardView({ hash }: { hash: string }) {
             name={open.name}
             panels={open.panels}
             editing={editing}
-            onChange={(panels) => save({ ...view, panels: [...panels] })}
+            filters={open.filters ?? NO_FILTERS}
+            onChange={(panels) => save({ ...shown, panels: [...panels] })}
+            onFilters={(filters) => {
+              const { filters: _old, ...rest } = shown;
+              save(filters.length === 0 ? rest : { ...rest, filters });
+            }}
           />
         </Stack>
       </TabPanel>
@@ -228,7 +256,7 @@ export function BoardView({ hash }: { hash: string }) {
         </Stack>
       </Drawer>
       <Drawer id="config" side="bottom" title="設定ファイル" closeLabel="閉じる">
-        <ConfigFile view={{ ...view, panels: open.panels }} onSave={save} />
+        <ConfigFile view={shown} onSave={save} />
       </Drawer>
     </Stack>
   );

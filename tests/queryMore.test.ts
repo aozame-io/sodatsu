@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
+import { answer } from '../src/bi/answer.ts';
 import { formulaOf } from '../src/bi/formula.ts';
 import type { Query } from '../src/bi/query.ts';
 import { readQuery } from '../src/bi/readQuery.ts';
-import { answer } from '../src/bi/run.ts';
 import { context, pulls, runs } from './bi.ts';
 
 const ask = (query: Query) => answer([pulls, runs], query, context);

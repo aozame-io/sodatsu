@@ -1,3 +1,4 @@
+import type { Table } from '../bi/table.ts';
 import { type Period, startOf } from '../period.ts';
 /**
  * 画面に渡すもの。公開向けでは、数えた後の数字だけを渡す。PR の題名と 1 本ごとの時刻は、
@@ -36,6 +37,8 @@ export type Screen = Counted & {
   rows: Rows | null;
   /** まとめのページで、リポジトリごとの数字。1 本ずつの行は、まとめの rows にだけ入れる */
   members: (Screen & { repo: string })[];
+  /** ボードで使う表。公開向けでは空。まとめでは、全部のリポジトリをつないだもの */
+  tables: Table[];
 };
 
 /** 選べる「直近」の長さ（時間）。1 日より短いと、たまたまの差しか見えないので並べない */
@@ -92,6 +95,7 @@ export function screenOf(
   sections: readonly Pick<Section, 'plugin' | 'group'>[],
   notes: number,
   members: Screen['members'] = [],
+  tables: Table[] = [],
 ): Screen {
   const windows = windowsOf(period, view, choices);
   const own = METRICS.map((metric) => titleOf(metric, rows.branch));
@@ -133,5 +137,6 @@ export function screenOf(
     notes,
     rows: choices.rows ? rows : null,
     members,
+    tables: choices.rows ? tables : [],
   };
 }

@@ -3,6 +3,7 @@ import { BarList, Sparkline } from '@najimu/charts/preact';
 import { Link, List, Muted, Stack, Stat } from '@najimu/ui/preact';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 
+import type { Filter } from '../bi/query.ts';
 import { ENOUGH } from '../findings.ts';
 import { compare, compareAll } from '../view/compare.ts';
 import { rowsIn } from '../view/merge.ts';
@@ -10,11 +11,13 @@ import { metricOf, type MetricId, put, show, titleOf as nameOf } from '../view/m
 import { termOf } from '../view/term.ts';
 import type { PanelId, PanelPlace } from '../view/view.ts';
 import { AppContext, useApp, useRepoName } from './context.ts';
+import { DataPanel } from './dataPanel.tsx';
 import { byDays } from './paceWords.ts';
 import { chartOf, reposOf, isMetric, pluginOf } from './panelNames.tsx';
 import { HalfBars, PullList, ToneBadge } from './parts.tsx';
 import { copyOf } from './sections.ts';
 import { countIn } from './term.ts';
+import { TextPanel } from './textPanel.tsx';
 
 function MetricPanel({ id }: { id: MetricId }) {
   const { screen, view, term } = useApp();
@@ -191,7 +194,16 @@ function Body({ id }: { id: PanelId }) {
 }
 
 /** このパネルだけの期間とリポジトリがあれば、それで数えたものとして中身を出す */
-export function Panel({ panel: { id, hours, repo } }: { panel: PanelPlace }) {
+export function Panel({
+  panel,
+  filters,
+  onNarrow,
+}: {
+  panel: PanelPlace;
+  filters: readonly Filter[];
+  onNarrow?: (filters: Filter[]) => void;
+}) {
+  const { id, hours, repo, query, text } = panel;
   const app = useApp();
   const { screen, term } = app;
   const scoped = useMemo(() => {
@@ -201,12 +213,18 @@ export function Panel({ panel: { id, hours, repo } }: { panel: PanelPlace }) {
     if (repo === undefined) return { ...app, screen: all, term: own };
     const member = all.members.find((one) => one.repo === repo);
     const rows = all.rows === null ? null : rowsIn(all.rows, repo);
-    return member === undefined ? null : { ...app, screen: { ...member, rows }, term: own };
+    return member === undefined
+      ? null
+      : { ...app, screen: { ...member, rows, tables: all.tables }, term: own };
   }, [app, screen, term, hours, repo]);
   if (scoped === null) return <Muted>「{repo}」は、いまのレポートに無い</Muted>;
   return (
     <AppContext.Provider value={scoped}>
-      <Body id={id} />
+      {text === undefined ? null : <TextPanel text={text} />}
+      {query === undefined ? null : (
+        <DataPanel query={query} panel={panel} filters={filters} onNarrow={onNarrow} />
+      )}
+      {text === undefined && query === undefined ? <Body id={id} /> : null}
     </AppContext.Provider>
   );
 }

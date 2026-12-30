@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import { answer } from '../src/bi/answer.ts';
 import type { Query } from '../src/bi/query.ts';
-import { answer } from '../src/bi/run.ts';
 import { DAY } from '../src/time.ts';
 import { context, NOW, pulls, runs } from './bi.ts';
 
@@ -17,12 +17,12 @@ const lines = { how: 'sum', column: 'lines' } as const;
 
 describe('集計', () => {
   test('分けなければ、期間に合った行から 1 つの数を出す', () => {
-    expect(pairs({ measure: count })).toEqual([['全部', 4]]);
-    expect(pairs({ measure: lines })).toEqual([['全部', 460]]);
-    expect(pairs({ measure: { how: 'mean', column: 'lines' } })).toEqual([['全部', 115]]);
-    expect(pairs({ measure: { how: 'median', column: 'lines' } })).toEqual([['全部', 70]]);
-    expect(pairs({ measure: { how: 'max', column: 'lines' } })).toEqual([['全部', 300]]);
-    expect(pairs({ measure: { how: 'distinct', column: 'kind' } })).toEqual([['全部', 2]]);
+    expect(pairs({ measure: count })).toEqual([['', 4]]);
+    expect(pairs({ measure: lines })).toEqual([['', 460]]);
+    expect(pairs({ measure: { how: 'mean', column: 'lines' } })).toEqual([['', 115]]);
+    expect(pairs({ measure: { how: 'median', column: 'lines' } })).toEqual([['', 70]]);
+    expect(pairs({ measure: { how: 'max', column: 'lines' } })).toEqual([['', 300]]);
+    expect(pairs({ measure: { how: 'distinct', column: 'kind' } })).toEqual([['', 2]]);
   });
   test('割合は、分からない行を分母に入れない', () => {
     expect(ask({ measure: { how: 'share', column: 'passed' } })).toMatchObject({
@@ -32,15 +32,13 @@ describe('集計', () => {
   });
   test('1 行も無ければ、件数と合計は 0、中央値は空にする', () => {
     const filters = [{ column: 'kind', is: 'eq', value: '無い種類' }] as const;
-    expect(pairs({ measure: count, filters })).toEqual([['全部', 0]]);
-    expect(pairs({ measure: lines, filters })).toEqual([['全部', 0]]);
-    expect(pairs({ measure: { how: 'median', column: 'lines' }, filters })).toEqual([
-      ['全部', null],
-    ]);
+    expect(pairs({ measure: count, filters })).toEqual([['', 0]]);
+    expect(pairs({ measure: lines, filters })).toEqual([['', 0]]);
+    expect(pairs({ measure: { how: 'median', column: 'lines' }, filters })).toEqual([['', null]]);
   });
   test('期間を見ない、ほかの時刻の列で見る', () => {
-    expect(pairs({ measure: count, time: null })).toEqual([['全部', 7]]);
-    expect(pairs({ measure: count, time: 'created' })).toEqual([['全部', 5]]);
+    expect(pairs({ measure: count, time: null })).toEqual([['', 7]]);
+    expect(pairs({ measure: count, time: 'created' })).toEqual([['', 5]]);
   });
   test('掘り下げの行の番号は、元の表の行を指す', () => {
     const { series, from, groups } = ask({ measure: count, by: 'kind' });
@@ -156,16 +154,16 @@ describe('その前の期間', () => {
 describe('絞り込み', () => {
   test('ボード全体の絞り込みは、同じ列のある表にだけ効く', () => {
     const filters = [{ column: 'kind', is: 'eq', value: '直し' }] as const;
-    expect(pairs({ measure: count }, { filters })).toEqual([['全部', 2]]);
+    expect(pairs({ measure: count }, { filters })).toEqual([['', 2]]);
     const found = answer([pulls, runs], { table: 'runs', measure: count }, { ...context, filters });
     expect(found.count).toBe(5);
   });
   test('種類の違う値の絞り込みは、効かせない', () => {
     const filters = [{ column: 'number', is: 'eq', value: '1' }] as const;
-    expect(pairs({ measure: count }, { filters })).toEqual([['全部', 4]]);
+    expect(pairs({ measure: count }, { filters })).toEqual([['', 4]]);
   });
   test('リポジトリで絞る', () => {
-    expect(pairs({ measure: count }, { repo: 'a/y' })).toEqual([['全部', 1]]);
+    expect(pairs({ measure: count }, { repo: 'a/y' })).toEqual([['', 1]]);
   });
   test('含む、含まない、どれか、空、以上、以下', () => {
     const by = (filter: NonNullable<Query['filters']>[number]) =>
@@ -174,9 +172,8 @@ describe('絞り込み', () => {
     expect(by({ column: 'kind', is: 'lacks', value: '機' })).toBe(4);
     expect(by({ column: 'kind', is: 'in', value: ['直し', '文書'] })).toBe(4);
     expect(by({ column: 'passed', is: 'empty' })).toBe(2);
-    expect(by({ column: 'lines', is: 'least', value: 300 })).toBe(2);
-    expect(by({ column: 'lines', is: 'over', value: 300 })).toBe(1);
-    expect(by({ column: 'lines', is: 'most', value: 20 })).toBe(2);
+    expect(by({ column: 'lines', is: 'over', value: 300 })).toBe(2);
+    expect(by({ column: 'lines', is: 'under', value: 20 })).toBe(2);
   });
   test('無い列で絞ると、黙って全部を数えずに断る', () => {
     expect(() =>

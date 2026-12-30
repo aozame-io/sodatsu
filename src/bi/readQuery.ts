@@ -61,7 +61,9 @@ function readFilter(input: unknown): Filter {
     throw new Error('filters の value は、文字、数、true、false、null のどれかにする');
   return { column: id, is: how, value };
 }
-const readFilters = (input: unknown): Filter[] => listOf(input, 'filters', readFilter);
+/** where は、間違いを知らせる文に書く場所の名前 */
+export const readFilters = (input: unknown, where: string): Filter[] =>
+  listOf(input, `${where} の filters`, readFilter);
 
 function readMeasure(input: unknown): Measure {
   const { how, column, title } = keysOf(input, 'measure', ['how', 'column', 'title']);
@@ -133,7 +135,7 @@ export function readQuery(input: unknown): Query {
     ...part('every', (value) => oneOf(value, EVERIES, 'query の every')),
     ...(step === undefined ? {} : { step }),
     ...part('split', (value) => text(value, 'query の split')),
-    ...part('filters', readFilters),
+    ...part('filters', (value) => readFilters(value, 'query')),
     ...part('fields', (value) => listOf(value, 'fields', readField)),
     ...part('join', readJoin),
     ...part('order', (value) => oneOf(value, ORDERS, 'query の order')),
