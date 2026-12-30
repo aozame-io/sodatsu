@@ -166,7 +166,7 @@ export const releaseContents = definePlugin<Data>({
         value: told ? fixes(near) : null,
         unit: '%',
         hint: told
-          ? `その間に入った PR ${near.length} 本のうち。それ以外の時間は ${fixes(far) ?? '—'}%（${far.length} 本）`
+          ? `その間に入った PR ${near.length} 本のうち。${far.length === 0 ? 'それ以外の時間に入った PR は無い' : `それ以外の時間は ${fixes(far)}%（${far.length} 本）`}`
           : UNTOLD,
       },
       {
