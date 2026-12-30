@@ -5,10 +5,10 @@
     "": {
       "name": "sodatsu",
       "dependencies": {
-        "@najimu/charts": "0.2.0",
-        "@najimu/dashboard": "0.2.0",
-        "@najimu/icons": "0.2.0",
-        "@najimu/ui": "0.2.0",
+        "@najimu/charts": "0.2.1-alpha.2",
+        "@najimu/dashboard": "0.2.1-alpha.2",
+        "@najimu/icons": "0.2.1-alpha.2",
+        "@najimu/ui": "0.2.1-alpha.2",
         "preact": "^11.3.0",
         "preact-render-to-string": "^6.8.4",
       },
@@ -50,17 +50,17 @@
 
     "@emnapi/wasi-threads": ["@emnapi/wasi-threads@2.2.0", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw=="],
 
-    "@najimu/charts": ["@najimu/charts@0.2.0", "", { "dependencies": { "@najimu/core": "0.2.0", "@najimu/theme": "0.2.0" }, "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-rA1gFGS1Zbp7BreT+vKftaiwKcVi9WmoLSBIGNK+Jop/zg0bcGgUH5Eqcv+VK3iVOjhil9ETqFa/pQlEvcGcsg=="],
+    "@najimu/charts": ["@najimu/charts@0.2.1-alpha.2", "", { "dependencies": { "@najimu/core": "0.2.1-alpha.2", "@najimu/theme": "0.2.1-alpha.2" }, "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-uDs5cietsU4CBMBVDhT1ZtFdpt2PPxF3YTh9itJOiug9mmHNUB6c+l4+CvMI4ktUukW5+/aOEsZEB45kniMcng=="],
 
-    "@najimu/core": ["@najimu/core@0.2.0", "", { "dependencies": { "@najimu/theme": "0.2.0" }, "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-nT1K3rPeHSsDSIhX70e82cVFKgbm32yfbHcLjWtR5xcMnkyVFak4eXqcPqMBVRc8GojZmHq+bqVgLieYa8LkZw=="],
+    "@najimu/core": ["@najimu/core@0.2.1-alpha.2", "", { "dependencies": { "@najimu/theme": "0.2.1-alpha.2" }, "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-eL2Vz/u3cKjlJj9io1fgO0zcOIXnluAu0XmKPKvhPFGt8LlcMWOQ95CJtbDK5+D/xfZuNhFMtkN2NxaOXjVthg=="],
 
-    "@najimu/dashboard": ["@najimu/dashboard@0.2.0", "", { "dependencies": { "@najimu/core": "0.2.0", "@najimu/theme": "0.2.0", "@najimu/ui": "0.2.0" }, "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-duLb+ewcRoXd+iZHxdKkB8YiXJOPbWo8rjSbPs9S0kAFhQEIKpl2FewMkZX5/2Bra77a0uJuhB7FDUwIU0e6Ww=="],
+    "@najimu/dashboard": ["@najimu/dashboard@0.2.1-alpha.2", "", { "dependencies": { "@najimu/core": "0.2.1-alpha.2", "@najimu/theme": "0.2.1-alpha.2", "@najimu/ui": "0.2.1-alpha.2" }, "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-s1WpCBcC2vzQEY/S62agPwVs7ebdfVf7HseyD7qAlbOcHxuOnvOvfTh+vP/n2pZTnOpj9RN3ald45n5CpXlN5g=="],
 
-    "@najimu/icons": ["@najimu/icons@0.2.0", "", { "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-tIl+205HqXc3OA/wl9iO9UdGwHjDS0fQN/mz+RQ57tF+IwVlOMOzi06FjaAp81IJVn79xzOuUReUW0+Zn39rqg=="],
+    "@najimu/icons": ["@najimu/icons@0.2.1-alpha.2", "", { "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-uEfQkEjg/seQeL6KKQkyeZbUmv90o9k8lvGFqKCRO6NFn5MJCEsUt2EjCt/0fHV96RPo7iuSFG4Jbn2oDBv9Dg=="],
 
-    "@najimu/theme": ["@najimu/theme@0.2.0", "", {}, "sha512-+99htqVtVwxUCyXJZFSwHHnoX/aXQUKwpVxByBwByB73B2DBkYAoCMKzXYjO5zHvRSQnE8jEn6jMBN7i3Xq2+g=="],
+    "@najimu/theme": ["@najimu/theme@0.2.1-alpha.2", "", {}, "sha512-NNwnNT8wGdXw5oznTrutHaD3G/NXMR2ZIYSLCT8NmlCZ3lX2qpb3Fw2WgPDdI1SNdUHcE5ICcQM1IvUf4G8CDQ=="],
 
-    "@najimu/ui": ["@najimu/ui@0.2.0", "", { "dependencies": { "@najimu/core": "0.2.0", "@najimu/theme": "0.2.0" }, "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-eWE1iuffoCki33GoYmC4eVzriIYY/tMCr3G95M9ry9gwID64kR/YHkDb+Pq5QjIQ5VUEMI/xLOqq4FhdXFHDKg=="],
+    "@najimu/ui": ["@najimu/ui@0.2.1-alpha.2", "", { "dependencies": { "@najimu/core": "0.2.1-alpha.2", "@najimu/theme": "0.2.1-alpha.2" }, "peerDependencies": { "hono": ">=5", "preact": ">=11", "react": ">=19" }, "optionalPeers": ["hono", "preact", "react"] }, "sha512-s+km9uXqHQP2kQfTJ2fBLAgqQ+auRk7ARlSnLLsd6KN/l0Epu8MTK3HNcAPFp8KJ/n1DDm2Wn24ToFyTHnna/g=="],
 
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.2.7", "", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3", "@emnapi/runtime": "^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3" } }, "sha512-zJccwplOAbgfZju95IUHazLnx9RAPtPN2YGJXI6UbrgeaR9QfPjGrQL6ERkSAtnVCA4Q+83ApGyaX5zdpCaKkQ=="],
 
