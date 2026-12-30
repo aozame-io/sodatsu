@@ -1,0 +1,157 @@
+/** 軸のある見せ方。折れ線、面、棒、積み上げ、割合の棒。 */
+import {
+  BarChart,
+  type ChartMark,
+  type ChartRow,
+  type ChartSeries,
+  LineChart,
+} from '@najimu/charts/preact';
+
+import {
+  averageOf,
+  beside,
+  fewSeries,
+  isTime,
+  REST,
+  rowsAt,
+  stepOf,
+  trendOf,
+} from '../bi/shape.ts';
+import { levelOf, type LookStyle } from '../bi/style.ts';
+import { type DrawProps, GREY, heightOf, TONE_COLOR } from './lookParts.ts';
+
+const keyOf = (i: number): string => `s${i}`;
+const marksOf = (
+  { goal }: LookStyle,
+  write: (value: number) => string,
+  step: number,
+): ChartMark[] =>
+  goal === undefined ? [] : [{ value: goal / step, label: `目標 ${write(goal)}` }];
+
+type Extra = { key: string; label: string; values: (number | null)[] };
+const dashed = ({ key, label }: Extra): ChartSeries => ({ key, label, dashed: true });
+
+function frameOf({ answer, title, write, style, onOpen }: DrawProps, extras: readonly Extra[]) {
+  const { groups, series, by, unit } = answer;
+  const step = stepOf(unit, [
+    ...series.flatMap(({ values }) => values),
+    ...extras.flatMap(({ values }) => values),
+    style.goal ?? null,
+  ]);
+  const scaled = (value: number | null | undefined): number | null =>
+    typeof value === 'number' ? value / step : null;
+  return {
+    label: title,
+    data: groups.map(({ label }, i): ChartRow => ({
+      at: i,
+      label,
+      ...Object.fromEntries(series.map(({ values }, k) => [keyOf(k), scaled(values[i])])),
+      ...Object.fromEntries(extras.map(({ key, values }) => [key, scaled(values[i])])),
+    })),
+    x: 'label',
+    xLabel: by?.title ?? '',
+    series: series.map(({ label }, k): ChartSeries => ({
+      key: keyOf(k),
+      label: series.length === 1 ? title : label,
+      ...(label === REST && series.length > 1 ? { color: GREY } : {}),
+    })),
+    format: (value: number) => write(value * step),
+    marks: marksOf(style, write, step),
+    height: heightOf(style),
+    ...(style.min === undefined ? {} : { min: style.min / step }),
+    ...(style.max === undefined ? {} : { max: style.max / step }),
+    ...(onOpen === undefined
+      ? {}
+      : {
+          onOpen: ({ at }: ChartRow) => {
+            if (typeof at === 'number') onOpen(rowsAt(answer, at));
+          },
+        }),
+  };
+}
+
+/** 重ねる線は、線が 1 本のときだけ。何本もあると、どの線のものか分からない */
+function extrasOf({ answer, before, style }: DrawProps): Extra[] {
+  const [only] = answer.series;
+  if (only === undefined || answer.series.length > 1) return [];
+  const [last] = before?.series ?? [];
+  const values =
+    last === undefined || !isTime(answer) ? null : beside(last.values, answer.groups.length);
+  const trend = style.trend === true ? trendOf(only.values) : null;
+  return [
+    ...(values === null || values.every((value) => value === null)
+      ? []
+      : [
+          {
+            key: 'before',
+            label: 'その前の期間',
+            values,
+          },
+        ]),
+    ...(style.average === undefined
+      ? []
+      : [
+          {
+            key: 'average',
+            label: `${style.average}個ずつの平均`,
+            values: averageOf(only.values, style.average),
+          },
+        ]),
+    ...(trend === null ? [] : [{ key: 'trend', label: '傾き', values: trend }]),
+  ];
+}
+
+export function Line({ area = false, ...given }: DrawProps & { area?: boolean }) {
+  const props = { ...given, answer: fewSeries(given.answer, given.adds) };
+  const extras = extrasOf(props);
+  const frame = frameOf(props, extras);
+  return <LineChart {...frame} area={area} series={[...frame.series, ...extras.map(dashed)]} />;
+}
+
+export function Bar({ stacked = false, ...given }: DrawProps & { stacked?: boolean | 'share' }) {
+  const props = { ...given, answer: fewSeries(given.answer, given.adds) };
+  const { answer, style, write } = props;
+  const [last] =
+    stacked === false && answer.series.length === 1 ? (props.before?.series ?? []) : [];
+  const extras =
+    last?.values.length === answer.groups.length
+      ? [{ key: 'before', label: 'その前の期間', values: last.values }]
+      : [];
+  const plain = frameOf(props, extras);
+  const frame = {
+    ...plain,
+    series: [
+      ...extras.map(({ key, label }): ChartSeries => ({ key, label, color: GREY })),
+      ...plain.series,
+    ],
+  };
+  if (stacked === 'share') {
+    // 縦の軸は 0 から 1 までの割合になるので、数字で決めた目標と端は使えない
+    const { min: _min, max: _max, ...rest } = frame;
+    return <BarChart {...rest} marks={[]} stacked="share" />;
+  }
+  const [only, ...others] = frame.series;
+  const { levels = [] } = style;
+  if (only === undefined || others.length > 0 || levels.length === 0)
+    return <BarChart {...frame} stacked={stacked} />;
+  // 段の言葉は、凡例と、乗せたときの数字と、表に出る
+  return (
+    <BarChart
+      {...frame}
+      data={frame.data.map((row, i) => {
+        const level = levelOf(levels, answer.series[0]?.values[i] ?? null);
+        return level === null ? row : { ...row, color: TONE_COLOR[level.tone] };
+      })}
+      series={[
+        {
+          ...only,
+          rowColor: 'color',
+          rowColors: levels.map(({ from, label, tone }) => ({
+            color: TONE_COLOR[tone],
+            label: `${label}（${write(from)}から）`,
+          })),
+        },
+      ]}
+    />
+  );
+}

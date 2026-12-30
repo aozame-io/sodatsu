@@ -15,7 +15,7 @@ export type Asked = {
   /** text: のパネルの文章 */
   text?: string;
 };
-const TEXT_LIMIT = 4000;
+export const TEXT_LIMIT = 4000;
 
 export const isOwn = (id: unknown): id is OwnId =>
   typeof id === 'string' && /^(?:data|text):./u.test(id);

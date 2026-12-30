@@ -9,9 +9,18 @@ export type Answer = {
   unit: string;
   /** 何ごとに分けたか。分けていなければ null */
   by: Column | null;
-  groups: { value: Value; label: string }[];
+  /** rest は、あふれた組をまとめたもの */
+  groups: { value: Value; label: string; rest?: true }[];
   /** split が無ければ 1 本。rows は、groups ごとの、元の表の行の番号。中の行まで見るのに使う */
-  series: { label: string; values: (number | null)[]; rows: number[][] }[];
+  series: {
+    label: string;
+    values: (number | null)[];
+    rows: number[][];
+    /** 系列で単位が違うとき */
+    unit?: string;
+    /** その前の期間の系列 */
+    before?: true;
+  }[];
 };
 
 const LIMIT = 20;

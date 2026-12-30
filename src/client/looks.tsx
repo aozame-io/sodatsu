@@ -1,92 +1,81 @@
-/** 答えの見せ方。グラフや表の種類を足すときは、src/bi/look.ts に名前を、ここに描く部品を書く。 */
-import { BarChart, LineChart } from '@najimu/charts/preact';
-import { Muted, Stat, Table as Grid } from '@najimu/ui/preact';
+/** 答えを、選んだ見せ方で描く。合わない組み合わせでは、間違って読めるグラフを出さずに、理由を言う。 */
+import { Muted, Notice, Stack } from '@najimu/ui/preact';
+import type { ComponentChildren } from 'preact';
 
-import type { Answer } from '../bi/answer.ts';
-import type { LookId } from '../bi/look.ts';
-import type { Query } from '../bi/query.ts';
-import type { Table } from '../bi/table.ts';
-import { amountText } from '../units.ts';
+import { type LookId, lookOf, seenOf } from '../bi/look.ts';
+import { apart, arranged, canAdd, isTime, writerOf } from '../bi/shape.ts';
+import { styleFrom } from '../bi/style.ts';
+import { Bar, Line } from './lookCharts.tsx';
+import { Dial, One } from './lookNumbers.tsx';
+import type { DrawProps, LookProps } from './lookParts.ts';
+import { Points, Spread } from './lookPoints.tsx';
+import { Areas, Donut, Heat, Rank, Steps } from './lookShares.tsx';
+import { Grid, RawRows } from './lookTables.tsx';
 
-export type LookProps = {
-  look: LookId;
-  /** 足してよい数か（件数か、中央値や割合か）は、measure.how で分かる */
-  query: Query;
-  answer: Answer;
-  /** その前の期間の答え。「いまの状態」の表では無い */
-  before?: Answer;
-  /** 答えの rows の番号が指す、元の表 */
-  source?: { table: Table };
-  style?: Readonly<Record<string, unknown>>;
-  title: string;
-  /** 押した所の、元の表の行の番号 */
-  onOpen?: (rows: readonly number[]) => void;
+type Draw = (props: DrawProps & Pick<LookProps, 'query'>) => ComponentChildren;
+const DRAWN: Readonly<Record<LookId, Draw>> = {
+  number: One,
+  gauge: Dial,
+  line: Line,
+  area: (props) => <Line {...props} area />,
+  bar: Bar,
+  stacked: (props) => <Bar {...props} stacked />,
+  share: (props) => <Bar {...props} stacked="share" />,
+  rank: Rank,
+  donut: Donut,
+  treemap: Areas,
+  funnel: Steps,
+  heatmap: Heat,
+  histogram: Spread,
+  scatter: Points,
+  table: Grid,
+  rows: RawRows,
 };
 
-const textOf = (value: number | null, unit: string): string =>
-  value === null ? '—' : amountText(value, unit);
-
-function chartOf({ answer: { groups, series, unit }, title }: LookProps) {
-  return {
-    label: title,
-    x: 'group',
-    data: groups.map(({ label }, i) => ({
-      group: label,
-      ...Object.fromEntries(series.map(({ values }, at) => [`s${at}`, values[i] ?? null])),
-    })),
-    series: series.map(({ label }, at) => ({ key: `s${at}`, label })),
-    format: (value: number) => textOf(value, unit),
-  };
-}
-
-function OneNumber({ answer: { series, unit }, before }: LookProps) {
-  const [first] = series;
-  const old = before?.series[0]?.values[0] ?? null;
-  return (
-    <Stat
-      label="全部で"
-      value={textOf(first?.values[0] ?? null, unit)}
-      {...(before === undefined
-        ? {}
-        : { change: old === null ? 'その前は数字が無い' : `その前は ${textOf(old, unit)}` })}
-      hint={`数えたのは ${(first?.rows[0]?.length ?? 0).toLocaleString('ja-JP')}件`}
+export function Look({
+  look,
+  answer: all,
+  before: other,
+  query,
+  source,
+  style: saved,
+  ...rest
+}: LookProps) {
+  // 打っている途中の、言葉の無いしきい値などを抜く
+  const given = styleFrom(saved);
+  const { now: answer } = apart(all);
+  const kind = lookOf(look);
+  const why = kind.whyNot?.(seenOf(answer, query, source !== undefined, given)) ?? null;
+  if (why !== null)
+    return (
+      <Notice tone="warning">
+        この答えは「{kind.title}」では出せない。{why}
+      </Notice>
+    );
+  const adds = canAdd(query);
+  // 前の期間も一緒に並べ替えて、名前と数字がずれないようにする
+  const { now: shown, before } = apart(arranged(all, kind, adds));
+  if (shown.groups.length === 0 && answer.by !== null) return <Muted>まだ数字が無い</Muted>;
+  const left = adds || isTime(answer) ? 0 : answer.groups.length - shown.groups.length;
+  const Drawn = DRAWN[look];
+  const drawn = (
+    <Drawn
+      {...rest}
+      query={query}
+      before={before ?? other}
+      source={source}
+      answer={shown}
+      style={given}
+      adds={adds}
+      write={writerOf(answer, given.digits)}
     />
   );
-}
-
-function Rows({ answer: { by, groups, series, unit }, title }: LookProps) {
-  return (
-    <Grid label={title}>
-      <thead>
-        <tr>
-          <th scope="col">{by?.title ?? ''}</th>
-          {series.map(({ label }) => (
-            <th key={label} scope="col">
-              {label}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {groups.map(({ label }, i) => (
-          <tr key={label}>
-            <th scope="row">{label === '' ? '全部' : label}</th>
-            {series.map((one) => (
-              <td key={one.label}>{textOf(one.values[i] ?? null, unit)}</td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </Grid>
+  return left === 0 ? (
+    drawn
+  ) : (
+    <Stack gap="s">
+      {drawn}
+      <Muted>ほかに {left.toLocaleString('ja-JP')} 個ある</Muted>
+    </Stack>
   );
-}
-
-export function Look(props: LookProps) {
-  const { look, answer } = props;
-  if (answer.series.every(({ rows }) => rows.every((list) => list.length === 0)))
-    return <Muted>この期間に、合う行は無い</Muted>;
-  if (look === 'number') return <OneNumber {...props} />;
-  if (look === 'line') return <LineChart {...chartOf(props)} />;
-  if (look === 'table') return <Rows {...props} />;
-  return <BarChart {...chartOf(props)} />;
 }
