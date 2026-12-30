@@ -41,25 +41,28 @@ export function TermPicker() {
   const { screen, view, saveView, term, days, pickDays } = useApp();
   return (
     <Stack gap="m">
-      <SegmentedControl
-        label="見る期間"
-        items={[
-          ...screen.choices.windows.map((hours) => ({
-            id: String(hours),
-            title: spanName(hours),
-          })),
-          // 公開のレポートには数え終えた数字だけが入っているので、日を変えて数え直せない
-          ...(screen.rows === null ? [] : [{ id: BY_DAY, title: '日付で選ぶ' }]),
-        ]}
-        value={days === null ? String(view.hours) : BY_DAY}
-        onChange={(id) => {
-          if (id === BY_DAY) pickDays(days ?? daysOf(term, screen));
-          else {
-            pickDays(null);
-            saveView({ ...view, hours: Number(id) });
-          }
-        }}
-      />
+      {/* 日付の欄と同じ幅まで伸びないように、行に入れる */}
+      <Stack row>
+        <SegmentedControl
+          label="見る期間"
+          items={[
+            ...screen.choices.windows.map((hours) => ({
+              id: String(hours),
+              title: spanName(hours),
+            })),
+            // 公開のレポートには数え終えた数字だけが入っているので、日を変えて数え直せない
+            ...(screen.rows === null ? [] : [{ id: BY_DAY, title: '日付で選ぶ' }]),
+          ]}
+          value={days === null ? String(view.hours) : BY_DAY}
+          onChange={(id) => {
+            if (id === BY_DAY) pickDays(days ?? daysOf(term, screen));
+            else {
+              pickDays(null);
+              saveView({ ...view, hours: Number(id) });
+            }
+          }}
+        />
+      </Stack>
       {days === null ? null : <DayFields days={days} />}
     </Stack>
   );
