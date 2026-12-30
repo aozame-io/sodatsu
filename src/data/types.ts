@@ -6,6 +6,7 @@ import type { AiWork } from './aiWork.ts';
 
 export type * from './ciTypes.ts';
 export type * from './fileTypes.ts';
+export type * from './uptimeTypes.ts';
 
 /** GitHub のアカウント。AI が人のアカウントで動いていれば、人になる */
 export type Account = { login: string; bot: boolean };
@@ -171,6 +172,9 @@ export type DeploymentData = {
   finishedAt: number | null;
 };
 
+/** 環境ごとの、新しい方から 3 回までのデプロイ。新しい順 */
+export type LatelyData = { environment: string; deployments: DeploymentData[] };
+
 export type TestData = {
   /** クラスか、ファイル。道具によって違う */
   suite: string;
@@ -244,6 +248,7 @@ export const DATASETS = {
   artifacts: 'CI の成果物の大きさ',
   tickets: '課題',
   incidents: '障害',
+  uptime: 'サイトの稼働確認',
 } as const;
 export type Dataset = keyof typeof DATASETS;
 

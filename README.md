@@ -85,6 +85,7 @@ bun run --bun sodatsu data --repo acme/web
 | `deployments.jsonl`                                | GitHub のデプロイの、環境と結果                                                                                                                                       |
 | `results.jsonl`                                    | CI が残したテスト結果とカバレッジ。設定の `results` に書いた場所から読む。[テスト結果とカバレッジ](#テスト結果とカバレッジ)                                           |
 | `files.jsonl`・`artifacts.jsonl`                   | 既定ブランチのファイルの大きさと行数（行数は `clone` があるときだけ）、CI の成果物の大きさ                                                                            |
+| `uptime.jsonl`                                     | 設定の `files` に書いた、サイトの稼働確認の記録。[サイトの稼働](#サイトの稼働)                                                                                        |
 | `tickets.jsonl`・`incidents.jsonl`                 | 設定の `files` に書いた、GitHub の外の課題と障害。[外のデータ](#外のデータ)                                                                                           |
 
 - **省くと読まないもの**: `jobs`・`failures`・`commitFiles` は、CI の 1 回、コミット 1 つごとに API を呼ぶ。`--with jobs,commitFiles` のように書くと読む。要らないものは `--without events,comments` のように外す。
@@ -148,6 +149,7 @@ export default defineConfig({
 | `points`          | 見積もりのラベルを読む正規表現。1 つ目の括弧が数。省くと `points: 3`・`SP 3`・`estimate/3` などを読む                                                                                                                                                                                                                                                             |
 | `results`         | CI が残したテスト結果とカバレッジの場所。省くと読まない。[テスト結果とカバレッジ](#テスト結果とカバレッジ)                                                                                                                                                                                                                                                        |
 | `files`           | GitHub の外の課題と障害のファイルの場所。[外のデータ](#外のデータ)                                                                                                                                                                                                                                                                                                |
+| `sites`           | `sodatsu ping` で確かめるサイト。[サイトの稼働](#サイトの稼働)                                                                                                                                                                                                                                                                                                    |
 | `requests`        | Issue でないもの（チャットなど）が頼みごとのとき、PR の本文から id を取る正規表現と、id ごとの始まりの時刻                                                                                                                                                                                                                                                        |
 
 ## テスト結果とカバレッジ
@@ -245,6 +247,71 @@ jq -c '.issues[] | { id: .key, createdAt: .fields.created, closedAt: .fields.res
   labels: (.fields.labels + [.fields.issuetype.name]) }' jira.json > data/tickets.jsonl
 ```
 
+## サイトの稼働
+
+`sites` に書いた URL を `sodatsu ping` で 1 回ずつ確かめ、結果をファイルに足していく。レポートは、そのファイルを読んで作る。常に動くサーバーは要らない。
+
+```ts
+repos: [
+  {
+    repo: 'acme/web',
+    sites: [
+      { name: 'トップ', url: 'https://example.com/' },
+      { name: 'API', url: 'https://api.example.com/health', contains: 'ok' },
+    ],
+    files: { uptime: 'data/uptime.jsonl' },
+  },
+],
+```
+
+| 名前       | 中身                                                                              |
+| ---------- | --------------------------------------------------------------------------------- |
+| `name`     | レポートに出る名前。公開のレポートにも出る                                        |
+| `url`      | 確かめる URL。レポートにも記録にも書かない                                        |
+| `status`   | 正しい HTTP の番号。省くと 200 番台                                               |
+| `contains` | 答えに入っているはずの文字。番号は 200 でも中身がエラーの画面、というのを見つける |
+
+GitHub Actions で 15 分ごとに確かめる例。記録は Actions のキャッシュに持ち越す。
+
+```yaml
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+concurrency: sodatsu-ping # 同時に動くと、片方の記録が消える
+steps:
+  # チェックアウトと bun install は「CI で作る」と同じ
+  - uses: actions/cache/restore@v6
+    with:
+      path: data/uptime.jsonl
+      key: sodatsu-uptime-${{ github.run_id }}
+      restore-keys: sodatsu-uptime-
+  - run: bun run --bun sodatsu ping
+  - uses: actions/cache/save@v6
+    with:
+      path: data/uptime.jsonl
+      key: sodatsu-uptime-${{ github.run_id }}
+```
+
+レポートを作るワークフローでも、同じ `restore` を `sodatsu build` の前に置く。この例は、GitHub Actions で動かして試してはいない。
+
+- **すぐには気づけない**: GitHub の定期の回は、遅れたり、抜けたりする。落ちたらすぐ知りたいサイトには、専用の監視の道具を使い、その結果を下の形で読ませる。
+- **割合は、確かめた回のうちの数**: 確かめていない間に落ちて戻ったものは入らない。動いていた時間の割合（稼働率）ではない。
+- **落ちた、の決め方**: 10 秒答えが無いか、番号か中身が違えば、3 秒待ってもう一度確かめる。2 回とも駄目なら落ちたと書く。落ちていた長さは、落ちた回から、次に通った回まで。
+- **記録が途切れたら**: いつもの間隔の 3 倍（短くても 2 時間）より長く記録が無ければ、「動いている」ではなく「分からない」と出す。
+
+ほかの監視の道具の結果も、1 行に 1 回分の JSON Lines にすれば読める。`site`、`at`、`ok` が要る。`status`、`ms`、`reason` は省ける。
+
+```json
+{
+  "site": "トップ",
+  "at": "2026-12-24T10:30:00Z",
+  "ok": false,
+  "status": 503,
+  "ms": 120,
+  "reason": "HTTP 503"
+}
+```
+
 ## 指標を選ぶ
 
 ```ts
@@ -274,6 +341,8 @@ plugins: standard({
 | `ci-logs`          | CI が落ちた訳と、ログの要点、違うブランチでくり返し出る失敗          | 内側向けのレポートだけに出す                                   |
 | `ci-workflows`     | ワークフローとジョブごとの通った割合と時間、不安定なジョブ           | 出す                                                           |
 | `ci-status`        | 既定ブランチの CI がいま落ちていないか、いつから落ちたままか         | 出す                                                           |
+| `deploy-status`    | 環境ごとの、いちばん新しいデプロイが出せたか                         | GitHub のデプロイを使っていれば出す                            |
+| `uptime`           | サイトがいま動いているか、落ちていた所、答えが返るまでの時間         | 設定の `files` に `uptime` を書けば出す                        |
 | `tests`            | テストの数と時間、不安定なテスト、カバレッジの推移                   | 設定の `results` を書けば出す                                  |
 | `agent-pulls`      | 一発で通った割合、マージされた割合                                   | 出す                                                           |
 | `pulls`            | 開いている PR が、いま何を待っていて、どれだけ止まっているか         | 出す                                                           |
@@ -428,7 +497,7 @@ permissions:
   pull-requests: read
   actions: read
   issues: read
-  deployments: read # `sodatsu data`、設定の deploys の environment、repo.data.deployments() を使うとき
+  deployments: read # `deploy-status`、`sodatsu data`、設定の deploys の environment、repo.data.deployments() を使うとき
 steps:
   - uses: actions/checkout@v7
   - uses: oven-sh/setup-bun@v2
