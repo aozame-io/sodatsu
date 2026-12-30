@@ -14,6 +14,7 @@ export function reasons(rows: readonly Judged[], doubts: readonly Doubt[]): Pane
   return [
     {
       type: 'table',
+      folded: true,
       title: '何を見て分けたか（全期間）',
       head: ['手がかり', 'PR', '割合（%）'],
       rows: CLUES.flatMap((clue) => {
@@ -23,6 +24,7 @@ export function reasons(rows: readonly Judged[], doubts: readonly Doubt[]): Pane
     },
     {
       type: 'table',
+      folded: true,
       title: `新しい ${newest.length} 本の見分け`,
       head: ['PR', '何のため', '手がかり'],
       rows: newest.map(({ number, purpose, by = '', detail = '' }) => [
