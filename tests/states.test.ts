@@ -117,11 +117,12 @@ test('PR の状態: 開いているものだけを、長く動いていない順
     ],
   });
   expect(rows(got, '開いている PR（')).toEqual([
-    ['#1', 'マージできる', 20, 20, 10],
-    ['#2', 'コンフリクト', 2, 2, 10],
-    ['#3', 'CI が落ちている', 1, 1, 10],
-    ['#5', 'レビューを待っている', 9, 0.5, 10],
+    ['#1', 'マージできる', '20日', '20日', 10],
+    ['#2', 'コンフリクト', '2日', '2日', 10],
+    ['#3', 'CI が落ちている', '24時間', '24時間', 10],
+    ['#5', 'レビューを待っている', '9日', '12時間', 10],
   ]);
+  expect(stat(got, '開いてからの長さ')).toBe(5.5);
   expect(stat(got, 'すぐマージできる PR')).toBe(1);
   expect(stat(got, '止まっている PR')).toBe(1);
   const texts = panelsOf(got).flatMap((panel) => (panel.type === 'text' ? [panel.text] : []));
@@ -175,7 +176,7 @@ describe('Issue の状態', () => {
     const got = await read();
     expect(stat(got, '開いている Issue')).toBe(3);
     expect(stat(got, '返事の無い Issue')).toBe(1);
-    expect(rows(got, '返事の無い Issue')).toEqual([['#12', 1.7, 1.7, 1]]);
+    expect(rows(got, '返事の無い Issue')).toEqual([['#12', '40時間', '40時間', 1]]);
     expect(stat(got, '最初の返事まで')).toBe(4);
   });
 
@@ -202,6 +203,11 @@ describe('Issue の状態', () => {
     const got = await page({ pulls: [{ title: 'a', opened: 4 }] }, issueStates, { issues: [] });
     expect(got.sections).toEqual([]);
   });
+});
+
+test('開いて 1 日に届かない PR だけなら、長さを 0日ではなく時間で出す', async () => {
+  const got = await page({ pulls: [{ title: 'a', opened: 5 }] }, pulls);
+  expect(panelsOf(got)[0]).toMatchObject({ value: 5, unit: '時間' });
 });
 
 test('グラフの区切りは、長い期間でも 60 くらいまでで、境目のものを 1 回だけ数える', () => {

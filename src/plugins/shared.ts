@@ -2,12 +2,12 @@ import { ENOUGH } from '../findings.ts';
 import type { Checks } from '../github/links.ts';
 import type { Pull } from '../github/pulls.ts';
 import type { Repo } from '../github/repo.ts';
-import { median, numbers, percent } from '../math.ts';
+import { median, numbers, percent, round1, roundHours } from '../math.ts';
 import type { Period, Span } from '../period.ts';
 import type { Cell, Panel } from '../plugin.ts';
 import { DAY, floor, HOUR, minutes, short, stamp, steps } from '../time.ts';
 /** 標準のプラグインが一緒に使うもの。 */
-import { amountText } from '../units.ts';
+import { amountText, lengthText } from '../units.ts';
 
 /** 割合や中央値と、それを出すのに数えた数。単位は、列の見出しに書けないとき（短い時間は分にするので）だけ渡す */
 export type Counted = readonly [value: number | null, count: number, unit?: '時間'];
@@ -97,6 +97,15 @@ export function mid(values: readonly number[]): number | null {
 
 export const dayOf = (at: number, tz: number): string =>
   stamp(at, tz).slice(0, 10).replaceAll('-', '/');
+
+/** 表に書く、2 つの時刻の間の長さ。42分、4時間11分、2日6時間 */
+export const spanCell = (from: number, to: number): string =>
+  lengthText(Math.max(0, minutes(from, to)), true);
+/** 長さの数字（ミリ秒）。1 日に届かなければ、0日に見えないように時間で出す */
+export const spanStat = (ms: number | null): { value: number | null; unit: '日' | '時間' } =>
+  ms !== null && ms < DAY
+    ? { value: roundHours(ms / HOUR), unit: '時間' }
+    : { value: ms === null ? null : round1(ms / DAY), unit: '日' };
 
 /** グラフの横に並べる数の上限。長い期間でも、これくらいにまとめる */
 const MOST_TICKS = 60;

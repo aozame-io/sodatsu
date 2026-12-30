@@ -7,7 +7,7 @@ import { inside, type Span } from '../period.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import { DAY, short } from '../time.ts';
 import { closesOf } from './issues.ts';
-import { grid, perRepo } from './shared.ts';
+import { grid, perRepo, spanCell } from './shared.ts';
 
 /** これだけ動きが無ければ、止まっているとみなす（日） */
 const STILL = 30;
@@ -220,11 +220,11 @@ export const issueStates = definePlugin<IssueRow[]>({
           unanswered.length > TOP
             ? `返事の無い Issue（古い順に ${TOP} 件）`
             : '返事の無い Issue（古い順）',
-        head: ['Issue', '開いてから（日）', '動いてから（日）', '直す PR（開いているもの）'],
+        head: ['Issue', '開いてから', '動いてから', '直す PR（開いているもの）'],
         rows: waiting.map(({ number, created, updated, pulls }) => [
           `#${number}`,
-          round1(days(created, now)),
-          round1(days(updated, now)),
+          spanCell(created, now),
+          spanCell(updated, now),
           pulls,
         ]),
       });

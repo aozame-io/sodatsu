@@ -1,15 +1,15 @@
 /** PR の状態。開いている PR が、いま何を待っていて、どれだけ止まっているか。 */
 import { GitPullRequestIcon } from '@najimu/icons/preact';
 
-import { median, round1 } from '../math.ts';
+import { median } from '../math.ts';
 import { definePlugin, type Panel } from '../plugin.ts';
 import type { Weight } from '../rules.ts';
 import { DAY, short } from '../time.ts';
 import { closesOf } from './issues.ts';
-import { lines, perRepo } from './shared.ts';
+import { lines, perRepo, spanCell, spanStat } from './shared.ts';
 import { type Ci, ciOf, verdictOf, type Wait, waitOf, WAITS } from './waiting.ts';
 
-/** これだけ何も起きていなければ、止まっているとみなす（日） */
+/** これだけ何も起きていなければ、止まっているとみなす */
 const STILL = 7;
 /** 表に並べる数 */
 const TOP = 20;
@@ -27,8 +27,6 @@ export type OpenPull = {
   /** 本文で閉じると書いた Issue の数 */
   closes: number;
 };
-
-const ageOf = (at: number, now: number): number => round1(Math.max(0, now - at) / DAY) ?? 0;
 
 export const pulls = definePlugin<OpenPull[]>({
   name: 'pulls',
@@ -83,9 +81,8 @@ export const pulls = definePlugin<OpenPull[]>({
       {
         type: 'stat',
         label: '開いてからの長さ',
-        value: round1(median(open.map(({ created }) => (now - created) / DAY))),
-        unit: '日',
-        hint: `開いている ${open.length} 本の中央値。いちばん長いものは ${Math.max(...open.map(({ created }) => ageOf(created, now)))}日`,
+        ...spanStat(median(open.map(({ created }) => now - created))),
+        hint: `開いている ${open.length} 本の中央値。いちばん長いものは ${spanCell(Math.min(...open.map(({ created }) => created)), now)}`,
       },
       {
         type: 'stat',
@@ -117,12 +114,12 @@ export const pulls = definePlugin<OpenPull[]>({
           open.length > TOP
             ? `開いている PR（長く動いていない順に ${TOP} 本）`
             : '開いている PR（長く動いていない順）',
-        head: ['PR', '待っているもの', '開いてから（日）', '動いてから（日）', '行数'],
+        head: ['PR', '待っているもの', '開いてから', '動いてから', '行数'],
         rows: rows.map((pull) => [
           `#${pull.number}`,
           pull.wait,
-          ageOf(pull.created, now),
-          ageOf(pull.moved, now),
+          spanCell(pull.created, now),
+          spanCell(pull.moved, now),
           pull.lines,
         ]),
       },
