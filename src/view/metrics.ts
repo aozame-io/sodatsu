@@ -70,6 +70,16 @@ export function fell({ fails, brokeMain }: PullRow, branch: string): string {
 const leadOf = (pr: PullRow): number =>
   pr.released === null || pr.firstCommit === null ? 0 : (pr.released - pr.firstCommit) / 60_000;
 
+/** 内訳の呼び方。既定ブランチを、そのリポジトリでの名前で言う */
+export const stateText = (state: string, branch: string): string =>
+  state.replace('既定ブランチ', branch === '既定ブランチ' ? branch : `${branch} `);
+
+/** マージまでの時間と、その半分より多くを使った所 */
+function waited({ wait, spent }: PullRow, branch: string): string {
+  const most = spent.find(({ minutes }) => minutes > wait / 2);
+  return `${long(wait)}${most === undefined ? '' : `（${stateText(most.state, branch)} ${long(most.minutes)}）`}`;
+}
+
 export const METRICS: readonly Metric[] = [
   {
     id: 'firstPass',
@@ -121,7 +131,7 @@ export const METRICS: readonly Metric[] = [
   },
   {
     id: 'wait',
-    title: 'マージ待ち',
+    title: 'マージまでの時間',
     group: '速さ',
     plugin: 'stalls',
     how: 'PR を開いてからマージまでの中央値',
@@ -131,12 +141,12 @@ export const METRICS: readonly Metric[] = [
     better: 'down',
     least: 10,
     of: (rows, span) => middle(during(rows, span).map((pr) => pr.wait)),
-    pullsTitle: '待ちが長かった PR',
+    pullsTitle: '時間がかかった PR',
     pulls: (rows, span) =>
       top(
         during(rows, span),
         (pr) => pr.wait,
-        (pr) => long(pr.wait),
+        (pr) => waited(pr, rows.branch),
       ),
   },
   {

@@ -159,7 +159,7 @@ describe('概要', () => {
     ['slower', 300, 20],
     ['faster', 20, 300],
     ['same', 60, 60],
-  ] as const)('マージ待ちの動きで、%s を決める', (pace, last, prev) => {
+  ] as const)('マージまでの時間の動きで、%s を決める', (pace, last, prev) => {
     expect(from(halves({ wait: last }, { wait: prev })).summary.pace).toBe(pace);
   });
 
@@ -187,7 +187,7 @@ describe('概要', () => {
     expect(from(spread, { hours: 12 }).summary).toMatchObject({ pace: 'unknown', able: 24 });
   });
 
-  test('ほかの数字は、マージ待ちのほか全部を、悪くなったものから並べる。気づきも同じ', () => {
+  test('ほかの数字は、マージまでの時間のほか全部を、悪くなったものから並べる。気づきも同じ', () => {
     const { summary } = from(
       halves({ lines: 20, firstPass: false }, { lines: 500, firstPass: true }),
     );
@@ -223,13 +223,13 @@ describe('概要', () => {
           rows: [
             ['CI を待っている', 20],
             ['CI が落ちたまま', 0],
-            ['通った後の待ち', 80],
+            ['CI が通った後の待ち', 80],
           ],
         },
       ],
     };
     expect(from([], {}, [section]).made.spent).toEqual([
-      { state: '通った後の待ち', share: 80 },
+      { state: 'CI が通った後の待ち', share: 80 },
       { state: 'CI を待っている', share: 20 },
     ]);
     expect(from([]).made.spent).toEqual([]);

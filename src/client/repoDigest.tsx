@@ -4,7 +4,7 @@ import { Badge, Card, type Column, DataTable, Link, Muted, Stack } from '@najimu
 
 import { lackOf } from '../period.ts';
 import type { Compared } from '../view/compare.ts';
-import { put, show, titleOf } from '../view/metrics.ts';
+import { put, show, stateText, titleOf } from '../view/metrics.ts';
 import type { Screen } from '../view/screen.ts';
 import { type Pace, type Summary, summaryOf } from '../view/summary.ts';
 import type { Term } from '../view/term.ts';
@@ -58,12 +58,12 @@ const paceOf = ({ summary: { pace } }: Row) => (
 );
 const trendOf = ({ name, member }: Row, term: Term) => (
   <Sparkline
-    label={`${name}のマージ待ちの動き`}
+    label={`${name}のマージまでの時間の動き`}
     values={(member.numbers[term.key]?.wait.bars ?? []).map(({ value }) => value)}
   />
 );
-const spentOf = ({ member: { spent } }: Row): string =>
-  spent[0] === undefined ? '—' : `${spent[0].state} ${show(spent[0].share)}%`;
+const spentOf = ({ member: { spent, branch } }: Row): string =>
+  spent[0] === undefined ? '—' : `${stateText(spent[0].state, branch)} ${show(spent[0].share)}%`;
 const badOf = ({ bad }: Row): string => (bad.length === 0 ? '—' : bad.join('、'));
 const SPENT = 'いちばん長い待ち（全期間）';
 const BAD = 'ほかに悪くなった数字';
@@ -146,9 +146,9 @@ export function RepoDigest() {
       >
         <TermPicker />
       </Head>
-      <Card title="リポジトリごとのマージ待ち" level={2}>
+      <Card title="リポジトリごとの、マージまでの時間" level={2}>
         <DataTable
-          label="リポジトリごとのマージ待ち"
+          label="リポジトリごとの、マージまでの時間"
           rows={all}
           columns={narrow ? narrowColumnsOf(links, term) : columnsOf(links, term)}
           details={narrow ? (row) => narrowDetailOf(row, term) : undefined}

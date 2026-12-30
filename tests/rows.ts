@@ -22,6 +22,7 @@ export const pull = (number: number, hoursAgo: number, more: Partial<PullRow> = 
     merged,
     released: null,
     wait: 60,
+    spent: [],
     fails: 0,
     brokeMain: null,
     firstPass: true,

@@ -31,7 +31,7 @@ export function Scatter({
   };
   return (
     <ScatterChart
-      label="PR の行数と、マージ待ちの長さ"
+      label="PR の行数と、マージまでの時間"
       data={pulls.map((pr) => ({
         id: String(pr.id),
         title: pr.title,
@@ -45,7 +45,7 @@ export function Scatter({
       x={{ key: 'lines', label: '変えた行数', log: true, format: show }}
       y={{
         key: 'hours',
-        label: 'マージ待ち',
+        label: 'マージまでの時間',
         log: true,
         format: (hours) => lengthText(hours * 60),
       }}
