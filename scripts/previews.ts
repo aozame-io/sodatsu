@@ -4,10 +4,14 @@ import { type Json, num, rec, str } from '../src/json.ts';
 const SITE = 'https://aozame-io.github.io/sodatsu/';
 /** 自分のコメントを見分ける印 */
 export const MARK = '<!-- sodatsu:preview -->';
-/** 1 つで 4 MB ほど。GitHub Pages は全部で 1 GB まで */
+/** 1 つで 10 MB ほど（うち部品カタログが 3 MB）。GitHub Pages は全部で 1 GB まで */
 const MOST = 50;
 
 export type Preview = { pr: number; artifact: number; sha: string };
+
+/** 載せるファイルか。レポートは HTML だけで動く。部品カタログ（catalog/）は、ほかのファイルも読む */
+export const isPlaced = (path: string): boolean =>
+  path.endsWith('.html') || /^catalog\/.+\.(?:js|css|json|woff2)$/u.test(path);
 
 /** 名前は preview.yml と同じ */
 const artifactName = (pr: number): string => `preview-${pr}`;
@@ -52,7 +56,9 @@ export const comment = ({ pr, sha }: Preview): string =>
     MARK,
     `**[この PR のレポートを開く](${SITE}pr/${pr}/)**（[公開向け](${SITE}pr/${pr}/public/)）`,
     '',
-    `見くらべる: [main](${SITE}main/)（[公開向け](${SITE}main/public/)）`,
+    `**[部品カタログを開く](${SITE}pr/${pr}/catalog/)**`,
+    '',
+    `見くらべる: [main](${SITE}main/)（[公開向け](${SITE}main/public/)、[部品カタログ](${SITE}main/catalog/)）`,
     '',
     `${sha} の時点。中身は作り物のデータ。push すると新しくなり、PR を閉じると消える。`,
   ].join('\n');
@@ -67,7 +73,7 @@ export const top = (previews: readonly Preview[]): string => `<!doctype html>
 <h1>sodatsu の見本</h1>
 <p>作り物のデータで作ったレポート。</p>
 <ul>
-<li><a href="main/">main</a>（<a href="main/public/">公開向け</a>）</li>
-${previews.map(({ pr }) => `<li><a href="pr/${pr}/">PR ${pr}</a>（<a href="pr/${pr}/public/">公開向け</a>）</li>\n`).join('')}</ul>
+<li><a href="main/">main</a>（<a href="main/public/">公開向け</a>、<a href="main/catalog/">部品カタログ</a>）</li>
+${previews.map(({ pr }) => `<li><a href="pr/${pr}/">PR ${pr}</a>（<a href="pr/${pr}/public/">公開向け</a>、<a href="pr/${pr}/catalog/">部品カタログ</a>）</li>\n`).join('')}</ul>
 </html>
 `;

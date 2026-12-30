@@ -35,4 +35,6 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/gitleaks" git --redact --no-banner
       - run: bun run check
+      # 部品カタログの見本を、全部ブラウザで描く
+      - run: bun run catalog:test
       - run: bun run test:package

@@ -1,0 +1,4 @@
+/* 書き出すレポートでは、src/render/styles.ts が入れているもの */
+:root {
+  --najimu-font: "Geist", "Noto Sans JP", system-ui, sans-serif;
+}

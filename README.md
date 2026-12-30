@@ -807,9 +807,13 @@ bun run check          # 整形、lint、型、試験
 bun run test:package   # 公開する形で空のプロジェクトに入れ、Bun で動かす
 bun src/cli.ts build --repo acme/web
 bun scripts/demo.ts /tmp/demo   # 作り物のデータのレポートを書く。GitHub は読まない
+bun run catalog        # 部品カタログを http://localhost:6006 に開く
+bun run catalog:test   # カタログの見本を、全部ブラウザで描いて確かめる。Chrome が要る
 ```
 
-PR を出すと、そのコードで作った作り物のデータのレポートが <https://aozame-io.github.io/sodatsu/> の `pr/<番号>/` に出て、リンクが PR のコメントに付く。`main/` と見くらべられる。フォークからの PR は、作れるかを見るだけで公開しない。
+PR を出すと、そのコードで作った作り物のデータのレポートが <https://aozame-io.github.io/sodatsu/> の `pr/<番号>/` に、部品カタログが `pr/<番号>/catalog/` に出て、リンクが PR のコメントに付く。`main/` と見くらべられる。フォークからの PR は、作れるかを見るだけで公開しない。
+
+部品カタログは [Soroe](https://github.com/aozame-io/soroe) で作っていて、見本は [`catalog/`](catalog) にある。載せるのは sodatsu が自分で持つ部品だけで、[Najimu](https://aozame-io.github.io/najimu/) の部品そのものは載せない。画面の部品を足したり変えたりしたら、見本も直す。数字が 0 のとき、データが無いとき、名前が長いとき、スマホの幅も見本にする。
 
 Bun は 1.5.0 以上を使う。`bun install` が git のフックも入れる（[`lefthook.yml`](lefthook.yml)）。コミットの前に整形と lint、push の前に型を確かめ、AI の作業時間をコミットに書く。前から持っているクローンで `core.hooksPath` のエラーが出たら、`git config --unset core.hooksPath` の後に `bunx --bun lefthook install` を動かす。
 

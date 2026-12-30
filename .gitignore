@@ -8,5 +8,7 @@ sodatsu-live
 sodatsu-data
 # scripts/demo.ts がワークフローで書くもの
 /preview
+# 部品カタログを書き出したもの
+/catalog-static
 # sodatsu ping の記録
 /data
