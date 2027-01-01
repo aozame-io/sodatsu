@@ -55,8 +55,8 @@
     "preact-render-to-string": "^6.8.4"
   },
   "devDependencies": {
-    "@aozame/dev-tools": "0.1.9",
-    "@soroe/soroe": "0.1.0",
+    "@aozame/dev-tools": "0.1.13",
+    "@soroe/soroe": "0.2.0",
     "@types/bun": "1.5.0",
     "hono": "5.0.6",
     "knip": "6.58.0",
